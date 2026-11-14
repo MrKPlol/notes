@@ -1,11 +1,11 @@
 ## Interface: 16001, 16002
 ## Title: Miroga Utilities
-## Notes: Personal Forever tools: druid powershift without the action bar bug, combat text, flagged nameplates, auto raid marks, a weather switch, a quiet login and a vendor coin for bag items.
+## Notes: Personal Forever tools: druid powershift without the action bar bug, combat text, flagged nameplates, auto raid marks, a weather switch, a quiet login and a vendor coin and a stockpile for bag items.
 ## Author: MrKPlol
-## Version: 1.9.1
+## Version: 1.10.0
 ## IconTexture: Interface\Icons\Ability_Druid_CatForm
 ## AddonCompartmentFunc: MirogaUtilities_OnCompartmentClick
-## SavedVariables: KPCombatTextDB, KPFlagPlatesDB, MirogaAutoMarkDB, MirogaWeatherDB, MirogaUtilitiesDB, MirogaVendorDB
+## SavedVariables: KPCombatTextDB, KPFlagPlatesDB, MirogaAutoMarkDB, MirogaWeatherDB, MirogaUtilitiesDB, MirogaVendorDB, MirogaStockpileDB
 ## OptionalDeps: Auctionator, Baganator, KPCombatText, KPFlagPlates, EllesmereUI, EllesmereUINameplates, Plater, NaowhUI, NaowhUI_EUI
 
 Core.lua
@@ -18,4 +18,5 @@ Modules/FlagPlates/Encounters.lua
 Modules/AutoMark.lua
 Modules/Weather.lua
 Modules/VendorCoin.lua
+Modules/Stockpile.lua
 Hub.lua
