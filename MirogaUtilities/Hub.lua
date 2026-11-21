@@ -1117,42 +1117,6 @@ local function BuildMailPage(page)
 end
 
 -- ---------------------------------------------------------------------------
--- target debuffs
-
-local function BuildTargetDebuffsPage(page)
-    local td = root.TargetDebuffs
-    local function get(key) local v = (td.db or td.DEFAULTS)[key]; if v == nil then v = td.DEFAULTS[key] end; return v end
-    Section(page, "Track")
-    for _, slot in ipairs(td.SLOTS) do
-        local key = slot.key
-        ToggleRow(page, slot.label, "Any rank, any caster, only while it is on your target.",
-            function() return get(key) ~= false end, function(v) td.Set(key, v) end)
-    end
-    Section(page, "Your own")
-    ToggleRow(page, "Show mine too", "Your Faerie Fire and Demoralizing Roar in this row. Off: only other players' debuffs.",
-        function() return get("mine") ~= false end, function(v) td.Set("mine", v) end)
-    ToggleRow(page, "Moonfire only while it ticks", "Switches Moonfire's Always Show off in the EllesmereUI bar, so it is not there grey without a target. Off: back to Naowh's setting.",
-        function() return get("moonfire") ~= false end, function(v) td.Set("moonfire", v) end)
-    ToggleRow(page, "Mine in the EllesmereUI bar instead", "Old way: puts Faerie Fire and Demoralizing Roar into the Cooldown Manager's tracked buffs. Switch Show mine too off with it, or they show twice.",
-        function() return get("cdmTrack") == true end, function(v) td.Set("cdmTrack", v) end)
-    Section(page, "Position")
-    ToggleRow(page, "Match the bar", "Size, shape and spacing as the EllesmereUI buff bar draws its icons.",
-        function() return get("matchBar") ~= false end, function(v) td.Set("matchBar", v) end)
-    ToggleRow(page, "Right of the bar", "Off: left of the EllesmereUI buff bar (Moonfire). On: right of it.",
-        function() return get("side") == "RIGHT" end, function(v) td.Set("side", v and "RIGHT" or "LEFT") end)
-    SliderRow(page, "Icon size", "Used when Match the bar is off.", 20, 64, 1,
-        function() return get("size") end, function(v) td.Set("size", v) end)
-    SliderRow(page, "Gap", "Distance to the bar when Match the bar is off.", 0, 60, 1,
-        function() return math.abs(get("x")) end, function(v) td.Set("x", v) end)
-    SliderRow(page, "Up / down", "Vertical offset.", -100, 100, 1,
-        function() return get("y") end, function(v) td.Set("y", v) end)
-    page:HookScript("OnShow", function() td.SetPreview(true) end)
-    page:HookScript("OnHide", function() td.SetPreview(false) end)
-    Note(page, "An icon shows only while the debuff is on your target: yours, a warrior's shout, another druid's Faerie Fire. Moonfire stays in the EllesmereUI bar. While this page is open both icons show as a preview. PvE only: hidden in battlegrounds, arenas and on player targets.")
-    page:Finish()
-end
-
--- ---------------------------------------------------------------------------
 -- addon fixes
 
 local function BuildFixesPage(page)
@@ -1414,6 +1378,19 @@ local function BuildNaowhPage(page)
         function() return db().noneInPvP end, function(v) nt.Set("noneInPvP", v) end)
     ToggleRow(page, "Druid buffs only for me when another druid is here", "With a second druid in the group, Mark of the Wild shows only while it is missing on you. Alone or as the only druid, Naowh's normal rule.",
         function() return db().druidSelfOnly end, function(v) nt.Set("druidSelfOnly", v) end)
+    Section(page, "Upgrades on tooltips")
+    ToggleRow(page, "Bear and cat upgrade lines", "Gear tooltips show Feral Tank's upgrade percent first and Feral DPS under it, from Naowh's Stat Weights with the Discord sim weights.",
+        function() return db().dualUpgrades end, function(v) nt.Set("dualUpgrades", v) end)
+    ButtonRow(page, "Discord weights", "Bear and cat Pawn strings from the Druid Classic Discord, put into Naowh's Feral Tank and Feral DPS. Done once by itself; this sets them again.",
+        "Import again", function()
+            local ok, msg = nt.ImportWeights(true)
+            root.Say(ok and "Discord feral weights imported into Naowh's Stat Weights." or ("Import failed: " .. tostring(msg)))
+        end)
+    ToggleRow(page, "Better feral BiS rankings", "Naowh's Feral Tank and Feral DPS BiS rankings start with the wowsims preset and Wowhead's lists (18 Nov), Naowh's own after them. Press Generate BiS List again in Naowh to rebuild your Auto list.",
+        function() return db().bisFeral end, function(v) nt.Set("bisFeral", v) end)
+    Section(page, "XP and reputation bar")
+    ToggleRow(page, "XP and reputation bar only on mouseover", "Naowh's XP bar and the reputation bar stay invisible until you move the mouse over either; Naowh itself only fades its texts.",
+        function() return db().xpMouseover end, function(v) nt.Set("xpMouseover", v) end)
     Section(page, "RestedXP")
     ToggleRow(page, "/rxp hide hides Naowh's guide window too", "With Naowh's RXP skin, /rxp hide left its list on screen. Now it goes and comes back with /rxp show.",
         function() return db().rxpHide end, function(v) nt.Set("rxpHide", v) end)
@@ -1755,8 +1732,6 @@ TABS = {
         { key = "text", label = "Display", sub = "Damage, heals, buffs and debuffs on you: boxes, font, timing.", build = BuildTextPage },
         { key = "events", label = "Events & colors", sub = "What shows up, and in which color.", build = BuildEventsPage },
     } },
-    { key = "debuffs", label = "Target debuffs", sub = "Demoralizing Shout/Roar and Faerie Fire on your target, from anyone.",
-        icon = "Interface\\Icons\\Spell_Nature_FaerieFire", module = "TargetDebuffs", build = BuildTargetDebuffsPage },
     { key = "shift", label = "Powershift", sub = "Form to form in one key press, without the action bar bug.",
         icon = "Interface\\Icons\\Ability_Druid_CatForm", module = "Powershift", build = BuildShiftPage },
     { group = "PLAYERS & GROUP" },
