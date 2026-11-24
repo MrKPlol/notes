@@ -154,15 +154,6 @@ vc.Mark = Mark
 
 local function Money(c) return GetMoneyString(math.max(0, math.floor(c + 0.5)), true) end
 
-function vc.Summary(a)
-    if a.verdict == "vendor" then
-        return "|cffff3030vendor|r - beats the AH even for a full stack"
-    elseif a.verdict == "amount" then
-        return ("|cffff9e14amount decides|r - AH pays more from %d on"):format(a.breakEven)
-    end
-    return "|cff40ff60AH|r - beats the vendor even for a single one"
-end
-
 function vc.Details(a)
     local lines = {}
     lines[#lines + 1] = ("each: vendor %s, AH %s, after fees %s (1) / %s (stack of %d)"):format(

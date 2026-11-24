@@ -1145,6 +1145,45 @@ end
 -- ---------------------------------------------------------------------------
 -- login quiet
 
+local function BuildCombatLogPage(page)
+    local cl = root.CombatLog
+    local function db() return cl.db or cl.DEFAULTS end
+    local function T(key, label, desc)
+        ToggleRow(page, label, desc, function() return db()[key] end, function(v) cl.Set(key, v) end)
+    end
+    Section(page, "Both tabs (My actions, What happened to me?)")
+    T("timestamp", "Timestamp", "[21:14:03] in front of every line.")
+    T("units", "Friend / foe names", "You and friends blue, enemies red, enemy players orange, neutral yellow.")
+    T("braces", "Names in brackets", "[Name] makes the start and target easy to find.")
+    T("schools", "School colors", "Spell names, numbers and (Fire), (Nature) in their school's color.")
+    T("whiteSwings", "White swings white", "Plain melee hits stay white, special attacks get color.")
+    T("events", "Event colors", "Misses grey, heals green, interrupts orange, dispels purple, deaths red.")
+    Section(page, "What the log shows")
+    T("misses", "Misses", "Dodge, parry, block, resist, miss: yours and the ones against you.")
+    T("breaks", "Interrupts & dispels", "Kicks and dispels, yours and the ones on you.")
+    T("crafts", "Hide others' crafting", "\"X creates ...\" lines in the Combat Log tab (cities). Yours stay. Right away.")
+    T("gathers", "Hide others' gathering", "\"X performs Herb Gathering\" and opening lines. Yours stay. Right away.")
+    Section(page, "Lines kept")
+    SliderRow(page, "Lines", "How many lines the Combat Log tab keeps and refills. Right away.", 100, 2000, 100,
+        function() return db().limit end, function(v) cl.Set("limit", v) end)
+    SliderRow(page, "Keep entries", "Seconds the game keeps combat entries for refilling. Right away.", 60, 1800, 60,
+        function() return db().retention end, function(v) cl.Set("retention", v) end)
+    Section(page, "Status")
+    local row = Row(page, "Combat log", "Changes show after the next /reload or login.")
+    local state = Text(row, 13, ACCENT, MONO ~= nil)
+    state:SetPoint("RIGHT", -14, 0)
+    state:SetJustifyH("RIGHT")
+    page.refreshers[#page.refreshers + 1] = function()
+        state:SetText(cl.IsCurrent() and "up to date" or "|cffffcc00after reload|r")
+    end
+    ButtonBar(page, {
+        { "Reload now", 120, function() cl.ReloadNow() end, true },
+        { "Blizzard default", 140, function() cl.Restore(); cl.ReloadNow() end },
+    })
+    Note(page, "Forever does not let addons change the combat log while you play. The settings are handed to Blizzard at logout or /reload and load with the combat log at the next login. The combat log's own Formatting menu is overwritten at the next logout. Blizzard default: turns this module off and reloads. Lines and hiding work right away.")
+    page:Finish()
+end
+
 local function BuildQuietPage(page)
     local lq = root.LoginQuiet
     local function db() return lq.db or lq.DEFAULTS end
@@ -1633,6 +1672,36 @@ end
 -- ---------------------------------------------------------------------------
 -- LayerSwap host
 
+local function BuildTownsPage(page)
+    local te = root.TownExtras
+    local function StatusRow(label, desc, get)
+        local row = Row(page, label, desc)
+        local t = Text(row, 12, ACCENT, MONO ~= nil)
+        t:SetPoint("RIGHT", -14, 0)
+        t:SetJustifyH("RIGHT")
+        page.refreshers[#page.refreshers + 1] = function() t:SetText(get()) end
+    end
+    Section(page, "Added to Naowh's town map")
+    StatusRow("Naowh Forever", "The pins are drawn by Naowh's town map (world map, minimap, search).", function()
+        return type(_G.NaowhForever) == "table" and "found" or "|cffff5050not loaded|r"
+    end)
+    StatusRow("Mailboxes", "Mailboxes Naowh does not have (near ones are skipped).", function()
+        local mail = te.Counts()
+        return ("%d added  (%d known)"):format(te.added.mail, mail)
+    end)
+    StatusRow("Auctioneers, bankers, trainers", "Class and profession trainers, banks and auction houses, neutral ones too.", function()
+        local _, npc = te.Counts()
+        return ("%d added  (%d known)"):format(te.added.npc, npc)
+    end)
+    StatusRow("Learned in game", "Opening a mailbox, bank, auction house or trainer the map does not show adds it for good (all characters).", function()
+        local m, n = te.LearnedCounts()
+        return ("%d mailboxes, %d NPCs"):format(m, n)
+    end)
+    ButtonRow(page, "Forget learned spots", "Removes every spot learned in game (after a reload).", "Forget", function() te.ForgetLearned(); root.Say("learned town spots forgotten, reload to clear the map.") end)
+    Note(page, "Positions from Wowhead's Forever database, plus every spot you open yourself. Turn on the rows in Naowh's own map pins: Mailboxes, Class Trainers, Profession Trainers, Bank & Auction House. Takes effect after a /reload.")
+    page:Finish()
+end
+
 local function BuildLayerPage(page)
     local lh = root.LayerHost
     local function db() return lh.db or lh.DEFAULTS end
@@ -1679,6 +1748,55 @@ end
 
 local TABS -- the sidebar, below; Home groups its switches the same way
 
+local function BuildAnglerPage(page)
+    local an = root.Angler
+    local function set() return an.settings or an.DEFAULTS end
+    local function Changed() if an.Fire then an.Fire("FISHING_SETTINGS") end; if an.RefreshFishingBar then an.RefreshFishingBar() end end
+    local function Opt(key, label, desc)
+        ToggleRow(page, label, desc, function() return set()[key] ~= false end,
+            function(v) if an.settings then an.settings[key] = v; Changed() end end)
+    end
+    Section(page, "Bar & keys")
+    Opt("fishBarAuto", "Open with a fishing pole", "The bar shows when you equip a fishing pole.")
+    MenuRow(page, "Fishing key", "Casts while the bar is open, pulls the fish in when it bites.",
+        { { value = "SPACE", text = "Space" }, { value = "BUTTON3", text = "Middle mouse" }, { value = "", text = "None" } },
+        function() return set().fishKey or "SPACE" end,
+        function(v) if an.settings then an.settings.fishKey = v; Changed(); if an.ApplyFishKeys then an.ApplyFishKeys() end end end)
+    Opt("fishEasyCast", "Double right-click casts", "On open ground, with the pole in your hands.")
+    Opt("fishInteract", "Key catches", "The fishing key pulls the fish in when the bobber splashes.")
+    Opt("fishMarker", "Mark on my bobber", "Gold ring above your own bobber.")
+    Opt("fishRecap", "Catch card", "A small card with what you caught, for a moment.")
+    Opt("fishBarSkill", "Skill on the bar", "Fishing skill and the gain this session.")
+    Opt("fishBarZone", "Fish here on the bar", "What bites in this zone (Wowhead Forever).")
+    Opt("fishBarLock", "Lock the bar", "The bar stays where it is.")
+    SliderRow(page, "Bar size", "On top of the game's UI scale.", 0.6, 1.6, 0.05,
+        function() return set().fishBarScale or 1 end,
+        function(v) if an.settings then an.settings.fishBarScale = v; if an.FishBarApplyScale then an.FishBarApplyScale() end end end,
+        function(v) return string.format("%d%%", v * 100 + 0.5) end)
+    ButtonRow(page, "Bar position", "Back to its first place.", "Reset", function() if an.FishBarResetPlace then an.FishBarResetPlace() end end)
+
+    Section(page, "While you fish")
+    Opt("fishSound", "Louder splash", "Sound mix for fishing, your own back afterwards.")
+    Opt("fishSoundBG", "Sound in the background", "With the louder splash: sound while the game is in the background.")
+    Opt("fishAutoLoot", "Auto loot", "Only while fishing.")
+    Opt("fishAutoLure", "Lure first", "The fishing key puts a lure on first when your pole has none.")
+    Opt("fishGearAuto", "Fishing gear on", "Your best pole, hat and boots go on when the bar opens.")
+    Opt("fishGearBack", "Own gear back", "...and your own gear back when it closes.")
+    Opt("fishCombatGear", "Weapons when attacked", "Something attacks you while you hold the pole: your weapons at once.")
+    Opt("fishAfterFight", "Pole again after the fight", "Your fishing gear goes back on when the fight is over.")
+    MenuRow(page, "Hide the interface", "The game's UI out of sight.",
+        { { value = "never", text = "Never" }, { value = "line", text = "While casting" }, { value = "bar", text = "Bar open" } },
+        function() return set().fishHideUI or "never" end,
+        function(v) if an.settings then an.settings.fishHideUI = v; Changed() end end)
+    Section(page, "Alert sounds")
+    Opt("fishSndCatch", "On a catch", "")
+    Opt("fishSndEscape", "When one gets away", "")
+    Opt("fishSndRemind", "Cast reminder", "No cast for a while.")
+    Opt("fishSndEvent", "Extravaganza", "When the Stranglethorn Fishing Extravaganza starts.")
+    Note(page, "Mastercraft's fishing bar (by Shadowblade, with permission), without the rest of Mastercraft. Session, gold and End session are on the bar itself. Settings per character, catches for the whole account. Turn Mastercraft's own fishing off (or Mastercraft), or both bars show.")
+    page:Finish()
+end
+
 local function BuildHomePage(page)
     local byKey, listed = {}, {}
     for _, m in ipairs(root.MODULES) do byKey[m.key] = m end
@@ -1718,6 +1836,7 @@ local function BuildHomePage(page)
         Section(page, "Other")
         for _, m in ipairs(rest) do Switch(m) end
     end
+    Note(page, "All settings are saved per character, automatically. A new character starts with the settings of the last one you played. Shared by all: the flag list, vendor deposit rates and learned town spots.")
     Note(page, "A module that is off does not start at all: no events, no hooks, no memory. Its settings stay saved. Every page also has its module's switch next to the title.")
     BuildHelpPage(page)   -- the slash commands below the switches
 end
@@ -1732,6 +1851,8 @@ TABS = {
         { key = "text", label = "Display", sub = "Damage, heals, buffs and debuffs on you: boxes, font, timing.", build = BuildTextPage },
         { key = "events", label = "Events & colors", sub = "What shows up, and in which color.", build = BuildEventsPage },
     } },
+    { key = "angler", label = "Angler", sub = "Settings for the fishing bar (it opens with a fishing pole).",
+        icon = "Interface\\Icons\\Trade_Fishing", module = "Angler", build = BuildAnglerPage },
     { key = "shift", label = "Powershift", sub = "Form to form in one key press, without the action bar bug.",
         icon = "Interface\\Icons\\Ability_Druid_CatForm", module = "Powershift", build = BuildShiftPage },
     { group = "PLAYERS & GROUP" },
@@ -1763,11 +1884,13 @@ TABS = {
     { key = "world", label = "World", icon = "Interface\\Icons\\INV_Misc_Spyglass_03", subs = {
         { key = "graphics", label = "Graphics", module = "Graphics", sub = "Fuller grass, sharper picture, gamma: written after every login.", build = BuildGraphicsPage },
         { key = "weather", label = "Weather", module = "Weather", sub = "One click: storms low. Next click: your old weather back.", build = BuildWeatherPage },
+        { key = "towns", label = "Town map", module = "TownExtras", sub = "Missing mailboxes, auction houses, banks and trainers on Naowh's town map.", build = BuildTownsPage },
         { key = "layer", label = "LayerSwap", module = "LayerHost", sub = "Host off by default, on only when you turn it on.", build = BuildLayerPage },
     } },
-    { key = "chat", label = "Quiet chat", icon = "Interface\\Icons\\INV_Misc_Note_02", subs = {
+    { key = "chat", label = "Chat", icon = "Interface\\Icons\\INV_Misc_Note_02", subs = {
         { key = "quiet", label = "Login", module = "LoginQuiet", sub = "No addon spam in the chat after login or /reload.", build = BuildQuietPage },
         { key = "bgquiet", label = "Battlegrounds", module = "BGQuiet", sub = "Battlegrounds without error sounds and chat spam.", build = BuildBGQuietPage },
+        { key = "combatlog", label = "Combat log", module = "CombatLog", sub = "Timestamps, friend/foe names and school colors in both combat log tabs.", build = BuildCombatLogPage },
     } },
 }
 
@@ -1949,7 +2072,7 @@ local function BuildHub()
     Fill(reloadBar, { 0.16, 0.14, 0.05, 0.97 }):SetAllPoints()
     local reloadText = Text(reloadBar, 12, { 1, 0.8, 0 })
     reloadText:SetPoint("LEFT", PAD, 0)
-    reloadText:SetText("Module switches changed: they take effect after a reload.")
+    reloadText:SetText("Changes waiting: they take effect after a reload.")
     local reloadButton = FlatButton(reloadBar, "Reload now", 130, function() ReloadUI() end, true)
     reloadButton:SetPoint("RIGHT", -PAD, 0)
     reloadBar:Hide()

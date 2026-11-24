@@ -1,25 +1,39 @@
 ## Interface: 16001, 16002
 ## Title: Miroga Utilities
-## Notes: Personal Forever tools: druid powershift without the action bar bug, combat text, flagged nameplates, auto raid marks, detailed friend tooltips, weather switch, quiet login, weekly quest reminders (Pix Xizzix, Winterspring daily), mail helper (bank character as recipient, subject on every mail), vendor coin, stockpile, Naowh tweaks (bear and cat upgrade lines with the Discord weights, better feral BiS rankings, XP and reputation bar on mouseover), an update merge for Naowh profiles and LayerSwap host off by default (no swap lock), fixes for other addons' battleground errors. Every module can be turned off on the home page.
+## Notes: Personal Forever tools: druid powershift without the action bar bug, combat text, flagged nameplates, auto raid marks, detailed friend tooltips, weather switch, quiet login, weekly quest reminders (Pix Xizzix, Winterspring daily), mail helper (bank character as recipient, subject on every mail), vendor coin, stockpile, Naowh tweaks (bear and cat upgrade lines with the Discord weights, better feral BiS rankings, XP and reputation bar on mouseover), an update merge for Naowh profiles and LayerSwap host off by default (no swap lock), fixes for other addons' battleground errors, a cleaner combat log, missing mailboxes, banks, auction houses and trainers on the Naowh town map (learns new spots in game), settings saved per character. Mastercraft's fishing bar (Angler). A Flips tab in the auction house (dips from Auctionator's price history). Every module can be turned off on the home page.
 ## Author: MrKPlol
-## Version: 1.37.2
+## Version: 1.43.0
 ## IconTexture: Interface\Icons\Ability_Druid_CatForm
 ## AddonCompartmentFunc: MirogaUtilities_OnCompartmentClick
-## SavedVariables: KPCombatTextDB, KPFlagPlatesDB, MirogaAutoMarkDB, MirogaWeatherDB, MirogaUtilitiesDB, MirogaVendorDB, MirogaStockpileDB, MirogaUpdateMergeDB, MirogaGraphicsDB
-## OptionalDeps: LayerSwap, Auctionator, Baganator, NaowhForever, NaowhForever_Combat, EllesmereUI, EllesmereUINameplates, Plater, NaowhUI, NaowhUI_EUI
+## SavedVariables: KPCombatTextDB, KPFlagPlatesDB, MirogaAutoMarkDB, MirogaWeatherDB, MirogaUtilitiesDB, MirogaVendorDB, MirogaStockpileDB, MirogaUpdateMergeDB, MirogaGraphicsDB, MirogaTownLearnDB, MirogaAnglerDB, MirogaFlipsDB
+## SavedVariablesPerCharacter: MirogaCharDB
+## OptionalDeps: Mastercraft, LayerSwap, Auctionator, Baganator, NaowhForever, NaowhForever_Combat, NaowhForever_QoL, EllesmereUI, EllesmereUINameplates, Plater, NaowhUI, NaowhUI_EUI
 
 Core.lua
 Modules/LoginQuiet.lua
 Modules/Powershift.lua
 Modules/CombatText/KPCombatText.lua
+Modules/Angler/AnglerCore.lua
+Modules/Angler/Widgets.lua
+Modules/Angler/FishData.lua
+Modules/Angler/Fishing.lua
+Modules/Angler/Glue.lua
 Modules/FlagPlates/Core.lua
 Modules/FlagPlates/Plates.lua
 Modules/FlagPlates/Encounters.lua
 Modules/AutoMark.lua
 Modules/FriendTips.lua
 Modules/Weather.lua
+Modules/TownExtrasData.lua
+Modules/TownExtras.lua
+Modules/AHBridge.lua
+Modules/Flips/Model.lua
+Modules/Flips/Core.lua
+Modules/Flips/Live.lua
+Modules/Flips/UI.lua
 Modules/Graphics.lua
 Modules/BGQuiet.lua
+Modules/CombatLog.lua
 Modules/AddonFixes.lua
 Modules/WeeklyReminder.lua
 Modules/MailHelper.lua

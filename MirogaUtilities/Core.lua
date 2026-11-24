@@ -18,6 +18,7 @@ root.Say = Say
 root.MODULES = {
     { key = "CombatText", label = "Combat text", desc = "Damage, heals, buffs and debuffs on you, in movable boxes." },
     { key = "Powershift", label = "Powershift", desc = "Form to form in one key press, travel form included." },
+    { key = "Angler", label = "Angler", desc = "Mastercraft's fishing bar: one key casts and catches, session numbers, gold, lures, gear." },
     { key = "FlagPlates", label = "Flagged players", desc = "Turquoise nameplates, alerts and statistics for players on your list." },
     { key = "AutoMark", label = "Auto mark", desc = "Raid marks on your own group." },
     { key = "FriendTips", label = "Friend tooltips", desc = "Class, level, faction and zone with icons when you hover a friend." },
@@ -27,10 +28,14 @@ root.MODULES = {
     { key = "NaowhTweaks", label = "Naowh tweaks", desc = "Scrolls and buff drinks only in dungeons and raids." },
     { key = "UpdateMerge", label = "Update merge", desc = "After a NaowhUI update: OLD or NEW for every changed setting." },
     { key = "LayerHost", label = "LayerSwap host", desc = "LayerSwap's Host off after login, unless you turned it on yourself." },
+    { key = "Flips", label = "AH flips", desc = "Flips tab in the auction house: items that dipped today and what they should sell for tomorrow (Auctionator prices)." },
+    { key = "AHBridge", label = "AH bridge", desc = "One Auctionator scan for all: Naowh reads and keeps Auctionator's prices, Mastercraft reads them too." },
+    { key = "TownExtras", label = "Town map extras", desc = "Mailboxes, auction houses, banks and trainers Naowh's town map is missing (Wowhead Forever data)." },
     { key = "Weather", label = "Weather", desc = "One key: storms low, again: your weather back." },
     { key = "Graphics", label = "Graphics", desc = "Hidden graphics values (grass, sharpening, gamma) written after every login." },
     { key = "BGQuiet", label = "BG quiet", desc = "In battlegrounds: BugSack muted, join lines, crafting lines, channel notices and \"+\" spam hidden." },
     { key = "AddonFixes", label = "Addon fixes", desc = "ProcDoc, Naowh Discovery and HappyCamper errors stopped at the source; EllesmereUI plates with two tanks." },
+    { key = "CombatLog", label = "Combat log", desc = "Timestamps, friend/foe names and school colors in both combat log tabs, after every login." },
     { key = "LoginQuiet", label = "Login quiet", desc = "No addon spam in the chat after login or reload." },
 }
 
@@ -57,6 +62,71 @@ function root.SetModule(key, on)
     MirogaUtilitiesDB.off = MirogaUtilitiesDB.off or {}
     MirogaUtilitiesDB.off[key] = (not on) or nil
 end
+
+-- ---------------------------------------------------------------------------
+-- per-character settings, always: MirogaCharDB (SavedVariablesPerCharacter)
+-- holds this character's copy of every settings table. Right after the saved
+-- variables load (this frame is registered before every module's) the
+-- globals are swapped for the copies. A character seen for the first time
+-- starts with a copy of the last played character's settings.
+-- At logout the copies go back into MirogaCharDB and the account file gets
+-- a copy too (the template for the next new character).
+-- Shared on purpose: the flag list (with its statistics), measured vendor
+-- deposit rates, learned town spots and the update merge records.
+
+root.CHAR_SCOPE = {
+    "MirogaUtilitiesDB", "KPCombatTextDB", "KPFlagPlatesDB", "MirogaAutoMarkDB", "MirogaWeatherDB",
+    "MirogaVendorDB", "MirogaStockpileDB", "MirogaGraphicsDB",
+}
+root.CHAR_SHARED = { KPFlagPlatesDB = { "entries" }, MirogaVendorDB = { "rates", "minDeposit" } }
+
+local function DeepCopy(t)
+    if type(t) ~= "table" then return t end
+    local c = {}
+    for k, v in pairs(t) do c[k] = DeepCopy(v) end
+    return c
+end
+root.DeepCopy = DeepCopy
+
+local swap = CreateFrame("Frame")
+swap:RegisterEvent("ADDON_LOADED")
+swap:SetScript("OnEvent", function(self, event, name)
+    if event == "ADDON_LOADED" then
+        if name ~= "MirogaUtilities" then return end
+        self:UnregisterEvent("ADDON_LOADED")
+        if type(MirogaCharDB) ~= "table" then MirogaCharDB = {} end
+        local cdb = MirogaCharDB
+        if type(cdb.data) ~= "table" then cdb.data = {} end
+        for _, var in ipairs(root.CHAR_SCOPE) do
+            local acc = _G[var]
+            if type(acc) ~= "table" then acc = {}; _G[var] = acc end
+            if type(cdb.data[var]) ~= "table" then cdb.data[var] = DeepCopy(acc) end
+            local mine = cdb.data[var]
+            for _, key in ipairs(root.CHAR_SHARED[var] or {}) do
+                if acc[key] ~= nil then mine[key] = acc[key] end
+            end
+            _G[var] = mine
+        end
+        root.charSwapped = true
+        self:RegisterEvent("PLAYER_LOGIN")
+    elseif event == "PLAYER_LOGIN" then
+        self:UnregisterEvent("PLAYER_LOGIN")
+        -- registered late, so it runs after the modules' own logout handlers
+        C_Timer.After(2, function()
+            local back = CreateFrame("Frame")
+            back:RegisterEvent("PLAYER_LOGOUT")
+            back:SetScript("OnEvent", function()
+                local cdb = MirogaCharDB
+                for _, var in ipairs(root.CHAR_SCOPE) do
+                    if type(_G[var]) == "table" then
+                        cdb.data[var] = _G[var]
+                        _G[var] = DeepCopy(_G[var])
+                    end
+                end
+            end)
+        end)
+    end
+end)
 
 root.CombatText, root.FlagPlates = {}, {}
 

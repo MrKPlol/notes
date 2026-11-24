@@ -73,17 +73,6 @@ local function Locked(t)
 end
 af.Locked = Locked
 
--- battleground, arena, or the game's chat lockdown
-function af.Restricted()
-    local chat = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
-    if chat then
-        local ok, locked = pcall(chat)
-        if ok and not issecret(locked) and locked == true then return true end
-    end
-    local _, kind = IsInInstance()
-    return kind == "pvp" or kind == "arena"
-end
-
 -- ---------------------------------------------------------------------------
 -- ProcDoc
 

@@ -340,10 +340,6 @@ function um.SetAll(id, kind, pick)
     end
 end
 
-function um.SourceByID(id)
-    for _, src in ipairs(SOURCES) do if src.id == id then return src end end
-end
-
 local function Write(src, name, keys, value)
     local holder, key = src.container(name, keys[1])
     local first = 2
