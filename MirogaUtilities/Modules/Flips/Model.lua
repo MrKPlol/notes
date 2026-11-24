@@ -30,6 +30,7 @@ M.DEFAULTS = {
     cut = 0.05,        -- the auction house's cut
     deposit = 0.15,    -- share of the vendor price kept as deposit (24 h), when known
     k = 0.90,          -- rebound to this share of the 3-day median, until measured
+    kq = 0.40,         -- tomorrow's price = this quantile of the measured rebounds (0.5 was hit only 1 in 3)
     minDays = 4,       -- days of the last 7 that must have a price
 }
 
@@ -43,6 +44,15 @@ local function Median(t, n)
     return (t[n / 2] + t[n / 2 + 1]) / 2
 end
 M.Median = Median
+
+-- the q-quantile of t (sorts t)
+local function Quantile(t, q)
+    local n = #t
+    if n == 0 then return nil end
+    table.sort(t)
+    return t[math.max(1, math.min(n, floor(n * q + 0.5)))]
+end
+M.Quantile = Quantile
 
 -- day -> lowest price, day -> listed, newest day; nil without a price
 function M.Series(entry)
@@ -140,7 +150,7 @@ function M.Calibrate(all, newest, o, span)
     end
     local k = o.k
     if n >= 20 then
-        k = Median(ks)
+        k = Quantile(ks, o.kq or 0.5)
         if k < 0.5 then k = 0.5 elseif k > 1.2 then k = 1.2 end
     end
     return {
@@ -148,6 +158,33 @@ function M.Calibrate(all, newest, o, span)
         gain = n > 0 and Median(gains) or nil,
         won = n > 0 and won / n or nil, big = n > 0 and big / n or nil, lost = n > 0 and lost / n or nil,
     }
+end
+
+-- How the logged picks did: log[day][id] = { p = price paid, s = target }.
+-- Sold at the target when the next day's low reached it, else at that low.
+function M.Score(log, all, newest)
+    local byId = {}
+    for _, it in ipairs(all) do byId[it.id] = it.s end
+    local r = { n = 0, up = 0, hit = 0, paid = 0, gain = 0, first = nil }
+    for day, picks in pairs(log) do
+        day = tonumber(day)
+        if day and day < newest and type(picks) == "table" then
+            for id, pick in pairs(picks) do
+                local s = byId[tonumber(id)]
+                local nextP = s and s[day + 1]
+                if nextP and type(pick) == "table" and pick.p and pick.s then
+                    r.n = r.n + 1
+                    if nextP > pick.p then r.up = r.up + 1 end
+                    local sold = nextP
+                    if nextP >= pick.s then r.hit = r.hit + 1; sold = pick.s end
+                    r.paid = r.paid + pick.p
+                    r.gain = r.gain + sold * 0.95 - pick.p
+                    if not r.first or day < r.first then r.first = day end
+                end
+            end
+        end
+    end
+    return r
 end
 
 -- Today's candidates. day = the scan day to judge (normally today); vendor(id)

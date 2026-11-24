@@ -16,6 +16,7 @@ local events = CreateFrame("Frame")
 local queue = {}          -- { id, limit, cb }
 local current             -- the search on the way
 local buy                 -- the purchase on the way
+local post                -- the post on the way: { id, qty, price, cb }
 local gen = 0
 
 local function IsCommodity(id)
@@ -110,7 +111,7 @@ function Live.Check(id, limit, cb)
     Next()
 end
 
-function Live.Busy() return current ~= nil or buy ~= nil end
+function Live.Busy() return current ~= nil or buy ~= nil or post ~= nil end
 function Live.Stop() wipe(queue) end
 
 -- ---------------------------------------------------------------------------
@@ -168,8 +169,60 @@ function Live.Confirm()
     Timeout(b)
 end
 
+-- ---------------------------------------------------------------------------
+-- selling: one post from your bags (12 h), always after a confirmation click
+
+local function FindInBags(id)
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info and info.itemID == id and not info.isLocked then return bag, slot, info.stackCount or 1 end
+        end
+    end
+end
+
+local function EndPost(ok, why)
+    local p = post
+    post = nil
+    if p and p.cb then p.cb(ok, ok and p or why) end
+end
+
+-- price: copper a unit (rounded down to silver, as the house wants); commodity from Check's result
+function Live.Post(id, qty, price, commodity, cb)
+    if post or buy then return false, "busy" end
+    local bag, slot, stack = FindInBags(id)
+    if not bag then return false, "not in your bags" end
+    local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
+    price = math.floor(price / 100) * 100
+    if price <= 0 then return false, "price too low" end
+    if commodity then
+        local count = (C_Item and C_Item.GetItemCount or GetItemCount)(id) or 0
+        qty = math.min(qty, count)
+        if qty <= 0 then return false, "not in your bags" end
+        post = { id = id, qty = qty, price = price, cb = cb }
+        if C_AuctionHouse.PostCommodity(loc, 1, qty, price) then
+            C_AuctionHouse.ConfirmPostCommodity(loc, 1, qty, price)
+        end
+    else
+        qty = math.min(qty, stack)
+        post = { id = id, qty = qty, price = price, cb = cb }
+        if C_AuctionHouse.PostItem(loc, 1, qty, nil, price) then
+            C_AuctionHouse.ConfirmPostItem(loc, 1, qty, nil, price)
+        end
+    end
+    local p = post
+    C_Timer.After(BUY_TIMEOUT, function()
+        if post == p then EndPost(false, "no answer from the game; look at your Auctions tab") end
+    end)
+    return true
+end
+
 events:SetScript("OnEvent", function(_, event, a1, a2)
-    if event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then
+    if event == "AUCTION_HOUSE_AUCTION_CREATED" then
+        if post then EndPost(true) end
+    elseif event == "AUCTION_HOUSE_POST_ERROR" then
+        if post then EndPost(false, "the game refused the post") end
+    elseif event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then
         Next()
     elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
         if current and current.commodity and a1 == current.id then
@@ -202,10 +255,12 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
         wipe(queue)
         if current then current = nil end
         if buy then StaticPopup_Hide("MIROGA_FLIPS_BUY"); EndBuy(false, "auction house closed") end
+        if post then EndPost(false, "auction house closed") end
     end
 end)
 for _, e in ipairs({ "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
     "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE", "COMMODITY_PURCHASE_FAILED", "COMMODITY_PURCHASE_SUCCEEDED",
-    "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_SHOW_ERROR", "AUCTION_HOUSE_CLOSED" }) do
+    "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_SHOW_ERROR", "AUCTION_HOUSE_CLOSED",
+    "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_POST_ERROR" }) do
     pcall(events.RegisterEvent, events, e)
 end

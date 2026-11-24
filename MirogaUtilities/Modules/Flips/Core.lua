@@ -86,6 +86,16 @@ function Core.Analysis()
     cache = { list = list, cal = cal, day = day, today = today, stale = day < today, items = #all, options = o,
         prices = {} }
     for _, it in ipairs(all) do cache.prices[it.id] = (it.last == newest and it.m) or it.s[it.last] end
+    -- today's picks go into the log (first price seen counts), so the tab can show how they really did
+    if not cache.stale and #list > 0 then
+        local log = MirogaFlipsDB.log
+        local picks = log[day] or {}
+        log[day] = picks
+        for _, c in ipairs(list) do
+            if not picks[c.id] then picks[c.id] = { p = c.price, s = c.sell } end
+        end
+    end
+    cache.score = M.Score(MirogaFlipsDB.log, all, newest)
     return cache
 end
 
@@ -113,7 +123,8 @@ end
 function Core.Flips()
     local out = {}
     for id, f in pairs(MirogaFlipsDB.flips) do
-        out[#out + 1] = { id = id, qty = f.qty, each = math.floor(f.cost / f.qty), sell = f.sell, day = f.day }
+        out[#out + 1] = { id = id, qty = f.qty, each = math.floor(f.cost / f.qty), sell = f.sell, day = f.day,
+            posted = f.posted, postPrice = f.postPrice }
     end
     table.sort(out, function(a, b) return (a.day or 0) > (b.day or 0) or ((a.day or 0) == (b.day or 0) and a.id < b.id) end)
     return out
@@ -121,11 +132,22 @@ end
 
 function Core.Forget(id) MirogaFlipsDB.flips[id] = nil end
 
+-- some of a flip went up for sale
+function Core.Posted(id, qty, price)
+    local f = MirogaFlipsDB.flips[id]
+    if not f then return end
+    f.posted = (f.posted or 0) + qty
+    f.postPrice = price
+end
+
 local function Prune()
     local keep = Core.Settings().keepDays or 7
     local today = Core.Today()
     for id, f in pairs(MirogaFlipsDB.flips) do
         if type(f) ~= "table" or not f.qty or (f.day and today - f.day > keep) then MirogaFlipsDB.flips[id] = nil end
+    end
+    for day in pairs(MirogaFlipsDB.log) do
+        if type(day) ~= "number" or today - day > 14 then MirogaFlipsDB.log[day] = nil end
     end
 end
 
@@ -177,6 +199,7 @@ frame:SetScript("OnEvent", function(_, event, arg)
         db.settings = type(db.settings) == "table" and db.settings or {}
         for k, v in pairs(DEFAULT_SETTINGS) do if db.settings[k] == nil then db.settings[k] = v end end
         db.flips = type(db.flips) == "table" and db.flips or {}
+        db.log = type(db.log) == "table" and db.log or {}
     elseif event == "PLAYER_LOGIN" then
         -- the old standalone addon would add a second tab
         if C_AddOns.IsAddOnLoaded("MirogaFlips") then

@@ -156,6 +156,50 @@ local function MakeRow(parent, i)
     return row
 end
 
+-- sell a flip: look up the cheapest of the others, undercut it by a silver,
+-- never under break-even, then post after a confirmation click
+local pendingSell
+
+StaticPopupDialogs.MIROGA_FLIPS_SELL = {
+    text = "%s",
+    button1 = ACCEPT, button2 = CANCEL,
+    OnAccept = function()
+        local p = pendingSell
+        pendingSell = nil
+        if not p then return end
+        local ok, why = Live.Post(p.id, p.qty, p.price, p.commodity, function(done, info)
+            if done then
+                Core.Posted(p.id, info.qty, info.price)
+                Core.Say(("posted %d x %s at %s each."):format(info.qty, p.name, G(info.price)))
+            else
+                Core.Say(p.name .. ": " .. tostring(info))
+            end
+            UI.Refresh()
+        end)
+        if not ok then Core.Say(p.name .. ": " .. tostring(why)) end
+    end,
+    OnCancel = function() pendingSell = nil end,
+    timeout = 0, whileDead = false, hideOnEscape = true, preferredIndex = 3,
+}
+
+local function Sell(f)
+    local qty = f.qty - (f.posted or 0)
+    local name = ItemName(f.id)
+    if qty <= 0 then Core.Say(name .. ": all of it is posted already."); return end
+    local even = math.ceil(f.each / 0.95)
+    Live.Check(f.id, 0, function(r)
+        if r.failed then Core.Say(name .. ": the auction house did not answer, try again."); return end
+        local price = r.cheapest and (math.floor((r.cheapest - 1) / 100) * 100) or f.sell
+        if not price or price < even then
+            Core.Say(("%s: lowest now %s, under your break-even %s. Wait."):format(name, G(r.cheapest), G(even)))
+            return
+        end
+        pendingSell = { id = f.id, name = name, qty = qty, price = price, commodity = r.commodity }
+        StaticPopup_Show("MIROGA_FLIPS_SELL", ("Post %d x %s at %s each (12 h)?\n%s after the cut, paid %s."):format(qty, name,
+            GetMoneyString(price, true), GetMoneyString(math.floor(price * 0.95 * qty), true), GetMoneyString(f.each * qty, true)))
+    end)
+end
+
 local function MakeFlipRow(parent, i)
     local row = CreateFrame("Frame", nil, parent)
     row:SetHeight(ROW_H)
@@ -167,15 +211,17 @@ local function MakeFlipRow(parent, i)
     row.icon:SetPoint("LEFT", 6, 0)
     row.name = Text(row, "GameFontHighlightSmall", 30, -5, 200)
     row.bought = Text(row, "GameFontHighlightSmall", 232, -5, 170)
-    row.advice = Text(row, "GameFontHighlightSmall", 406, -5, 300)
+    row.advice = Text(row, "GameFontHighlightSmall", 406, -5, 260)
     row.forget = SmallButton(row, "Done", 46, function() if row.flip then Core.Forget(row.flip.id); UI.Refresh() end end)
     row.forget:SetPoint("RIGHT", -2, 0)
+    row.sell = SmallButton(row, "Sell", 46, function() if row.flip then Sell(row.flip) end end)
+    row.sell:SetPoint("RIGHT", -50, 0)
     row:SetScript("OnEnter", function(self)
         if not self.flip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetItemByID(self.flip.id)
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Sell it in Auctionator's Selling tab or Naowh's Sell. Done takes it off this list.", 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine("Sell: undercuts the cheapest by a silver (never under break-even) and posts for 12 h after you confirm. Done takes it off this list.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)
@@ -277,6 +323,7 @@ function UI.Create()
 
     local flipsTop = 116 + N_ROWS * ROW_H + 20
     panel.flipsTitle = Text(panel, "GameFontNormal", 12, -flipsTop)
+    panel.record = Text(panel, "GameFontHighlightSmall", 330, -flipsTop - 2, 440, "RIGHT")
     local flips = CreateFrame("Frame", nil, panel)
     flips:SetPoint("TOPLEFT", 0, -(flipsTop + 18))
     flips:SetPoint("TOPRIGHT", 0, -(flipsTop + 18))
@@ -372,6 +419,16 @@ function UI.Refresh()
     panel.more:SetText(#list > N_ROWS and ("%d-%d of %d, scroll for more. Buy is on once Check has found some under the limit.")
         :format(offset + 1, offset + shown, #list) or (#list > 0 and "Buy is on once Check has found some under the limit." or ""))
 
+    -- the logged picks, judged by the next day's prices
+    local r = a.score
+    if r and r.n > 0 then
+        panel.record:SetText(("Picks shown here since %s: %d, %d rose, %d hit tomorrow's price, |cff%s%+.0fg|r on %.0fg (1 each)")
+            :format(date("%d.%m.", (Auctionator.Constants.SCAN_DAY_0 or 0) + r.first * 86400), r.n, r.up, r.hit,
+            r.gain >= 0 and "40ff40" or "ff6060", r.gain / 10000, r.paid / 10000))
+    else
+        panel.record:SetText("|cff808080Today's picks are logged; from tomorrow this shows how they really did.|r")
+    end
+
     -- your flips
     local flips = Core.Flips()
     panel.flipsTitle:SetText(#flips > 0 and ("Your flips (%d)"):format(#flips) or "Your flips |cff808080- what you buy here shows up here, with the price to sell at|r")
@@ -388,7 +445,9 @@ function UI.Refresh()
             local now = Core.PriceNow(f.id)
             local even = math.ceil(f.each / 0.95)
             local advice
-            if ago == 0 then
+            if f.posted and f.posted >= f.qty then
+                advice = ("|cff40e0d0posted %d at %s|r"):format(f.posted, G(f.postPrice))
+            elseif ago == 0 then
                 advice = ("|cff808080hold until tomorrow, aim %s (break-even %s)|r"):format(G(f.sell), G(even))
             elseif now and now - 1 >= even then
                 advice = ("|cff40ff40sell now at %s|r (%s each after cut, paid %s)"):format(G(now - 1), G(math.floor((now - 1) * 0.95)), G(f.each))
@@ -398,6 +457,7 @@ function UI.Refresh()
                 advice = ("no price seen; break-even %s"):format(G(even))
             end
             row.advice:SetText(advice)
+            row.sell:SetEnabled(ago > 0 and (f.posted or 0) < f.qty and not Live.Busy())
             row:Show()
         else
             row:Hide()
