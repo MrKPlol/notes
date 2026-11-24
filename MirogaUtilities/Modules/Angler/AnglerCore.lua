@@ -137,15 +137,25 @@ local function IsExtravaganza(e, E)
     return (e.title or ""):lower():find("extravaganza", 1, true) ~= nil
 end
 
-local asked
-local function CalendarNext(E)
+local askedAt, cached, cachedAt = nil, nil, nil
+local function CalendarScan(E)
     if not (C_Calendar and C_Calendar.GetNumDayEvents and C_Calendar.GetDayEvent and C_Calendar.GetMonthInfo
         and C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime) then return nil end
-    if not asked and C_Calendar.OpenCalendar then asked = true; C_Calendar.OpenCalendar() end
+    local t = GetTime and GetTime() or 0
+    -- the game loads the calendar only when asked; ask again now and then until the event shows up
+    if C_Calendar.OpenCalendar and (not askedAt or t - askedAt > 60) then askedAt = t; C_Calendar.OpenCalendar() end
     local now = C_DateAndTime.GetCurrentCalendarTime()
-    local shown = C_Calendar.GetMonthInfo(0)
-    if not (now and shown) then return nil end
-    local base = (now.year - shown.year) * 12 + (now.month - shown.month)
+    if not now then return nil end
+    -- point the calendar at this month (offsets count from the month it is set to, which is
+    -- undefined until the calendar window was opened once); left alone while that window is open
+    local base = 0
+    if C_Calendar.SetAbsMonth and not (CalendarFrame and CalendarFrame:IsShown()) then
+        C_Calendar.SetAbsMonth(now.month, now.year)
+    else
+        local shown = C_Calendar.GetMonthInfo(0)
+        if not shown then return nil end
+        base = (now.year - shown.year) * 12 + (now.month - shown.month)
+    end
     for m = 0, 1 do
         local info = C_Calendar.GetMonthInfo(base + m)
         local from = m == 0 and math.max(1, now.monthDay - 1) or 1
@@ -154,11 +164,22 @@ local function CalendarNext(E)
                 local e = C_Calendar.GetDayEvent(base + m, day, i)
                 if IsExtravaganza(e, E) then
                     local s, f = Minute(e.startTime), Minute(e.endTime)
-                    if s and f and f > Minute(now) then return s, f, e.startTime end
+                    if s and f and f > Minute(now) then return { s, f, e.startTime } end
                 end
             end
         end
     end
+end
+
+-- the bar asks every second: scan at most once a minute (every 10 s while nothing is found)
+local function CalendarNext(E)
+    local t = GetTime and GetTime() or 0
+    if cachedAt and t - cachedAt < (cached and 60 or 10) then
+        if cached then return cached[1], cached[2], cached[3] end
+        return nil
+    end
+    cached, cachedAt = CalendarScan(E), t
+    if cached then return cached[1], cached[2], cached[3] end
 end
 
 function ns.ExtravaganzaState()
