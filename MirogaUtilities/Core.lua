@@ -26,6 +26,7 @@ root.MODULES = {
     { key = "MailHelper", label = "Mail helper", desc = "Your other character as recipient, and a subject on every mail." },
     { key = "VendorCoin", label = "Vendor coin & stockpile", desc = "Red coin when the vendor pays more than the AH; hold raid materials, cheap hints, snipes." },
     { key = "NaowhTweaks", label = "Naowh tweaks", desc = "Scrolls and buff drinks only in dungeons and raids." },
+    { key = "NaowhProfiles", label = "Naowh installer profiles", desc = "The NaowhUI installer imports into a profile you pick per character (gear in the installer), not always into \"Naowh\"; other characters keep theirs." },
     { key = "UpdateMerge", label = "Update merge", desc = "After a NaowhUI update: OLD or NEW for every changed setting." },
     { key = "LayerHost", label = "LayerSwap host", desc = "LayerSwap's Host off after login, unless you turned it on yourself." },
     { key = "Flips", label = "AH flips", desc = "Flips tab in the auction house: items that dipped today and what they should sell for tomorrow (Auctionator prices)." },
