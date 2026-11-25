@@ -269,6 +269,7 @@ local function NewPage(parent, title, subtitle)
     div:SetPoint("TOPLEFT", PAD, -76)
     div:SetPoint("TOPRIGHT", -PAD, -76)
     div:SetHeight(1)
+    page.div = div
 
     local scroll = CreateFrame("ScrollFrame", nil, page)
     scroll:SetPoint("TOPLEFT", 0, -78)
@@ -1015,7 +1016,7 @@ local function BuildSparklePage(page)
     S("twinkles", "Twinkles", "Small stars circling the object.", 0, sp.MAX_TWINKLES, 1)
     S("height", "Height", "Up or down from the object's nameplate.", -100, 60, 5)
     Section(page, "When")
-    SliderRow(page, "Range (yd)", "How far the game looks for an object. 15 is the client's limit.", 5, 15, 1,
+    SliderRow(page, "Range (yd)", "15 is the game's limit.", 5, 15, 1,
         function() return db().range end, function(v) db().range = v; sp.ApplyCVars() end)
     ToggleRow(page, "In combat", "Off: no glow while you fight.", function() return db().combat end, function(v) Set("combat", v); sp.Update() end)
     ToggleRow(page, "In dungeons and raids", "Off: no glow inside instances.", function() return db().instances end, function(v) Set("instances", v); sp.Update() end)
@@ -1963,19 +1964,39 @@ local function SelectTab(key)
     for pageKey, page in pairs(pages) do page:SetShown(pageKey == key) end
 end
 
--- small segmented strip at the top right of a page header
+-- small segmented strip at the top right of a page header; when it would run
+-- into the title, its switch and the "on after reload" note, it gets its own
+-- line under the subtitle and the page body moves down
+local STRIP_GAP, STRIP_LINE = 4, 32
 local function SubStrip(page, tab, ownKey)
-    local last
-    for i = #tab.subs, 1, -1 do
-        local sub = tab.subs[i]
+    local buttons, total = {}, 0
+    for i, sub in ipairs(tab.subs) do
         local b = CreateFrame("Button", nil, page)
         b:SetHeight(24)
         local label = Text(b, 12)
         label:SetPoint("CENTER")
         label:SetText(sub.label)
         b:SetWidth(math.max(70, label:GetStringWidth() + 22))
-        if last then b:SetPoint("RIGHT", last, "LEFT", -4, 0) else b:SetPoint("TOPRIGHT", page, "TOPRIGHT", -PAD - 30, -24) end
-        last = b
+        buttons[i] = b
+        total = total + b:GetWidth() + (i > 1 and STRIP_GAP or 0)
+    end
+    -- right edge of the header: title + switch (14 + 40) + state note (8 + ~110)
+    local used = PAD + page.head:GetStringWidth() + 14 + 40 + 8 + 110
+    local own = total > (WINDOW_W - SIDEBAR_W - 2) - PAD - 30 - used
+    if own then
+        page.div:SetPoint("TOPLEFT", PAD, -76 - STRIP_LINE)
+        page.div:SetPoint("TOPRIGHT", -PAD, -76 - STRIP_LINE)
+        page.scroll:SetPoint("TOPLEFT", 0, -78 - STRIP_LINE)
+    end
+    for i, sub in ipairs(tab.subs) do
+        local b = buttons[i]
+        if i > 1 then
+            b:SetPoint("LEFT", buttons[i - 1], "RIGHT", STRIP_GAP, 0)
+        elseif own then
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", PAD, -80)
+        else
+            b:SetPoint("TOPRIGHT", page, "TOPRIGHT", -PAD - 30 - total + b:GetWidth(), -24)
+        end
         local fill = Fill(b, { 1, 1, 1, 0.05 })
         fill:SetAllPoints()
         local line = Fill(b, { ACCENT[1], ACCENT[2], ACCENT[3], 1 }, "ARTWORK")
