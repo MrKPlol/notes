@@ -32,6 +32,7 @@ root.MODULES = {
     { key = "Flips", label = "AH flips", desc = "Flips tab in the auction house: items that dipped today and what they should sell for tomorrow (Auctionator prices)." },
     { key = "AHBridge", label = "AH bridge", desc = "One Auctionator scan for all: Naowh reads and keeps Auctionator's prices, Mastercraft reads them too." },
     { key = "TownExtras", label = "Town map extras", desc = "Mailboxes, auction houses, banks and trainers Naowh's town map is missing (Wowhead Forever data)." },
+    { key = "Sparkle", label = "Sparkle", desc = "Big glow on the ore, herb, chest or quest object your Interact key would use (Lueur-style). Turns Naowh Glimmer off." },
     { key = "Weather", label = "Weather", desc = "One key: storms low, again: your weather back." },
     { key = "Graphics", label = "Graphics", desc = "Hidden graphics values (grass, sharpening, gamma) written after every login." },
     { key = "BGQuiet", label = "BG quiet", desc = "In battlegrounds: BugSack muted, join lines, crafting lines, channel notices and \"+\" spam hidden." },

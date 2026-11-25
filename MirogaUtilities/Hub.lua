@@ -987,6 +987,43 @@ local function BuildGraphicsPage(page)
     page:Finish()
 end
 
+local function BuildSparklePage(page)
+    local sp = root.Sparkle
+    local function db() return sp.db or sp.DEFAULTS end
+    local function Set(key, v) db()[key] = v; sp.Refresh() end
+    local function S(key, label, desc, min, max, step)
+        SliderRow(page, label, desc, min, max, step, function() return db()[key] end, function(v) Set(key, v) end)
+    end
+
+    Section(page, "Look")
+    local colorRow = Row(page, "Color", "Halo, burst and star. The twinkles stay white-gold.")
+    Control(page, colorRow, Swatch(colorRow, function()
+        local c = db().color
+        return c.r, c.g, c.b
+    end, function(r, g, b)
+        local c = db().color
+        c.r, c.g, c.b = r, g, b
+    end), -100)
+    Control(page, colorRow, FlatButton(colorRow, "Default", 76, function()
+        local c, d = db().color, sp.DEFAULTS.color
+        c.r, c.g, c.b = d.r, d.g, d.b
+        page:Refresh()
+    end))
+    S("size", "Size %", "100 = Lueur-sized, 250 = huge.", 50, 250, 10)
+    S("bright", "Brightness %", "How strong the glow shines.", 20, 100, 5)
+    S("speed", "Speed %", "Spin, pulse and twinkle speed.", 50, 200, 10)
+    S("twinkles", "Twinkles", "Small stars circling the object.", 0, sp.MAX_TWINKLES, 1)
+    S("height", "Height", "Up or down from the object's nameplate.", -100, 60, 5)
+    Section(page, "When")
+    SliderRow(page, "Range (yd)", "How far the game looks for an object. 15 is the client's limit.", 5, 15, 1,
+        function() return db().range end, function(v) db().range = v; sp.ApplyCVars() end)
+    ToggleRow(page, "In combat", "Off: no glow while you fight.", function() return db().combat end, function(v) Set("combat", v); sp.Update() end)
+    ToggleRow(page, "In dungeons and raids", "Off: no glow inside instances.", function() return db().instances end, function(v) Set("instances", v); sp.Update() end)
+    ButtonBar(page, { { "Preview", 110, function() sp.Preview() end, true } })
+    Note(page, "One object at a time: the one your Interact key would use (soft targeting). Naowh Glimmer is turned off while Sparkle runs.")
+    page:Finish()
+end
+
 local function BuildBGQuietPage(page)
     local bq = root.BGQuiet
     local function db() return bq.db or bq.DEFAULTS end
@@ -1883,6 +1920,7 @@ TABS = {
     { group = "WORLD & CHAT" },
     { key = "world", label = "World", icon = "Interface\\Icons\\INV_Misc_Spyglass_03", subs = {
         { key = "graphics", label = "Graphics", module = "Graphics", sub = "Fuller grass, sharper picture, gamma: written after every login.", build = BuildGraphicsPage },
+        { key = "sparkle", label = "Sparkle", module = "Sparkle", sub = "A big glow on the ore, herb, chest or quest object in front of you.", build = BuildSparklePage },
         { key = "weather", label = "Weather", module = "Weather", sub = "One click: storms low. Next click: your old weather back.", build = BuildWeatherPage },
         { key = "towns", label = "Town map", module = "TownExtras", sub = "Missing mailboxes, auction houses, banks and trainers on Naowh's town map.", build = BuildTownsPage },
         { key = "layer", label = "LayerSwap", module = "LayerHost", sub = "Host off by default, on only when you turn it on.", build = BuildLayerPage },
