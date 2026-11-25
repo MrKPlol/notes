@@ -2,18 +2,27 @@
 -- the Interact key would act on (ore, herb, chest, quest object, bobber) and
 -- gives it a nameplate; a big additive star glow rides that plate.
 -- Naowh Glimmer fights over the same CVars: it is switched off while this
--- module runs. Settings: MirogaUtilitiesDB.sparkle (Hub World > Sparkle).
+-- module runs. Kinds and colors per kind as in Lueur; services never glow. Settings: MirogaUtilitiesDB.sparkle (Hub Gathering & gold > Sparkle).
 local _, root = ...
 local sp = {}
 root.Sparkle = sp
 
+sp.KINDS = { "ore", "herb", "quest", "chest", "bobber", "other" }
+sp.KIND_NAME = { ore = "Ore veins", herb = "Herbs", quest = "Quest objects", chest = "Chests",
+    bobber = "Fishing bobber", other = "Everything else" }
 sp.DEFAULTS = {
     size = 100, bright = 100, speed = 100, twinkles = 6, height = -30, range = 15,
-    color = { r = 1, g = 0.85, b = 0.4 }, combat = true, instances = true,
+    combat = true, instances = true,
+    on = { ore = true, herb = true, quest = true, chest = true, bobber = true, other = false },
+    colors = {
+        ore = { r = 1, g = 0.6, b = 0.2 }, herb = { r = 0.4, g = 1, b = 0.45 }, quest = { r = 1, g = 0.85, b = 0.3 },
+        chest = { r = 0.4, g = 0.75, b = 1 }, bobber = { r = 1, g = 0.45, b = 0.4 }, other = { r = 0.9, g = 0.9, b = 0.95 },
+    },
 }
 sp.MAX_TWINKLES = 12
 
 local SOFT = "softinteract"
+local BOBBER = 35591 -- game object ID
 -- range: the client caps soft interact at 15 yd (Lueur's note)
 local CVARS = {
     SoftTargetInteract = "3", SoftTargetInteractArc = "2",
@@ -62,6 +71,79 @@ local function QuietGlimmer()
 end
 
 -- ---------------------------------------------------------------------------
+-- what is it: the game's interact cursor for the object names its kind
+-- (Lueur's way). A fileID, a path or an atlas name, so keywords; first match
+-- wins ("questinteract" is a quest). Service cursors (mailbox, vendor, flight
+-- master...) never glow, unless the object belongs to an active quest.
+
+local KEYWORDS = {
+    { "gather", "herb" }, { "mine", "ore" },
+    { "quest", "quest" }, { "important", "quest" }, { "recurring", "quest" }, { "wrapper", "quest" },
+    { "lootall", "chest" }, { "pickup", "chest" }, { "picklock", "chest" },
+    { "fishing", "bobber" },
+    { "mail", "service" }, { "speak", "service" }, { "buy", "service" }, { "trainer", "service" },
+    { "taxi", "service" }, { "innkeeper", "service" }, { "repair", "service" }, { "stable", "service" },
+    { "interact", "other" }, { "inspect", "other" },
+}
+local CURSOR_NAMES = { -- for fileID answers
+    Mine = "ore", GatherHerbs = "herb", Quest = "quest", QuestRepeatable = "quest", QuestTurnIn = "quest",
+    QuestInteract = "quest", PickLock = "chest", LootAll = "chest", Pickup = "chest", Fishing = "bobber",
+    Mail = "service", Speak = "service", Buy = "service", Trainer = "service", Taxi = "service",
+    Innkeeper = "service", Repair = "service", Interact = "other", Inspect = "other",
+}
+-- shortcut: English chest words only (enUS client); Lueur also learns looted objects
+local CHEST_WORDS = { "chest", "crate", "trunk", "coffer", "strongbox", "footlocker", "cache", "barrel", "box" }
+
+local byFile, probe
+
+local function KindOfName(name)
+    if type(name) ~= "string" then return nil end
+    name = name:lower()
+    for _, e in ipairs(KEYWORDS) do
+        if name:find(e[1], 1, true) then return e[2] end
+    end
+end
+
+local function CursorKind(unit)
+    if not probe then
+        probe = UIParent:CreateTexture(nil, "BACKGROUND")
+        probe:Hide()
+        byFile = {}
+        for name, kind in pairs(CURSOR_NAMES) do
+            for _, prefix in ipairs({ "", "Unable" }) do
+                local id = GetFileIDFromPath and Safe(GetFileIDFromPath, "Interface\\Cursor\\" .. prefix .. name)
+                if id then byFile[id] = kind end
+            end
+        end
+    end
+    if Safe(SetUnitCursorTexture, probe, unit, nil, true) ~= true then return nil end
+    local tex, atlas = probe:GetTexture(), probe.GetAtlas and probe:GetAtlas()
+    if not Plain(tex) then tex = nil end
+    if not Plain(atlas) then atlas = nil end
+    return (type(tex) == "number" and byFile[tex]) or KindOfName(tex) or KindOfName(atlas)
+end
+
+function sp.Classify(unit)
+    local kind = CursorKind(unit)
+    local guid = Safe(UnitGUID, unit)
+    local id = type(guid) == "string" and tonumber(guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
+    if id == BOBBER then return "bobber" end
+    if kind == "ore" or kind == "herb" or kind == "bobber" then return kind end
+    local quest = C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest
+    if kind == "quest" or (quest and Safe(quest, unit) == true) then return "quest" end
+    if kind == "service" then return nil end
+    if kind == "chest" then return "chest" end
+    local name = Safe(UnitName, unit)
+    if type(name) == "string" then
+        name = name:lower()
+        for _, w in ipairs(CHEST_WORDS) do
+            if name:find(w, 1, true) then return "chest" end
+        end
+    end
+    return "other"
+end
+
+-- ---------------------------------------------------------------------------
 -- the glow: one frame, layers of built-in star textures, additive
 
 local glow
@@ -79,7 +161,7 @@ local function Animate(f, elapsed)
     f.t = f.t + elapsed * d.speed / 100
     local t, s = f.t, d.size / 100
     local a = math.min(f.t / 0.3, 1) * d.bright / 100 -- fade in
-    local c = d.color
+    local c = d.colors[f.kind] or sp.DEFAULTS.colors[f.kind] or sp.DEFAULTS.colors.other
     local pulse = 0.75 + 0.25 * math.sin(t * 5)
     f.halo:SetSize(220 * s, 220 * s)
     f.halo:SetVertexColor(c.r, c.g, c.b, 0.6 * a)
@@ -123,8 +205,9 @@ local function Hide()
     if glow then glow:Hide(); glow:ClearAllPoints(); glow:SetParent(nil); glow.plate = nil end
 end
 
-local function Show(anchor, strata)
+local function Show(anchor, strata, kind)
     local f = Glow()
+    f.kind = kind
     if f.plate == anchor and f:IsShown() then return end
     f:SetParent(anchor)
     f:SetFrameStrata(strata)
@@ -150,14 +233,17 @@ local function Update()
     if Paused() or Safe(UnitIsGameObject, SOFT) ~= true then return Hide() end
     local plate = C_NamePlate and Safe(C_NamePlate.GetNamePlateForUnit, SOFT)
     if not plate then return Hide() end
-    Show(plate, "BACKGROUND")
+    local kind = sp.Classify(SOFT)
+    if not (kind and db().on[kind]) then return Hide() end
+    Show(plate, "BACKGROUND", kind)
 end
 sp.Update = Update
 
 -- for the Hub: the glow in the middle of the screen for a few seconds
-function sp.Preview()
+function sp.Preview(kind)
     sp.previewUntil = GetTime() + 4
-    Show(UIParent, "DIALOG")
+    Hide()
+    Show(UIParent, "DIALOG", kind or "herb")
     C_Timer.After(4.1, Update)
 end
 
@@ -182,6 +268,7 @@ events:SetScript("OnEvent", function(self, event)
         for k, v in pairs(sp.DEFAULTS) do
             if d[k] == nil then d[k] = type(v) == "table" and root.DeepCopy(v) or v end
         end
+        d.color = nil -- 1.47: one color for all
         sp.db = d
         QuietGlimmer()
         ApplyCVars()

@@ -996,20 +996,20 @@ local function BuildSparklePage(page)
         SliderRow(page, label, desc, min, max, step, function() return db()[key] end, function(v) Set(key, v) end)
     end
 
+    Section(page, "What glows")
+    for _, kind in ipairs(sp.KINDS) do
+        local row = Row(page, sp.KIND_NAME[kind])
+        Control(page, row, Toggle(row, function() return db().on[kind] end, function(v) db().on[kind] = v; sp.Update() end))
+        Control(page, row, Swatch(row, function()
+            local c = db().colors[kind]
+            return c.r, c.g, c.b
+        end, function(r, g, b)
+            local c = db().colors[kind]
+            c.r, c.g, c.b = r, g, b
+        end), -64)
+        Control(page, row, FlatButton(row, "Test", 60, function() sp.Preview(kind) end), -98)
+    end
     Section(page, "Look")
-    local colorRow = Row(page, "Color", "Halo, burst and star. The twinkles stay white-gold.")
-    Control(page, colorRow, Swatch(colorRow, function()
-        local c = db().color
-        return c.r, c.g, c.b
-    end, function(r, g, b)
-        local c = db().color
-        c.r, c.g, c.b = r, g, b
-    end), -100)
-    Control(page, colorRow, FlatButton(colorRow, "Default", 76, function()
-        local c, d = db().color, sp.DEFAULTS.color
-        c.r, c.g, c.b = d.r, d.g, d.b
-        page:Refresh()
-    end))
     S("size", "Size %", "100 = Lueur-sized, 250 = huge.", 50, 250, 10)
     S("bright", "Brightness %", "How strong the glow shines.", 20, 100, 5)
     S("speed", "Speed %", "Spin, pulse and twinkle speed.", 50, 200, 10)
@@ -1020,8 +1020,7 @@ local function BuildSparklePage(page)
         function() return db().range end, function(v) db().range = v; sp.ApplyCVars() end)
     ToggleRow(page, "In combat", "Off: no glow while you fight.", function() return db().combat end, function(v) Set("combat", v); sp.Update() end)
     ToggleRow(page, "In dungeons and raids", "Off: no glow inside instances.", function() return db().instances end, function(v) Set("instances", v); sp.Update() end)
-    ButtonBar(page, { { "Preview", 110, function() sp.Preview() end, true } })
-    Note(page, "One object at a time: the one your Interact key would use (soft targeting). Naowh Glimmer is turned off while Sparkle runs.")
+    Note(page, "One object at a time: the one your Interact key would use (soft targeting). Mailboxes, vendors and flight masters never glow. Naowh Glimmer is turned off while Sparkle runs.")
     page:Finish()
 end
 
