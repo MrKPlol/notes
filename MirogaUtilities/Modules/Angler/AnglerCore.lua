@@ -1,6 +1,5 @@
--- Angler: Mastercraft's fishing bar (by Shadowblade, used with permission) inside Miroga Utilities.
--- This file is the small core the fishing files need from Mastercraft: events, saved data, prices,
--- item names. Everything else of Mastercraft (guides, recipes, network, minimap, languages) is left out.
+-- Angler: the fishing bar inside Miroga Utilities.
+-- This file is the small core the fishing files need: events, saved data, prices, item names.
 --   settings: MirogaUtilitiesDB.angler (per character, like every Miroga setting)
 --   catches, lifetime numbers, sessions: MirogaAnglerDB (account)
 local ADDON, root = ...
@@ -208,7 +207,7 @@ function ns.ExtravaganzaText()
 end
 
 -- ---------------------------------------------------------------------------
--- load: settings, saved data, a one-time import of Mastercraft's fishing numbers
+-- load: settings, saved data, a one-time import of older fishing numbers
 
 local function Import()
     local mc = _G.MastercraftDB

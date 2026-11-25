@@ -1,4 +1,3 @@
--- Mastercraft by Shadowblade
 -- Theme and reusable widgets.
 local ADDON, root = ...
 local ns = root.Angler

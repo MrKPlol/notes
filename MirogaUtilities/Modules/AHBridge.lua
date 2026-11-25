@@ -2,7 +2,6 @@
 -- "Auctionator Prices" (tooltips, The Market, Professions read Auctionator) and
 -- "Capture Other Addons' Scans" (Auctionator's full scan lands in Naowh's
 -- history) are turned on in the active Naowh profile, at login and logout.
--- Mastercraft already reads Auctionator by itself (Prices from: newest).
 local _, root = ...
 local ab = {}
 root.AHBridge = ab

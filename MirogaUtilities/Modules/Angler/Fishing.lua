@@ -1,4 +1,4 @@
--- Miroga Angler: the fishing bar of Mastercraft by Shadowblade (used with permission), trimmed
+-- Miroga Angler: the fishing bar, trimmed
 -- Fishing: the fishing bar (cast with one click or a double right-click, the best lure on your pole, your
 -- fishing gear on and your weapons back, a louder splash), the session and what the catch is worth, and
 -- every fish you have caught. What bites where is in FishData.lua (Wowhead Forever).
@@ -1184,7 +1184,7 @@ local function AutoShow()
     end
 end
 
--- its size: Mastercraft's own, times Fishing > Bar's
+-- its size: the base size, times Fishing > Bar's
 local function BarScale()
     return (ns.settings.windowScale or 1.12) * math.max(0.5, math.min(2, tonumber(ns.settings.fishBarScale) or 1))
 end
@@ -1480,7 +1480,7 @@ Build = function()
     end)
     close:HookScript("OnLeave", function() GameTooltip:Hide() end)
     f.title:SetText("Fishing")
-    -- the book: Professions > Angler in Mastercraft's window (your numbers, the guide and every fishing setting)
+    -- the book: the Angler window (your numbers, the guide and every fishing setting)
     local book = ns.IconButton(f, "book", 20, function()
         ns.Click()
         if ns.ToggleFishWindow then ns.ToggleFishWindow() end
@@ -2682,7 +2682,7 @@ local function VeilWanted()
     return wantShown and bar ~= nil and (bar:IsShown() or (barOpen and Setting("fishBarHidden"))) and PoleOn()
 end
 -- Why it isn't hidden right now, for Fishing > View: "fight", "window" (and its name), "bags", "pole", "bar",
--- or "ready" (and the choice). Mastercraft's own window aside: you're looking at it there.
+-- or "ready" (and the choice). the window aside: you're looking at it there.
 function ns.FishVeilWhy()
     local mode = On() and ns.settings.fishHideUI or "never"
     if mode ~= "line" and mode ~= "bar" then return nil end
@@ -2727,7 +2727,7 @@ local function Keepers()
         end
     end
     if ns.settings.fishKeepMinimap then list[#list + 1] = _G.MinimapCluster end
-    -- (patch-387) the loot window, and Mastercraft's own pop-ups (a question, What's New, an ask from a crafter...):
+    -- (patch-387) the loot window, and other pop-ups:
     -- in sight over the hidden interface - one unseen still caught the clicks in the middle of the screen
     list[#list + 1] = _G.LootFrame
     for _, fr in ipairs(ns.veilKeep or {}) do list[#list + 1] = fr end

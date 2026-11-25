@@ -1,4 +1,3 @@
--- Mastercraft by Shadowblade
 -- Fishing on Forever: what you fish in each zone, the fish to collect, lures, fishing poles and gear, and the
 -- Stranglethorn Fishing Extravaganza. Generated from Wowhead Forever data (zone pages, item / quest / NPC tooltips).
 -- ZONES[zone id] = { name, min level, max level, catches reported, { item, share per 100,000 catches, ... } }
