@@ -27,9 +27,12 @@ local BOBBER = 35591 -- game object ID
 local CVARS = {
     SoftTargetInteract = "3", SoftTargetInteractArc = "2",
     SoftTargetInteractOnlyInRange = "0", SoftTargetInteractRangeIsHard = "0",
-    SoftTargetNameplateInteract = "1", SoftTargetIconGameObject = "1", SoftTargetIconInteract = "1",
     nameplateGameObjectMaxDistance = "40",
 }
+-- the gate: the game gives the soft-interact target a nameplate (and its icon)
+-- only while it is something we light; else every NPC you could talk to or
+-- loot gets a plate. Closed: plate off, icons back to the player's values.
+local GATE = { "SoftTargetNameplateInteract", "SoftTargetIconGameObject", "SoftTargetIconInteract" }
 local saved -- player's values from this login, put back at logout
 
 local function db() return sp.db or sp.DEFAULTS end
@@ -51,8 +54,20 @@ local function ApplyCVars()
     saved = saved or {}
     for name, value in pairs(CVARS) do SetCVar(name, value) end
     SetCVar("SoftTargetInteractRange", db().range)
+    sp.gate = nil
 end
 sp.ApplyCVars = ApplyCVars
+
+-- no CVar writes in combat: the gate keeps its state until the fight ends
+local function SetGate(open, force)
+    if open == sp.gate or not saved or (InCombatLockdown() and not force) then return end
+    sp.gate = open
+    for _, name in ipairs(GATE) do
+        if saved[name] == nil then saved[name] = C_CVar.GetCVar(name) or false end
+        local value = open and "1" or (name == "SoftTargetNameplateInteract" and "0" or saved[name])
+        if value then pcall(C_CVar.SetCVar, name, value) end
+    end
+end
 
 local function RestoreCVars()
     if not saved or InCombatLockdown() then return end
@@ -230,11 +245,14 @@ local function Update()
         sp.previewUntil = nil
         Hide()
     end
-    if Paused() or Safe(UnitIsGameObject, SOFT) ~= true then return Hide() end
+    local kind = not Paused() and Safe(UnitIsGameObject, SOFT) == true and sp.Classify(SOFT)
+    if not (kind and db().on[kind]) then
+        SetGate(false)
+        return Hide()
+    end
+    SetGate(true) -- the plate follows with NAME_PLATE_UNIT_ADDED
     local plate = C_NamePlate and Safe(C_NamePlate.GetNamePlateForUnit, SOFT)
     if not plate then return Hide() end
-    local kind = sp.Classify(SOFT)
-    if not (kind and db().on[kind]) then return Hide() end
     Show(plate, "BACKGROUND", kind)
 end
 sp.Update = Update
@@ -278,6 +296,9 @@ events:SetScript("OnEvent", function(self, event)
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
         ApplyCVars() -- synced account settings can land after login
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        -- last moment for CVars: no glow wanted in combat, so no plates either
+        if not db().combat then SetGate(false, true) end
     elseif event == "PLAYER_REGEN_ENABLED" then
         if sp.pending then ApplyCVars() end
     elseif event == "PLAYER_LOGOUT" then
