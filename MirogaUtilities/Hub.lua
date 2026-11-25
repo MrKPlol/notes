@@ -1851,6 +1851,7 @@ local function BuildHomePage(page)
         local ms = {}
         for _, tab in ipairs(entries) do
             if tab.module then ms[#ms + 1] = byKey[tab.module] end
+            for _, key in ipairs(tab.extra or {}) do ms[#ms + 1] = byKey[key] end -- modules without a page
             for _, sub in ipairs(tab.subs or {}) do
                 if sub.module then ms[#ms + 1] = byKey[sub.module] end
             end
@@ -1884,13 +1885,11 @@ end
 TABS = {
     { key = "home", label = "Home", sub = "Modules on or off, and every slash command.",
         icon = "Interface\\Icons\\Ability_Druid_CatForm", build = BuildHomePage },
-    { group = "COMBAT" },
+    { group = "COMBAT & FORMS" },
     { key = "combat", label = "Combat text", icon = "Interface\\Icons\\Spell_Fire_FlameBolt", module = "CombatText", subs = {
         { key = "text", label = "Display", sub = "Damage, heals, buffs and debuffs on you: boxes, font, timing.", build = BuildTextPage },
         { key = "events", label = "Events & colors", sub = "What shows up, and in which color.", build = BuildEventsPage },
     } },
-    { key = "angler", label = "Angler", sub = "Settings for the fishing bar (it opens with a fishing pole).",
-        icon = "Interface\\Icons\\Trade_Fishing", module = "Angler", build = BuildAnglerPage },
     { key = "shift", label = "Powershift", sub = "Form to form in one key press, without the action bar bug.",
         icon = "Interface\\Icons\\Ability_Druid_CatForm", module = "Powershift", build = BuildShiftPage },
     { group = "PLAYERS & GROUP" },
@@ -1901,18 +1900,21 @@ TABS = {
     { key = "group", label = "Group & friends", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", subs = {
         { key = "marks", label = "Auto mark", module = "AutoMark", sub = "Raid marks on your own group, nobody else in it.", build = BuildMarksPage },
         { key = "friends", label = "Friend tooltips", module = "FriendTips", sub = "Class, level, faction, zone and more when you hover a friend.", build = BuildFriendTipsPage },
+        { key = "layer", label = "LayerSwap", module = "LayerHost", sub = "Host off by default, on only when you turn it on.", build = BuildLayerPage },
     } },
-    { group = "GOLD & MAIL" },
-    { key = "gold", label = "Vendor & stockpile", icon = "Interface\\Icons\\INV_Misc_Coin_04", module = "VendorCoin", subs = {
+    { group = "GATHERING & GOLD" },
+    { key = "sparkle", label = "Sparkle", icon = "Interface\\Icons\\INV_Misc_Gem_Pearl_04", module = "Sparkle", sub = "A big glow on the ore, herb, chest or quest object in front of you.", build = BuildSparklePage },
+    { key = "angler", label = "Fishing", sub = "Settings for the fishing bar (it opens with a fishing pole).",
+        icon = "Interface\\Icons\\Trade_Fishing", module = "Angler", build = BuildAnglerPage },
+    { key = "gold", label = "Gold & mail", extra = { "Flips", "AHBridge" }, icon = "Interface\\Icons\\INV_Misc_Coin_04", module = "VendorCoin", subs = {
         { key = "vendor", label = "Vendor coin", sub = "Red coin on items the vendor pays more for than the AH.", build = BuildVendorPage },
         { key = "stockpile", label = "Stockpile", sub = "Keep raid materials for later, see cheap prices, snipe them.", build = BuildStockpilePage },
+        { key = "mail", label = "Mail", module = "MailHelper", sub = "Your other character as recipient, a subject on every mail.", build = BuildMailPage },
     } },
     { key = "weekly", label = "Weekly reminder", sub = "Pix Xizzix's weekly and the Winterspring daily, on screen and in the quest log.",
         icon = "Interface\\Icons\\INV_Misc_Bag_10", module = "WeeklyReminder", build = BuildWeeklyPage },
-    { key = "mail", label = "Mail helper", sub = "Your other character as recipient, a subject on every mail.",
-        icon = "Interface\\Icons\\INV_Letter_15", module = "MailHelper", build = BuildMailPage },
     { group = "OTHER ADDONS" },
-    { key = "naowhgroup", label = "Naowh", icon = "Interface\\Icons\\INV_Scroll_03", subs = {
+    { key = "naowhgroup", label = "Naowh", extra = { "NaowhProfiles" }, icon = "Interface\\Icons\\INV_Scroll_03", subs = {
         { key = "naowh", label = "Tweaks", module = "NaowhTweaks", sub = "Small changes to Naowh Forever, without touching its files.", build = BuildNaowhPage },
         { key = "merge", label = "Update merge", module = "UpdateMerge", sub = "After a Naowh update: OLD or NEW for every setting that changed.", build = BuildMergePage },
     } },
@@ -1921,10 +1923,8 @@ TABS = {
     { group = "WORLD & CHAT" },
     { key = "world", label = "World", icon = "Interface\\Icons\\INV_Misc_Spyglass_03", subs = {
         { key = "graphics", label = "Graphics", module = "Graphics", sub = "Fuller grass, sharper picture, gamma: written after every login.", build = BuildGraphicsPage },
-        { key = "sparkle", label = "Sparkle", module = "Sparkle", sub = "A big glow on the ore, herb, chest or quest object in front of you.", build = BuildSparklePage },
         { key = "weather", label = "Weather", module = "Weather", sub = "One click: storms low. Next click: your old weather back.", build = BuildWeatherPage },
         { key = "towns", label = "Town map", module = "TownExtras", sub = "Missing mailboxes, auction houses, banks and trainers on Naowh's town map.", build = BuildTownsPage },
-        { key = "layer", label = "LayerSwap", module = "LayerHost", sub = "Host off by default, on only when you turn it on.", build = BuildLayerPage },
     } },
     { key = "chat", label = "Chat", icon = "Interface\\Icons\\INV_Misc_Note_02", subs = {
         { key = "quiet", label = "Login", module = "LoginQuiet", sub = "No addon spam in the chat after login or /reload.", build = BuildQuietPage },
