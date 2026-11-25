@@ -18,7 +18,7 @@ root.Say = Say
 root.MODULES = {
     { key = "CombatText", label = "Combat text", desc = "Damage, heals, buffs and debuffs on you, in movable boxes." },
     { key = "Powershift", label = "Powershift", desc = "Form to form in one key press, travel form included." },
-    { key = "Angler", label = "Angler", desc = "Mastercraft's fishing bar: one key casts and catches, session numbers, gold, lures, gear." },
+    { key = "Angler", label = "Angler", desc = "Fishing bar: one key casts and catches, session numbers, gold, lures, gear." },
     { key = "FlagPlates", label = "Flagged players", desc = "Turquoise nameplates, alerts and statistics for players on your list." },
     { key = "AutoMark", label = "Auto mark", desc = "Raid marks on your own group." },
     { key = "FriendTips", label = "Friend tooltips", desc = "Class, level, faction and zone with icons when you hover a friend." },

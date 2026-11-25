@@ -733,7 +733,7 @@ local function InteractOff(waited)
 end
 
 ---------------------------------------------------------------------------
--- Our mark on your bobber, so you can tell it from anyone else's: Mastercraft's gold ring above it, bobbing.
+-- Our mark on your bobber, so you can tell it from anyone else's: a gold ring above it, bobbing.
 -- The game gives your bobber a nameplate once it's the thing your interact key reaches (SoftTargetIconGameObject,
 -- set while you fish); the mark sits on that nameplate and follows it. Just a picture: nothing to click.
 ---------------------------------------------------------------------------
@@ -765,7 +765,7 @@ local function MakeMark()
     f:SetFrameStrata("LOW")
     f:EnableMouse(false)
     f:Hide()
-    -- a soft gold light behind a gold coin (rim, dark face, Mastercraft's logo), and a pointer down to the bobber
+    -- a soft gold light behind a gold coin (rim, dark face, the fishing icon), and a pointer down to the bobber
     local glow = f:CreateTexture(nil, "BACKGROUND")
     glow:SetTexture(ns.MEDIA .. "soft")
     glow:SetSize(72, 72)
@@ -784,10 +784,15 @@ local function MakeMark()
     face:SetPoint("CENTER", rim, "CENTER")
     face:SetVertexColor(0.11, 0.08, 0.04)
     local logo = f:CreateTexture(nil, "ARTWORK", nil, 1)
-    logo:SetSize(19, 19)
-    logo:SetTexture(ns.MEDIA .. "logo")
-    logo:SetVertexColor(1, 0.85, 0.34)
+    logo:SetSize(25, 25)
+    logo:SetTexture("Interface\\Icons\\Trade_Fishing")
     logo:SetPoint("CENTER", rim, "CENTER")
+    if f.CreateMaskTexture then
+        local mask = f:CreateMaskTexture()
+        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetAllPoints(logo)
+        logo:AddMaskTexture(mask)
+    end
     local arrow = f:CreateTexture(nil, "ARTWORK")
     arrow:SetSize(16, 16)
     arrow:SetTexture(ns.MEDIA .. "chevdown")

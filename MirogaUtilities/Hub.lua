@@ -1830,7 +1830,7 @@ local function BuildAnglerPage(page)
     Opt("fishSndEscape", "When one gets away", "")
     Opt("fishSndRemind", "Cast reminder", "No cast for a while.")
     Opt("fishSndEvent", "Extravaganza", "When the Stranglethorn Fishing Extravaganza starts.")
-    Note(page, "Mastercraft's fishing bar (by Shadowblade, with permission), without the rest of Mastercraft. Session, gold and End session are on the bar itself. Settings per character, catches for the whole account. Turn Mastercraft's own fishing off (or Mastercraft), or both bars show.")
+    Note(page, "Session, gold and End session are on the bar itself. Settings per character, catches for the whole account.")
     page:Finish()
 end
 

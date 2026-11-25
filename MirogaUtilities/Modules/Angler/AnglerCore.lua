@@ -229,7 +229,7 @@ local function Import()
         if type(ms.fishBarPos) == "table" then ns.settings.fishBarPos = root.DeepCopy(ms.fishBarPos) end
         ns.settings.importedFromMastercraft = true
     end
-    ns.Print("fishing numbers and settings taken over from Mastercraft. Turn Mastercraft off, or both bars show.")
+    ns.Print("fishing numbers and settings imported.")
 end
 
 local function Init()
