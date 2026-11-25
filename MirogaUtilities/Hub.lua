@@ -1975,6 +1975,7 @@ local function SubStrip(page, tab, ownKey)
         local label = Text(b, 12)
         label:SetPoint("CENTER")
         label:SetText(sub.label)
+        b.label = label
         b:SetWidth(math.max(70, label:GetStringWidth() + 22))
         buttons[i] = b
         total = total + b:GetWidth() + (i > 1 and STRIP_GAP or 0)
@@ -2006,7 +2007,7 @@ local function SubStrip(page, tab, ownKey)
         function b:SetActive(on)
             line:SetShown(on)
             fill:SetColorTexture(on and ACCENT[1] or 1, on and ACCENT[2] or 1, on and ACCENT[3] or 1, on and 0.16 or 0.05)
-            label:SetTextColor(1, 1, 1, on and 1 or (stopped and 0.35 or 0.6))
+            b.label:SetTextColor(1, 1, 1, on and 1 or (stopped and 0.35 or 0.6))
         end
         b:SetActive(sub.key == ownKey)
         b:SetScript("OnClick", function() SelectTab(sub.key) end)
