@@ -491,7 +491,17 @@ function nt.MoneyChange(now)
     elseif now < last then money.spent = money.spent + (last - now) end
 end
 
-local function Coins(c) return GetMoneyString(math.floor(c + 0.5), true) end
+-- coins as colored letters: inline coin icons measure too narrow in Naowh's scaled tooltip and overflow its edge
+local function Coins(c)
+    c = math.floor(c + 0.5)
+    local g, s, k = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+    local out = {}
+    if g > 0 then out[#out + 1] = (BreakUpLargeNumbers and BreakUpLargeNumbers(g) or g) .. "|cffffd700g|r" end
+    if s > 0 or g > 0 then out[#out + 1] = s .. "|cffc7c7cfs|r" end
+    out[#out + 1] = k .. "|cffeda55fc|r"
+    return table.concat(out, " ")
+end
+nt.Coins = Coins
 
 function nt.MoneyTooltip(tt)
     tt:AddLine("Money log")
@@ -504,7 +514,9 @@ function nt.MoneyTooltip(tt)
         tt:AddDoubleLine("Deficit", "-" .. Coins(-net), 1, 1, 1, 1, 0.3, 0.3)
     end
     if money.last then tt:AddDoubleLine("Gold", Coins(money.last), 0.8, 0.8, 0.8, 1, 1, 1) end
-    tt:AddLine("Left-click: Naowh Ledger   Right-click: reset", 0.5, 0.5, 0.5)
+    tt:AddLine(" ")
+    tt:AddDoubleLine("Left-click", "Naowh Ledger", 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
+    tt:AddDoubleLine("Right-click", "Reset session", 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
 end
 
 function nt.MoneyClick(_, button)
