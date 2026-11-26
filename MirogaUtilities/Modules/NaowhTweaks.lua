@@ -474,6 +474,64 @@ function nt.SyncXPBar()
     return true
 end
 
+-- Money log (ElvUI-style): a LibDataBroker launcher, so Naowh's Top Bar can
+-- take it (its card's + lists every broker with an icon). Hover: what this
+-- session earned, spent and the net. Session = since login or /reload.
+-- Left-click opens Naowh's Ledger, right-click resets the session.
+local money = { earned = 0, spent = 0 }
+nt.money = money
+
+function nt.MoneyChange(now)
+    -- a secret read is skipped, not stored: the next readable one carries the diff
+    if type(now) ~= "number" or issecret(now) then return end
+    local last = money.last
+    money.last = now
+    if not last then return end
+    if now > last then money.earned = money.earned + (now - last)
+    elseif now < last then money.spent = money.spent + (last - now) end
+end
+
+local function Coins(c) return GetMoneyString(math.floor(c + 0.5), true) end
+
+function nt.MoneyTooltip(tt)
+    tt:AddLine("Money log")
+    tt:AddDoubleLine("Earned", Coins(money.earned), 0.8, 0.8, 0.8, 0, 1, 0)
+    tt:AddDoubleLine("Spent", Coins(money.spent), 0.8, 0.8, 0.8, 1, 0.3, 0.3)
+    local net = money.earned - money.spent
+    if net >= 0 then
+        tt:AddDoubleLine("Profit", Coins(net), 1, 1, 1, 0, 1, 0)
+    else
+        tt:AddDoubleLine("Deficit", "-" .. Coins(-net), 1, 1, 1, 1, 0.3, 0.3)
+    end
+    if money.last then tt:AddDoubleLine("Gold", Coins(money.last), 0.8, 0.8, 0.8, 1, 1, 1) end
+    tt:AddLine("Left-click: Naowh Ledger   Right-click: reset", 0.5, 0.5, 0.5)
+end
+
+function nt.MoneyClick(_, button)
+    if button == "RightButton" then
+        money.earned, money.spent = 0, 0
+        return
+    end
+    local w = NaowhForever and NaowhForever.Market and NaowhForever.Market.Window
+    if w and w.Open then pcall(w.Open, "ledger") end
+end
+
+local function MoneyLauncher()
+    local ldb = LibStub and LibStub("LibDataBroker-1.1", true)
+    if not ldb or ldb:GetDataObjectByName("MirogaMoneyLog") then return end
+    ldb:NewDataObject("MirogaMoneyLog", {
+        type = "launcher",
+        label = "Money log",
+        icon = "Interface\\Icons\\INV_Misc_Coin_01",
+        OnClick = nt.MoneyClick,
+        OnTooltipShow = nt.MoneyTooltip,
+    })
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("PLAYER_MONEY")
+    f:SetScript("OnEvent", function() nt.MoneyChange(GetMoney()) end)
+    nt.MoneyChange(GetMoney())
+end
+
 function nt.Set(key, value)
     if not nt.db then return end
     nt.db[key] = value
@@ -509,6 +567,7 @@ events:SetScript("OnEvent", function(self, event, addon)
     -- PLAYER_LOGIN: Naowh's modules are loaded by now
     Wrap()
     if not nt.db then return end
+    MoneyLauncher()
     if nt.db.bisFeral then nt.ApplyBiS(true) end
     HookRXP()
     C_Timer.After(2, function()

@@ -412,6 +412,30 @@ local function UpdateFood()
     end
 end
 
+-- the lures you can pick: in your bags, best first, { item, bonus, minutes, skill, usable }
+function ns.FishLureChoices()
+    local skill, out = ns.FishingSkill() or 0, {}
+    for _, l in ipairs(ns.FISH and ns.FISH.LURES or {}) do
+        if ItemCount(l[1]) > 0 then out[#out + 1] = { l[1], l[2], l[3], l[4], skill >= l[4] } end
+    end
+    return out
+end
+-- the lure button's right-click menu: Strongest, then each lure in your bags
+function ns.FishLureMenu(owner)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    local function Is(id) return (tonumber(ns.settings.fishLure) or 0) == id end
+    MenuUtil.CreateContextMenu(owner, function(_, menu)
+        menu:CreateTitle("Lure")
+        menu:CreateRadio("Strongest in bags", function() return Is(0) end, function() ns.SetFishLure(0) end)
+        for _, l in ipairs(ns.FishLureChoices()) do
+            local text = ("%s  +%d  (%d)"):format(ns.ItemName(l[1]) or ("item " .. l[1]), l[2], ItemCount(l[1]))
+            if not l[5] then text = text .. ("  |cffff5555needs %d|r"):format(l[4]) end
+            local r = menu:CreateRadio(text, function() return Is(l[1]) end, function() ns.SetFishLure(l[1]) end)
+            if not l[5] then r:SetEnabled(false) end
+        end
+    end)
+end
+
 -- choose your lure (0 or nil: the strongest you have); the lure button and your fishing key follow at once
 function ns.SetFishLure(id)
     ns.settings.fishLure = tonumber(id) or 0
@@ -1548,6 +1572,11 @@ Build = function()
     if not lure then
         lure = ActionSquare(f, LURE_NAME, true, SQ)
         ReleaseOnly(lure)
+        -- right-click: pick the lure from the ones in your bags (an unknown type: the secure click does nothing)
+        lure:SetAttribute("type2", "pick")
+        lure:HookScript("PostClick", function(self, button, down)
+            if button == "RightButton" and not down then ns.FishLureMenu(self) end
+        end)
     end
     f.lure = lure
     lure:SetPoint("TOP", f, "TOPLEFT", PAD + colW * 1.5, y)
@@ -1569,7 +1598,7 @@ Build = function()
         if mine and not (l and l[1] == mine[1]) then
             GameTooltip:AddLine(("Your lure, %s: none in your bags for your skill."):format(ns.ItemName(mine[1]) or "?"), 1, 0.82, 0.25, true)
         end
-        GameTooltip:AddLine("Choose your lure: Angler > Your gear.", 0.6, 0.63, 0.7, true)
+        GameTooltip:AddLine("Right-click: choose your lure.", 0.6, 0.63, 0.7, true)
     end
     UpdateLure()
     -- patch-326 (a player's request): Auto lure on / off, right on the bar - a plain button of the bar's own (not the
