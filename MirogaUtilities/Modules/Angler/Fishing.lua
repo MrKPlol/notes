@@ -499,7 +499,7 @@ function ns.FishBoostMenu(owner)
     end
     MenuUtil.CreateContextMenu(owner, function(_, menu)
         menu:CreateTitle("Louder by")
-        for _, p in ipairs({ 25, 50, 100 }) do
+        for _, p in ipairs({ 25, 50, 75, 100 }) do
             menu:CreateRadio("+" .. p .. " %", function() return Is(p) end, function() Pick(p) end)
         end
         menu:CreateRadio("Sliders (Fishing > Sounds)", function() return Is(0) end, function() Pick(0) end)
