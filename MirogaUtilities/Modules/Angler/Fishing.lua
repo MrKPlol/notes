@@ -246,6 +246,13 @@ local function Wanted()
         want.Sound_EnableAllSound = "1"
         want.Sound_EnableSFX = "1"
         want.Sound_MasterVolume = Vol("fishVolMaster", 1)
+        -- (right-click on Loud) +25/+50/+100 %: your own main volume raised by that much instead of the slider
+        local boost = tonumber(ns.settings.fishBoost) or 0
+        if boost > 0 then
+            local e = Store().cvars.Sound_MasterVolume
+            local base = tonumber(e and e.old or GetCV("Sound_MasterVolume")) or 1
+            want.Sound_MasterVolume = ("%g"):format(math.floor(math.min(1, base * (1 + boost / 100)) * 100 + 0.5) / 100)
+        end
         want.Sound_SFXVolume = Vol("fishVolSFX", 1)
         local music, ambience = Vol("fishVolMusic", 0), Vol("fishVolAmbience", 0)
         if music == "0" then want.Sound_EnableMusic = "0"
@@ -374,6 +381,11 @@ end
 local food, foodMacro
 local function BestFood(any)
     local level = UnitLevel and UnitLevel("player") or 60
+    -- your food (right-click on Food) while your bags have it and your level allows it
+    local pick = tonumber(ns.settings and ns.settings.fishFood) or 0
+    for _, l in ipairs(ns.FISH and ns.FISH.FOODS or {}) do
+        if l[1] == pick and level >= l[3] and ItemCount(l[1]) > 0 then return l end
+    end
     for _, l in ipairs(ns.FISH and ns.FISH.FOODS or {}) do
         if level >= l[3] and (any or ItemCount(l[1]) > 0) then return l end
     end
@@ -430,9 +442,67 @@ function ns.FishLureMenu(owner)
         for _, l in ipairs(ns.FishLureChoices()) do
             local text = ("%s  +%d  (%d)"):format(ns.ItemName(l[1]) or ("item " .. l[1]), l[2], ItemCount(l[1]))
             if not l[5] then text = text .. ("  |cffff5555needs %d|r"):format(l[4]) end
-            local r = menu:CreateRadio(text, function() return Is(l[1]) end, function() ns.SetFishLure(l[1]) end)
-            if not l[5] then r:SetEnabled(false) end
+            ns.FishMenuItem(menu, l[1], text, function() return Is(l[1]) end, function() ns.SetFishLure(l[1]) end, l[5])
         end
+    end)
+end
+
+-- a menu line with the item's picture, its tooltip on hover; off when you can't use it yet
+function ns.FishMenuItem(menu, id, text, isSel, pick, usable)
+    local line = ("|T%s:22:22|t %s"):format(ns.ItemIcon(id) or "Interface\\Icons\\INV_Misc_QuestionMark", text)
+    local r = menu:CreateRadio(line, isSel, pick)
+    if not usable then r:SetEnabled(false) end
+    if r.SetOnEnter then
+        r:SetOnEnter(function(frame)
+            GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
+            GameTooltip:SetItemByID(id)
+            GameTooltip:Show()
+        end)
+        r:SetOnLeave(function() GameTooltip:Hide() end)
+    end
+    return r
+end
+-- the Food button's right-click menu: only fishing food (FishData FOODS) in your bags
+function ns.FishFoodChoices()
+    local level, out = UnitLevel and UnitLevel("player") or 60, {}
+    for _, l in ipairs(ns.FISH and ns.FISH.FOODS or {}) do
+        if ItemCount(l[1]) > 0 then out[#out + 1] = { l[1], l[2], l[3], l[4], level >= l[3] } end
+    end
+    return out
+end
+function ns.FishFoodMenu(owner)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    local function Is(id) return (tonumber(ns.settings.fishFood) or 0) == id end
+    local function Pick(id) ns.settings.fishFood = id; UpdateFood(); ns.Fire("FISHING_SETTINGS") end
+    MenuUtil.CreateContextMenu(owner, function(_, menu)
+        menu:CreateTitle("Fishing food")
+        menu:CreateRadio("Strongest in bags", function() return Is(0) end, function() Pick(0) end)
+        local list = ns.FishFoodChoices()
+        for _, l in ipairs(list) do
+            local text = ("%s  +%d  (%d)"):format(ns.ItemName(l[1]) or l[4], l[2], ItemCount(l[1]))
+            if not l[5] then text = text .. ("  |cffff5555level %d|r"):format(l[3]) end
+            ns.FishMenuItem(menu, l[1], text, function() return Is(l[1]) end, function() Pick(l[1]) end, l[5])
+        end
+        if #list == 0 then menu:CreateTitle("No fishing food in your bags") end
+    end)
+end
+
+-- the Loud button's right-click menu: how much louder (0: the Fishing > Sounds sliders); picking turns Loud on
+function ns.FishBoostMenu(owner)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    local function Is(p) return (tonumber(ns.settings.fishBoost) or 0) == p end
+    local function Pick(p)
+        ns.settings.fishBoost = p
+        ns.settings.fishSound = true
+        ns.FishModeAgain()
+        ns.Fire("FISHING_SETTINGS")
+    end
+    MenuUtil.CreateContextMenu(owner, function(_, menu)
+        menu:CreateTitle("Louder by")
+        for _, p in ipairs({ 25, 50, 100 }) do
+            menu:CreateRadio("+" .. p .. " %", function() return Is(p) end, function() Pick(p) end)
+        end
+        menu:CreateRadio("Sliders (Fishing > Sounds)", function() return Is(0) end, function() Pick(0) end)
     end)
 end
 
@@ -1036,6 +1106,69 @@ local function GearOn()
             EquipByName(l, slot)
         end
     end
+end
+
+-- (right-click on Gear) one piece on: what it replaces is remembered, so Weapons puts it back like the rest
+function ns.FishEquipPick(l, slot)
+    if Combat() then ns.Print(ns.ChatText("Not in combat - change your fishing gear after the fight.")) return end
+    local swap = Swap()
+    if slot == MAIN and not PoleOn() then
+        if Link(OFF) and FreeSlots() < 1 then
+            ns.Print(ns.ChatText("Make room for one item in your bags first - your off hand goes there."))
+            return
+        end
+        swap[MAIN] = swap[MAIN] or Link(MAIN) or false
+        swap[OFF] = swap[OFF] or Link(OFF) or false
+    elseif slot ~= MAIN and swap[slot] == nil then
+        swap[slot] = Link(slot) or false
+    end
+    EquipByName(l, slot)
+end
+-- what you have to fish with, worn or in your bags: { slot = { { link, id, bonus, usable, worn }, ... } }
+function ns.FishGearChoices()
+    local F, skill = ns.FISH or {}, ns.FishingSkill() or 0
+    local level = UnitLevel and UnitLevel("player") or 60
+    local out, seen = { [MAIN] = {}, [1] = {}, [8] = {} }, {}
+    local function Add(l, worn)
+        local id = IDOf(l)
+        if not id or seen[id] then return end
+        local p, g = F.POLES and F.POLES[id], F.GEAR and F.GEAR[id]
+        local slot, bonus, needSkill, needLevel
+        if p then slot, bonus, needSkill, needLevel = MAIN, p[1], p[2], p[3]
+        elseif g then slot, bonus, needSkill, needLevel = g[1], g[2], g[3], g[4]
+        else return end
+        if not out[slot] then return end
+        seen[id] = true
+        local list = out[slot]
+        list[#list + 1] = { l, id, bonus or 0, skill >= (needSkill or 0) and level >= (needLevel or 0), worn }
+    end
+    for _, slot in ipairs({ MAIN, 1, 8 }) do if Link(slot) then Add(Link(slot), true) end end
+    for _, l in ipairs(BagItems()) do Add(l, false) end
+    for _, list in pairs(out) do table.sort(list, function(a, b) return a[3] > b[3] end) end
+    return out
+end
+function ns.FishGearMenu(owner)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    local all = ns.FishGearChoices()
+    MenuUtil.CreateContextMenu(owner, function(_, menu)
+        local any = false
+        for _, part in ipairs({ { MAIN, "Fishing pole" }, { 1, "Head" }, { 8, "Feet" } }) do
+            local list = all[part[1]]
+            if #list > 0 then
+                any = true
+                menu:CreateTitle(part[2])
+                for _, e in ipairs(list) do
+                    local text = ("%s  +%d"):format(ns.ItemName(e[2]) or tostring(e[1]), e[3])
+                    if not e[4] then text = text .. "  |cffff5555not yet|r" end
+                    ns.FishMenuItem(menu, e[2], text, function() return IDOf(Link(part[1])) == e[2] end, function()
+                        if IDOf(Link(part[1])) ~= e[2] then ns.FishEquipPick(e[1], part[1]) end
+                        C_Timer.After(0.3, function() ns.Fire("FISHING_SETTINGS") end)
+                    end, e[4])
+                end
+            end
+        end
+        if not any then menu:CreateTitle("No fishing pole or fishing gear with you") end
+    end)
 end
 
 -- patch-310 (a player's comment: the off hand stayed in the bags): the pole takes both hands, and the game swaps a
@@ -1653,6 +1786,10 @@ Build = function()
     if not food then
         food = ActionSquare(f, FOOD_NAME, true, SQ)
         ReleaseOnly(food)
+        food:SetAttribute("type2", "pick") -- right-click: the food menu (an unknown type: the secure click does nothing)
+        food:HookScript("PostClick", function(self, button, down)
+            if button == "RightButton" and not down then ns.FishFoodMenu(self) end
+        end)
     end
     f.food = food
     food:SetPoint("TOP", f, "TOPLEFT", PAD + colW * 2.5, y)
@@ -1671,12 +1808,17 @@ Build = function()
             GameTooltip:AddLine(("No fishing food in your bags for your level. %s and other fishing foods give + Fishing for 15 minutes."):format(
                 any and (ns.ItemName(any[1]) or any[4]) or "Loch Frenzy Delight"), 1, 1, 1, true)
         end
+        GameTooltip:AddLine("Right-click: choose your food.", 0.6, 0.63, 0.7, true)
     end
     UpdateFood()
 
     f.gear = ActionSquare(f, GEAR_NAME, false, SQ)
     f.gear:SetPoint("TOP", f, "TOPLEFT", PAD + colW * 3.5, y)
-    f.gear:SetScript("OnClick", function() ns.Click(); ns.ToggleFishGear(); C_Timer.After(0.3, RefreshBar) end)
+    f.gear:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    f.gear:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then return ns.FishGearMenu(self) end
+        ns.Click(); ns.ToggleFishGear(); C_Timer.After(0.3, RefreshBar)
+    end)
     function f.gear:Tip()
         local state, plan = ns.FishGearState()
         if state == "back" then
@@ -1694,13 +1836,15 @@ Build = function()
             GameTooltip:AddLine("Fishing gear")
             GameTooltip:AddLine("No fishing pole in your bags. Fishing suppliers and trade suppliers sell them.", 1, 1, 1, true)
         end
-        GameTooltip:AddLine("Your sets: Angler > Your gear.", 0.6, 0.63, 0.7, true)
+        GameTooltip:AddLine("Right-click: pick a pole, hat or boots. Your sets: Angler > Your gear.", 0.6, 0.63, 0.7, true)
     end
 
     f.sound = ActionSquare(f, nil, false, SQ)
     f.sound:SetPoint("TOP", f, "TOPLEFT", PAD + colW * 4.5, y)
     f.sound.icon:SetTexture("Interface\\Icons\\INV_Misc_Bell_01")
-    f.sound:SetScript("OnClick", function()
+    f.sound:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    f.sound:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then return ns.FishBoostMenu(self) end
         ns.Click()
         ns.settings.fishSound = not Setting("fishSound")
         if modeOn then ModeOn() end
@@ -1710,6 +1854,8 @@ Build = function()
     function f.sound:Tip()
         GameTooltip:AddLine(("Louder splash: %s"):format(Setting("fishSound") and "|cff3dc773on|r" or "off"))
         GameTooltip:AddLine("While you fish: sound effects up, music and ambience off, sound on even when the game is in the background - all back as it was when you stop.", 1, 1, 1, true)
+        local boost = tonumber(ns.settings.fishBoost) or 0
+        GameTooltip:AddLine(("Right-click: how much louder (now: %s)."):format(boost > 0 and ("+" .. boost .. " %") or "sliders"), 0.6, 0.63, 0.7, true)
     end
     y = y - SQ - 20
 

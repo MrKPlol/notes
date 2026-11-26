@@ -18,7 +18,7 @@ ns.DEFAULTS = {
     fishGearAuto = false, fishGearBack = false, fishAutoLure = false, fishLure = 0,
     fishCombatGear = true, fishAfterFight = true, fishRecap = true, fishBarSkill = true, fishBarZone = true,
     fishBarHidden = false, fishHideUI = "never", fishHideChat = "show", fishKeepMinimap = false,
-    fishSoundBG = true, fishVolMaster = 1, fishVolSFX = 1, fishVolMusic = 0, fishVolAmbience = 0,
+    fishSoundBG = true, fishBoost = 0, fishFood = 0, fishVolMaster = 1, fishVolSFX = 1, fishVolMusic = 0, fishVolAmbience = 0,
     fishSndCatch = false, fishSndEscape = false, fishSndRemind = false, fishSndEvent = false,
     fishRemindAfter = 15, fishBarScale = 1, fishWindowScale = 1, fishBarLock = false,
 }
