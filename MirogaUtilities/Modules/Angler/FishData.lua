@@ -162,6 +162,13 @@ F.EXTRAVAGANZA = {
     tastyfish = 19807, need = 40, apprentice = 5, lasts = 4, -- Tastyfish go bad 4 hours (real time) after you catch them
     rare = { 19805, 19806, 19803 },
     riggle = 15077, jang = 15078, fishbot = 15079,
+    -- School of Tastyfish (object 180248): 52 spawns in AzerothCore's world DB (Wowhead has none), 180 s respawn.
+    -- The densest stretch, west coast north to south, 18 schools in 1425 yd, ending 780 yd from Riggle; far from
+    -- Grom'gol and the Booty Bay crowd. map = uiMap 1434, size = its width / height in yards (UiMapAssignment)
+    map = 1434, size = { 6381.25, 4254.17 },
+    route = { { 28.93, 37.71 }, { 27.26, 38.81 }, { 27.23, 39.97 }, { 27.17, 42.26 }, { 27.00, 44.32 }, { 27.28, 45.82 },
+        { 26.00, 48.76 }, { 25.70, 49.25 }, { 24.92, 50.17 }, { 24.49, 49.89 }, { 22.59, 52.78 }, { 22.18, 55.89 },
+        { 22.88, 56.41 }, { 24.92, 56.26 }, { 26.16, 58.28 }, { 25.09, 58.10 }, { 24.75, 58.29 }, { 24.41, 59.06 } },
     prizes = {
         { item = 19970, from = 19807, kind = "master" },
         { item = 19979, from = 19807, kind = "master" },

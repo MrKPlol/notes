@@ -2224,7 +2224,7 @@ Build = function()
                 self.extra:SetText(extra)
                 self.extra:ClearAllPoints()
                 self.extra:SetPoint("TOPLEFT", PAD, -top)
-                top = top + 18
+                top = top + (self.extra:GetStringHeight() or 14) + 4
             end
             if session then
                 self.endBtn:ClearAllPoints()

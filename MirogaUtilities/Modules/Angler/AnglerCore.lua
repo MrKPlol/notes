@@ -204,7 +204,10 @@ function ns.ExtravaganzaText()
     end
     local w = ns.ExtravaganzaWinners()
     local tail = (state == "on" or w > 0) and (" - winners: |cff40e0d0" .. w .. "|r") or ""
-    if state == "on" then return "|cff40e0d0Extravaganza is on|r - " .. Left(mins) .. " left, Stranglethorn" .. tail end
+    local route = state == "on" and ns.RouteText() or nil
+    if state == "on" then
+        return "|cff40e0d0Extravaganza is on|r - " .. Left(mins) .. " left, Stranglethorn" .. tail .. (route and ("\n" .. route) or "")
+    end
     if mins <= 7 * 1440 then return "Fishing Extravaganza in " .. Left(mins) .. tail end
 end
 
@@ -239,6 +242,71 @@ function ns.ExtravaganzaCall(event, text, sender)
     if s.lastText == text and t - (s.lastAt or 0) < 3 then return end -- one call seen twice (yell + emote)
     s.lastText, s.lastAt, s.n = text, t, s.n + 1
 end
+
+-- Tastyfish route: only while the Extravaganza is on and you are in Stranglethorn, Blizzard's waypoint arrow leads
+-- along FishData's route (north to south, then back); it moves to the next school once you are within 25 yd.
+-- It starts at the school nearest to you and clears its waypoint when the event ends or you leave the zone.
+local rt = {}
+
+local function Here(E)
+    if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return nil end
+    local map = C_Map.GetBestMapForUnit("player")
+    if ns.AnySecret(map) or map ~= E.map then return nil end
+    local pos = C_Map.GetPlayerMapPosition(map, "player")
+    if not pos then return nil end
+    local x, y = pos.x, pos.y
+    if ns.AnySecret(x, y) or not x or not y then return nil end
+    return x * 100, y * 100
+end
+
+local function Yards(E, x, y, p)
+    return math.sqrt(((x - p[1]) * E.size[1] / 100) ^ 2 + ((y - p[2]) * E.size[2] / 100) ^ 2)
+end
+
+local function Point(E, p)
+    if not (UiMapPoint and C_Map.SetUserWaypoint) then return end
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(E.map, p[1] / 100, p[2] / 100))
+    if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+end
+
+function ns.RouteTick()
+    local E = ns.FISH and ns.FISH.EXTRAVAGANZA
+    local R = E and E.route
+    if not R then return end
+    local x, y
+    if ns.ExtravaganzaState() == "on" then x, y = Here(E) end
+    if not x then
+        if rt.idx and C_Map.ClearUserWaypoint then C_Map.ClearUserWaypoint() end
+        rt.idx = nil
+        return
+    end
+    if not rt.idx then
+        local best, bd = 1, math.huge
+        for i, p in ipairs(R) do
+            local d = Yards(E, x, y, p)
+            if d < bd then best, bd = i, d end
+        end
+        rt.idx, rt.dir = best, 1
+        Point(E, R[best])
+    end
+    rt.dist = Yards(E, x, y, R[rt.idx])
+    if rt.dist < 25 then
+        if not R[rt.idx + rt.dir] then rt.dir = -rt.dir end
+        rt.idx = rt.idx + rt.dir
+        Point(E, R[rt.idx])
+        rt.dist = Yards(E, x, y, R[rt.idx])
+    end
+end
+
+function ns.RouteText()
+    local R = ns.FISH and ns.FISH.EXTRAVAGANZA and ns.FISH.EXTRAVAGANZA.route
+    if not (rt.idx and R) then return nil end
+    return ("Route: school %d/%d, %d yd - follow the arrow"):format(rt.idx, #R, math.floor(rt.dist or 0))
+end
+
+ns.Listen("CHAR_READY", function()
+    if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, function() pcall(ns.RouteTick) end) end
+end)
 
 for _, e in ipairs({ "CHAT_MSG_MONSTER_YELL", "CHAT_MSG_MONSTER_SAY", "CHAT_MSG_MONSTER_EMOTE",
     "CHAT_MSG_RAID_BOSS_EMOTE", "CHAT_MSG_SYSTEM" }) do
