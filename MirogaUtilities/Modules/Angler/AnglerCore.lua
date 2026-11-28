@@ -202,8 +202,47 @@ function ns.ExtravaganzaText()
         if h > 0 then return ("%dh %dm"):format(h, mm) end
         return ("%dm"):format(mm)
     end
-    if state == "on" then return "|cff40e0d0Extravaganza is on|r - " .. Left(mins) .. " left, Stranglethorn" end
-    if mins <= 7 * 1440 then return "Fishing Extravaganza in " .. Left(mins) end
+    local w = ns.ExtravaganzaWinners()
+    local tail = (state == "on" or w > 0) and (" - winners: |cff40e0d0" .. w .. "|r") or ""
+    if state == "on" then return "|cff40e0d0Extravaganza is on|r - " .. Left(mins) .. " left, Stranglethorn" .. tail end
+    if mins <= 7 * 1440 then return "Fishing Extravaganza in " .. Left(mins) .. tail end
+end
+
+-- winner calls: Riggle Bassbait's chat lines with "winner" / "Master Angler", counted per day (MirogaAnglerDB.extraWin).
+-- Every event line (Riggle, or any line naming Tastyfish / Extravaganza / Master Angler) is kept word for word in
+-- .calls, so next week's patterns can be checked against what Forever really says.
+local function WinStore()
+    local day = date("%Y-%m-%d")
+    local s = ns.db and ns.db.extraWin
+    if not s or s.day ~= day then
+        s = { day = day, n = 0, calls = {} }
+        if ns.db then ns.db.extraWin = s end
+    end
+    return s
+end
+
+function ns.ExtravaganzaWinners()
+    local s = ns.db and ns.db.extraWin
+    return (s and s.day == date("%Y-%m-%d") and s.n) or 0
+end
+
+function ns.ExtravaganzaCall(event, text, sender)
+    if type(text) ~= "string" or ns.AnySecret(text, sender) then return end
+    local low = text:lower()
+    local riggle = type(sender) == "string" and sender:find("Riggle", 1, true) ~= nil
+    if not (riggle or low:find("tastyfish", 1, true) or low:find("extravaganza", 1, true)
+        or low:find("master angler", 1, true)) then return end
+    local s = WinStore()
+    local t = GetTime and GetTime() or 0
+    if #s.calls < 50 then s.calls[#s.calls + 1] = date("%H:%M:%S") .. " " .. event .. " " .. tostring(sender) .. ": " .. text end
+    if not riggle or not (low:find("winner", 1, true) or low:find("master angler", 1, true)) then return end
+    if s.lastText == text and t - (s.lastAt or 0) < 3 then return end -- one call seen twice (yell + emote)
+    s.lastText, s.lastAt, s.n = text, t, s.n + 1
+end
+
+for _, e in ipairs({ "CHAT_MSG_MONSTER_YELL", "CHAT_MSG_MONSTER_SAY", "CHAT_MSG_MONSTER_EMOTE",
+    "CHAT_MSG_RAID_BOSS_EMOTE", "CHAT_MSG_SYSTEM" }) do
+    ns.On(e, function(text, sender) ns.ExtravaganzaCall(e, text, sender) end)
 end
 
 -- ---------------------------------------------------------------------------

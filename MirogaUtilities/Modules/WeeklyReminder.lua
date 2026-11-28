@@ -10,7 +10,11 @@
 --  * a blinking item icon after one of the quest bosses dies while you still
 --    need its item, until it is in your bags, you click it or leave.
 --  * a short line for the Winterspring saber daily (Winterfall Intrusion) on
---    characters that have done it before, while it is open today.
+--    characters that have done it before, while it is open today, with how
+--    many turn-ins reach the next Wintersaber Trainers standing.
+--  * after every Wintersaber turn-in a chat line: rep to the next standing and
+--    how often each quest you can do right now is still needed; the same
+--    count behind the first objective in Blizzard's quest details.
 --
 -- Light: no OnUpdate, no ticker. Quest log changes are folded into one check
 -- per half second; everything else runs on a handful of events.
@@ -48,9 +52,22 @@ wg.QUESTS = {
 wg.WINTER_QUEST = 5201          -- Winterfall Intrusion (Wintersaber Trainers daily)
 wg.MIN_LEVEL = 60
 
+-- Wintersaber Trainers quests (Naowh Discovery data, Wowhead Forever): 50 rep
+-- each, Intrusion from Neutral 1500, Giants from Honored. The real gain
+-- (racial bonus, events) is measured at every turn-in and kept.
+wg.SABER_FACTION = 589
+wg.SABER = {
+    { id = 4970, name = "Frostsaber Provisions", short = "Provisions", gain = 50 },
+    { id = 5201, name = "Winterfall Intrusion", short = "Intrusion", gain = 50, min = 1500 },
+    { id = 5981, name = "Rampaging Giants", short = "Giants", gain = 50, min = 9000 },
+}
+local SABER_BY_ID = {}
+for _, q in ipairs(wg.SABER) do SABER_BY_ID[q.id] = q end
+
 local ACCENT_HEX = root.ACCENT_HEX or "40e0d0"
 local GOLD_HEX, DIM_HEX = "ffd100", "8a8f96"
-local FONT_PATHS = { "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Expressway.ttf" }
+local FONT_PATHS = { "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Expressway.ttf",
+    "Interface\\AddOns\\NaowhForever\\Core\\Media\\Fonts\\Naowh.ttf" }
 local SIZE, ICON = 18, 40
 local WINTER_SECONDS = 12
 
@@ -88,6 +105,63 @@ local function Remember(id)
     if left then wg.db.week = { id = id, untilTime = time() + left } end
 end
 
+local function Standing()
+    local d = C_Reputation and C_Reputation.GetFactionDataByID and C_Reputation.GetFactionDataByID(wg.SABER_FACTION)
+    if type(d) ~= "table" or type(d.currentStanding) ~= "number" then return nil end
+    return d
+end
+
+local function SaberGain(q)
+    local g = wg.db and wg.db.saberGain and wg.db.saberGain[q.id]
+    return type(g) == "number" and g > 0 and g or q.gain
+end
+
+-- pure (tested): { need, next, quests = { { q, times, open, why } } } or nil at Exalted / unknown
+function wg.SaberPlan(d, done, daily)
+    if not d or (d.reaction or 0) >= 8 then return nil end
+    local cur, nextAt = d.currentStanding, d.nextReactionThreshold
+    if type(nextAt) ~= "number" or nextAt <= cur then return nil end
+    local plan = { need = nextAt - cur, nextName = _G["FACTION_STANDING_LABEL" .. ((d.reaction or 4) + 1)] or "next standing", quests = {} }
+    for _, q in ipairs(wg.SABER) do
+        local e = { q = q, times = math.ceil(plan.need / SaberGain(q)), open = true }
+        if q.min and cur < q.min then e.open, e.why = false, q.min >= 9000 and "from Honored" or ("from Neutral " .. q.min)
+        elseif daily[q.id] and done[q.id] then e.open, e.why = false, "done today" end
+        plan.quests[#plan.quests + 1] = e
+    end
+    return plan
+end
+
+local function CurrentPlan()
+    if not wg.db then return nil end
+    local done = {}
+    for _, q in ipairs(wg.SABER) do done[q.id] = Done(q.id) end
+    return wg.SaberPlan(Standing(), done, wg.db.saberDaily)
+end
+
+-- "23x to Friendly" for one quest, or nil
+function wg.SaberCount(id, plan)
+    plan = plan or CurrentPlan()
+    if not plan then return nil end
+    for _, e in ipairs(plan.quests) do
+        if e.q.id == id and e.open then return ("%dx to %s"):format(e.times, plan.nextName) end
+    end
+end
+
+-- chat line after a turn-in (tested)
+function wg.SaberChat(plan)
+    if not plan then return nil end
+    local parts = {}
+    for _, e in ipairs(plan.quests) do
+        if e.open then
+            parts[#parts + 1] = ("%s |cff%s%dx|r%s"):format(e.q.short, GOLD_HEX, e.times, wg.db.saberDaily[e.q.id] and " (daily)" or "")
+        elseif e.why == "done today" then
+            parts[#parts + 1] = ("|cff%s%s done today|r"):format(DIM_HEX, e.q.short)
+        end
+    end
+    return ("|cff9ad0ffWintersaber:|r %s in %s rep - %s"):format(plan.nextName,
+        BreakUpLargeNumbers and BreakUpLargeNumbers(plan.need) or plan.need, table.concat(parts, ", "))
+end
+
 -- the lines that should be on screen now: { key, text }
 function wg.Lines()
     local db, out = wg.db, {}
@@ -109,7 +183,9 @@ function wg.Lines()
     if me and InLog(wg.WINTER_QUEST) then db.winterChars[me] = true end   -- this character does the dailies
     if db.winter and level >= wg.MIN_LEVEL and me and db.winterChars[me] and not wg.winterShown
         and not Done(wg.WINTER_QUEST) and not InLog(wg.WINTER_QUEST) then
-        out[#out + 1] = { "winter", ("|cff%sWinterspring daily|r is open: Winterfall Intrusion"):format("9ad0ff") }
+        local count = wg.SaberCount(wg.WINTER_QUEST)
+        out[#out + 1] = { "winter", ("|cff%sWinterspring daily|r is open: Winterfall Intrusion%s"):format("9ad0ff",
+            count and (" |cff%s(%s)|r"):format(DIM_HEX, count) or "") }
     end
     return out
 end
@@ -151,7 +227,9 @@ local holder, rows, hidden = nil, {}, {}
 
 local function SetFont(fs, size)
     for _, path in ipairs(FONT_PATHS) do
-        if fs:SetFont(path, size, "OUTLINE") then return end
+        -- a missing font file throws in Forever (EUI dropped Expressway 27.11.)
+        local ok, valid = pcall(fs.SetFont, fs, path, size, "OUTLINE")
+        if ok and valid ~= false then return end
     end
     fs:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE")
 end
@@ -254,38 +332,43 @@ wg.ItemFor = ItemFor
 
 local function ShowLoot()
     if not loot then
-        loot = CreateFrame("Button", "MirogaWeeklyReminderLoot", UIParent)
-        loot:SetSize(ICON, ICON)
-        loot:SetPoint("CENTER", UIParent, "CENTER", 0, 140)
-        loot.icon = loot:CreateTexture(nil, "ARTWORK")
-        loot.icon:SetAllPoints()
-        loot.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        loot.border = loot:CreateTexture(nil, "BACKGROUND")
-        loot.border:SetPoint("TOPLEFT", -1, 1)
-        loot.border:SetPoint("BOTTOMRIGHT", 1, -1)
-        loot.border:SetColorTexture(0, 0, 0, 1)
-        loot.label = loot:CreateFontString(nil, "OVERLAY")
-        SetFont(loot.label, 15)
-        loot.label:SetPoint("TOP", loot, "BOTTOM", 0, -4)
-        local blink = loot:CreateAnimationGroup()
-        blink:SetLooping("BOUNCE")
-        local fade = blink:CreateAnimation("Alpha")
-        fade:SetFromAlpha(1)
-        fade:SetToAlpha(0.25)
-        fade:SetDuration(0.5)
-        loot.blink = blink
-        loot:SetScript("OnClick", function() wg.ClearLoot() end)
+        -- built in a local: a failed build must not leave a half frame behind
+        local f = CreateFrame("Button", "MirogaWeeklyReminderLoot", UIParent)
+        f:SetSize(ICON, ICON)
+        f:SetPoint("CENTER", UIParent, "CENTER", 0, 140)
+        f.icon = f:CreateTexture(nil, "ARTWORK")
+        f.icon:SetAllPoints()
+        f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        f.border = f:CreateTexture(nil, "BACKGROUND")
+        f.border:SetPoint("TOPLEFT", -1, 1)
+        f.border:SetPoint("BOTTOMRIGHT", 1, -1)
+        f.border:SetColorTexture(0, 0, 0, 1)
+        f.label = f:CreateFontString(nil, "OVERLAY")
+        SetFont(f.label, 15)
+        f.label:SetPoint("TOP", f, "BOTTOM", 0, -4)
+        f:SetScript("OnClick", function() wg.ClearLoot() end)
+        -- blinking is optional: the icon must show even if the animation fails
+        pcall(function()
+            local blink = f:CreateAnimationGroup()
+            blink:SetLooping("BOUNCE")
+            local fade = blink:CreateAnimation("Alpha")
+            fade:SetFromAlpha(1)
+            fade:SetToAlpha(0.25)
+            fade:SetDuration(0.5)
+            f.blink = blink
+        end)
+        loot = f
     end
     local icon = C_Item.GetItemIconByID and C_Item.GetItemIconByID(pending.id)
     loot.icon:SetTexture(icon or 134400)
     loot.label:SetText(("|cff%sLoot %s|r"):format(GOLD_HEX, pending.name))
     loot:Show()
-    loot.blink:Play()
+    if loot.blink then loot.blink:Play() end
 end
 
 function wg.ClearLoot()
     pending = nil
-    if loot then loot.blink:Stop(); loot:Hide() end
+    if loot then if loot.blink then loot.blink:Stop() end; loot:Hide() end
     wg.events:UnregisterEvent("BAG_UPDATE_DELAYED")
 end
 
@@ -326,9 +409,18 @@ local function Annotate()
     local id
     if QuestInfoFrame and QuestInfoFrame.questLog then id = C_QuestLog.GetSelectedQuest()
     elseif GetQuestID then id = GetQuestID() end
-    local q = id and wg.QUESTS[id]
-    local list = q and QuestInfoObjectivesFrame and QuestInfoObjectivesFrame.Objectives
-    if not list then return end
+    local list = QuestInfoObjectivesFrame and QuestInfoObjectivesFrame.Objectives
+    if not (id and list) then return end
+    if SABER_BY_ID[id] then
+        local fs, count = list[1], wg.SaberCount(id)
+        local text = fs and fs:IsShown() and fs:GetText()
+        if count and text and not text:find("|cff" .. DIM_HEX, 1, true) then
+            fs:SetText(("%s  |cff%s- %s|r"):format(text, DIM_HEX, count))
+        end
+        return
+    end
+    local q = wg.QUESTS[id]
+    if not q then return end
     for _, fs in ipairs(list) do Tag(fs, q, false) end
 end
 
@@ -397,6 +489,35 @@ function wg.HookBlizzard()
     wg.blizzHooked = true
 end
 
+-- measuring a Wintersaber turn-in's gain, then one chat line
+local saberLast, saberPending
+local function SaberSnapshot()
+    local d = Standing()
+    if d then saberLast = d.currentStanding end
+end
+
+function wg.SaberTurnIn(id)
+    if not SABER_BY_ID[id] then return end
+    if Done(id) then wg.db.saberDaily[id] = true end
+    saberPending = { id = id, at = GetTime() }
+    wg.SaberFaction()   -- the change may already be in
+    C_Timer.After(1, function()
+        local line = wg.db.chat and wg.SaberChat(CurrentPlan())
+        if line then DEFAULT_CHAT_FRAME:AddMessage(line) end
+    end)
+end
+
+function wg.SaberFaction()
+    local d = Standing()
+    if not d then return end
+    if saberPending and saberLast and d.currentStanding > saberLast and GetTime() - saberPending.at <= 5 then
+        local delta = d.currentStanding - saberLast
+        if delta < 1000 then wg.db.saberGain[saberPending.id] = delta end
+        saberPending = nil
+    end
+    saberLast = d.currentStanding
+end
+
 local events = CreateFrame("Frame")
 wg.events = events
 events:RegisterEvent("ADDON_LOADED")
@@ -414,11 +535,14 @@ events:SetScript("OnEvent", function(self, event, a, b, _, _, e)
             if wg.db[key] == nil then wg.db[key] = value end
         end
         wg.db.winterChars = wg.db.winterChars or {}
+        wg.db.saberGain = wg.db.saberGain or {}
+        wg.db.saberDaily = wg.db.saberDaily or {}
+        MirogaUtilitiesDB.wintersaber = nil   -- the old Wintersaber rep module (1.56)
         if GetQuestLogQuestText then hooksecurefunc("GetQuestLogQuestText", QueueEUI) end
         wg.HookBlizzard()
         if wg.blizzHooked then self:UnregisterEvent("ADDON_LOADED") end
         for _, ev in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_TURNED_IN",
-            "QUEST_DETAIL", "PLAYER_LEVEL_UP", "ENCOUNTER_END" }) do
+            "QUEST_DETAIL", "PLAYER_LEVEL_UP", "ENCOUNTER_END", "UPDATE_FACTION" }) do
             self:RegisterEvent(ev)
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
@@ -434,16 +558,20 @@ events:SetScript("OnEvent", function(self, event, a, b, _, _, e)
             AtReset()
         end
         if pending and not IsInInstance() then wg.ClearLoot() end
+        SaberSnapshot()
         Soon()
     elseif event == "ENCOUNTER_END" then
         if e == 1 then wg.BossDied(a, b) end
     elseif event == "BAG_UPDATE_DELAYED" then
         if pending and Count(pending.id) > 0 then wg.ClearLoot() end
+    elseif event == "UPDATE_FACTION" then
+        wg.SaberFaction()
     elseif event == "QUEST_DETAIL" then
         Remember(GetQuestID and GetQuestID())
     elseif event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" then
         local id = event == "QUEST_ACCEPTED" and (b or a) or a
         if id == wg.WINTER_QUEST and wg.charKey then wg.db.winterChars[wg.charKey] = true end
+        if event == "QUEST_TURNED_IN" then wg.SaberTurnIn(id) end
         Remember(id)
         Soon()
     else

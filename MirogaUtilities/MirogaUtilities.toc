@@ -1,8 +1,8 @@
 ## Interface: 16001, 16002
 ## Title: Miroga Utilities
-## Notes: Personal Forever tools: druid powershift without the action bar bug, combat text, flagged nameplates, auto raid marks, detailed friend tooltips, weather switch, quiet login, weekly quest reminders (Pix Xizzix, Winterspring daily), mail helper (bank character as recipient, subject on every mail), vendor coin, stockpile, Naowh tweaks (bear and cat upgrade lines with the Discord weights, better feral BiS rankings, XP and reputation bar on mouseover), an update merge for Naowh profiles and LayerSwap host off by default (no swap lock), fixes for other addons' battleground errors, a cleaner combat log, missing mailboxes, banks, auction houses and trainers on the Naowh town map (learns new spots in game), settings saved per character. A fishing bar (Angler): one key casts and catches. A Flips tab in the auction house (dips from Auctionator's price history). Sparkle (big glow on the ore, herb, chest or quest object in front of you, Lueur-style). Every module can be turned off on the home page.
+## Notes: Personal Forever tools: druid powershift without the action bar bug, combat text, flagged nameplates, auto raid marks, a roll list under the Need/Greed window (who rolled what), detailed friend tooltips, weather switch, quiet login, weekly quest reminders (Pix Xizzix, Winterspring daily) with Wintersaber turn-ins to the next standing, mail helper (bank character as recipient, subject on every mail), vendor coin, stockpile, Naowh tweaks (bear and cat upgrade lines with the Discord weights, better feral BiS rankings, XP and reputation bar on mouseover), an update merge for Naowh profiles and LayerSwap host off by default (no swap lock), fixes for other addons' battleground errors, a cleaner combat log, missing mailboxes, banks, auction houses and trainers on the Naowh town map (learns new spots in game), settings saved per character. A fishing bar (Angler): one key casts and catches. A Flips tab in the auction house (dips from Auctionator's price history). Sparkle (big glow on the ore, herb, chest or quest object in front of you, Lueur-style). Every module can be turned off on the home page.
 ## Author: MrKPlol
-## Version: 1.53.1
+## Version: 1.58.0
 ## IconTexture: Interface\Icons\Ability_Druid_CatForm
 ## AddonCompartmentFunc: MirogaUtilities_OnCompartmentClick
 ## SavedVariables: KPCombatTextDB, KPFlagPlatesDB, MirogaAutoMarkDB, MirogaWeatherDB, MirogaUtilitiesDB, MirogaVendorDB, MirogaStockpileDB, MirogaUpdateMergeDB, MirogaGraphicsDB, MirogaTownLearnDB, MirogaAnglerDB, MirogaFlipsDB
@@ -23,6 +23,7 @@ Modules/FlagPlates/Plates.lua
 Modules/FlagPlates/Encounters.lua
 Modules/AutoMark.lua
 Modules/FriendTips.lua
+Modules/RollList.lua
 Modules/Weather.lua
 Modules/TownExtrasData.lua
 Modules/TownExtras.lua

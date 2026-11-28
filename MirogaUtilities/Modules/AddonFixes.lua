@@ -9,9 +9,6 @@
 --                     checks issecretvalue, then ipairs()es them (HandleAuraUpdate).
 --                     Fix: its aura frame gets the event without the locked payload,
 --                     so it does its full buff scan, which already handles locks.
---   NaowhForever_Discovery 1.3  ~190x calendarType is secret in a BG, Holidays.Read
---                     compares it. Fix: Read waits while the calendar is locked
---                     and the holidays read before stay.
 --   EllesmereUI Nameplates 9.9  two tanks: plates turn the off-tank color although
 --                     the mob is on me. Its off-tank fold paints offTankAggro
 --                     whenever a co-tank's isTanking folds true and never asks
@@ -21,10 +18,9 @@
 --                     tankHasAggro, co-tank's = offTankAggro, else tankNoAggro.
 --                     Without a co-tank EllesmereUI's colors stay as they are.
 --   (WIM 3.19.8 fixed its own BG replay and BN online lines, #318/#320: our
---   two WIM fixes were dropped in 1.33.0.)
---   HappyCamper 1.1   JoinTemporaryChannel blocked: its channel check rejoins the
---                     camp channel from a timer, which a BG forbids. Fix: no
---                     channel check while in a BG or arena.
+--   two WIM fixes were dropped in 1.33.0. Naowh Discovery 1.5.0 and HappyCamper
+--   1.2.0 now skip the locked calendar and the BG channel join themselves:
+--   those two fixes were dropped in 1.54.0.)
 --
 -- Errors raised there are reported even inside pcall, so the only real fix is
 -- not to touch the locked data at all.
@@ -37,12 +33,8 @@ af.FIXES = {
         desc = "Hands ProcDoc the aura event without the locked lists; it scans your buffs instead." },
     { key = "euitanks", addon = "EllesmereUINameplates", label = "EllesmereUI: two tank plates",
         desc = "With a second tank: green = on you, purple = on the other tank, red = on nobody tanking." },
-    { key = "naowh", addon = "NaowhForever_Discovery", label = "Naowh Discovery: holiday calendar",
-        desc = "Holiday check waits while the calendar is locked; the last known holidays stay." },
-    { key = "happycamper", addon = "HappyCamper", label = "HappyCamper: channel rejoin",
-        desc = "No camp channel check in battlegrounds and arenas, where joining is blocked." },
 }
-af.DEFAULTS = { procdoc = true, euitanks = true, naowh = true, happycamper = true }
+af.DEFAULTS = { procdoc = true, euitanks = true }
 af.hits = {}        -- [key] = times stepped in this session
 af.installed = {}   -- [key] = true once wrapped
 
@@ -111,41 +103,6 @@ local function FixProcDoc()
 end
 
 -- ---------------------------------------------------------------------------
--- NaowhForever_Discovery
-
--- true when one of today's calendar events has secret fields
-function af.CalendarLocked()
-    if not (C_DateAndTime and C_Calendar and C_Calendar.GetDayEvent) then return false end
-    local now, shown = C_DateAndTime.GetCurrentCalendarTime(), C_Calendar.GetMonthInfo(0)
-    if Locked(now) or Locked(shown) then return true end
-    if not (now and shown) then return false end
-    local offset = (now.year - shown.year) * 12 + now.month - shown.month
-    local count = C_Calendar.GetNumDayEvents(offset, now.monthDay)
-    if issecret(count) then return true end
-    for i = 1, count or 0 do
-        local event = C_Calendar.GetDayEvent(offset, now.monthDay, i)
-        if Locked(event) then return true end
-        if type(event) == "table" and (issecret(event.calendarType) or issecret(event.sequenceType)) then return true end
-    end
-    return false
-end
-
-local function FixNaowh()
-    local ns = type(NaowhForever) == "table" and NaowhForever
-    local holidays = ns and type(ns.Completo) == "table" and ns.Completo.Holidays
-    local original = type(holidays) == "table" and holidays.Read
-    if type(original) ~= "function" then return false end
-    holidays.Read = function(...)
-        if On("naowh") and af.CalendarLocked() then
-            Hit("naowh")
-            return
-        end
-        return original(...)
-    end
-    return true
-end
-
--- ---------------------------------------------------------------------------
 -- EllesmereUI Nameplates: two tanks
 
 local function FixEUITanks()
@@ -176,27 +133,7 @@ local function FixEUITanks()
     return true
 end
 
--- ---------------------------------------------------------------------------
--- HappyCamper
-
-local function FixHappyCamper()
-    local comm = type(HappyCamper_NS) == "table" and HappyCamper_NS.Comm
-    local original = type(comm) == "table" and comm.CheckChannelOff
-    if type(original) ~= "function" then return false end
-    comm.CheckChannelOff = function(self, ...)
-        if On("happycamper") then
-            local _, kind = IsInInstance()
-            if kind == "pvp" or kind == "arena" then
-                Hit("happycamper")
-                return
-            end
-        end
-        return original(self, ...)
-    end
-    return true
-end
-
-local INSTALL = { procdoc = FixProcDoc, euitanks = FixEUITanks, naowh = FixNaowh, happycamper = FixHappyCamper }
+local INSTALL = { procdoc = FixProcDoc, euitanks = FixEUITanks }
 
 -- wraps every fix whose addon is loaded and not wrapped yet; a fix that is
 -- switched off stays wrapped but passes everything through

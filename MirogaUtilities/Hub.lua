@@ -1739,6 +1739,13 @@ local function BuildTownsPage(page)
     page:Finish()
 end
 
+local function BuildRollListPage(page)
+    local rl = root.RollList
+    Section(page, "Roll list")
+    ButtonRow(page, "Preview", "Shows a sample list for 8 seconds. Under a real roll it hangs below the Need/Greed window, in the window's own look, and stays until the roll is over.",
+        "Preview", function() rl.Preview() end, true)
+end
+
 local function BuildLayerPage(page)
     local lh = root.LayerHost
     local function db() return lh.db or lh.DEFAULTS end
@@ -1899,6 +1906,7 @@ TABS = {
     { key = "group", label = "Group & friends", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", subs = {
         { key = "marks", label = "Auto mark", module = "AutoMark", sub = "Raid marks on your own group, nobody else in it.", build = BuildMarksPage },
         { key = "friends", label = "Friend tooltips", module = "FriendTips", sub = "Class, level, faction, zone and more when you hover a friend.", build = BuildFriendTipsPage },
+        { key = "rolls", label = "Roll list", module = "RollList", sub = "Who picked what and rolled how much, under the Need/Greed window.", build = BuildRollListPage },
         { key = "layer", label = "LayerSwap", module = "LayerHost", sub = "Host off by default, on only when you turn it on.", build = BuildLayerPage },
     } },
     { group = "GATHERING & GOLD" },
