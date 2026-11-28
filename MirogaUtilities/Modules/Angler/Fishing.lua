@@ -1975,6 +1975,14 @@ Build = function()
     f.extra = ns.Text(f, 11, C.muted)
     f.extra:SetWidth(CW)
     f.extra:SetJustifyH("CENTER")
+    -- a click on the Extravaganza line turns the Tastyfish route arrow on / off (AnglerCore ns.RouteToggle)
+    f.extraBtn = CreateFrame("Button", nil, f)
+    f.extraBtn:SetAllPoints(f.extra)
+    f.extraBtn:SetScript("OnClick", function()
+        ns.Click()
+        if ns.RouteToggle then ns.RouteToggle() end
+        if f.Refresh then f:Refresh() end
+    end)
     local endBtn = CreateFrame("Button", nil, f, ns.BACKDROP)
     endBtn:SetSize(CW, 22)
     endBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
@@ -2217,6 +2225,7 @@ Build = function()
         -- Miroga footer: Extravaganza line, End session
         local extra = not folded and ns.ExtravaganzaText and ns.ExtravaganzaText()
         self.extra:SetShown(extra and true or false)
+        self.extraBtn:SetShown(extra and true or false)
         self.endBtn:SetShown(not folded and session ~= nil)
         if not folded then
             local top = h - PAD + 6

@@ -204,11 +204,50 @@ function ns.ExtravaganzaText()
     end
     local w = ns.ExtravaganzaWinners()
     local tail = (state == "on" or w > 0) and (" - winners: |cff40e0d0" .. w .. "|r") or ""
-    local route = state == "on" and ns.RouteText() or nil
+    local line
     if state == "on" then
-        return "|cff40e0d0Extravaganza is on|r - " .. Left(mins) .. " left, Stranglethorn" .. tail .. (route and ("\n" .. route) or "")
+        line = "|cff40e0d0Extravaganza is on|r - " .. Left(mins) .. " left, Stranglethorn" .. tail
+    elseif mins <= 7 * 1440 then
+        line = "Fishing Extravaganza in " .. Left(mins) .. tail
+    else
+        return nil
     end
-    if mins <= 7 * 1440 then return "Fishing Extravaganza in " .. Left(mins) .. tail end
+    local route, water = ns.RouteText(), ns.WaterText()
+    return line .. (route and ("\n" .. route) or "") .. (water and ("\n" .. water) or "")
+end
+
+-- Water walking (Elixir of Water Walking 8827 / its buff 11319, or any "Water Walking" buff such as Surfer Shoes or a
+-- shaman's): time left and the elixirs in your bags. Aura data secret in combat -> the line keeps quiet then.
+local WW_ITEM, WW_SPELL, WW_NAME = 8827, 11319, "Water Walking"
+local function WaterAura()
+    local U = C_UnitAuras
+    if not U then return nil end
+    local a = U.GetPlayerAuraBySpellID and U.GetPlayerAuraBySpellID(WW_SPELL)
+    if a then return a end
+    if not U.GetAuraDataByIndex then return nil end
+    for i = 1, 40 do
+        a = U.GetAuraDataByIndex("player", i, "HELPFUL")
+        if not a then return nil end
+        if not ns.AnySecret(a.name) and a.name == WW_NAME then return a end
+    end
+end
+
+function ns.WaterText()
+    local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+    local n = count and count(WW_ITEM) or 0
+    if ns.AnySecret(n) then n = 0 end
+    local ok, a = pcall(WaterAura)
+    a = ok and a or nil
+    local bags = n > 0 and (" (%d elixir%s)"):format(n, n == 1 and "" or "s") or ""
+    if a then
+        local exp = a.expirationTime
+        if ns.AnySecret(exp) or not exp or exp == 0 then return "|cff40e0d0Water walking on|r" .. bags end
+        local left = math.max(0, exp - (GetTime and GetTime() or 0))
+        local col = left < 60 and "ffa040" or "40e0d0"
+        return ("|cff%sWater walking %d:%02d|r%s"):format(col, math.floor(left / 60), math.floor(left % 60), bags)
+    end
+    if n > 0 then return "|cffff6060Water walking off|r" .. bags end
+    return "Water walking off - no elixir"
 end
 
 -- winner calls: Riggle Bassbait's chat lines with "winner" / "Master Angler", counted per day (MirogaAnglerDB.extraWin).
@@ -269,15 +308,37 @@ local function Point(E, p)
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
 end
 
+-- the route runs by itself while the event is on and you are in Stranglethorn; a click on the Extravaganza line
+-- (ns.RouteToggle) starts it early at the first school, from anywhere, or stops it until the event is over
+local function Clear()
+    if rt.idx and C_Map.ClearUserWaypoint then C_Map.ClearUserWaypoint() end
+    rt.idx, rt.dist = nil, nil
+end
+
+function ns.RouteToggle()
+    local E = ns.FISH and ns.FISH.EXTRAVAGANZA
+    if not (E and E.route) then return end
+    if rt.idx then
+        rt.manual, rt.off = false, true
+        Clear()
+    else
+        rt.manual, rt.off = true, false
+        rt.idx, rt.dir = 1, 1
+        Point(E, E.route[1])
+    end
+    ns.RouteTick()
+end
+
 function ns.RouteTick()
     local E = ns.FISH and ns.FISH.EXTRAVAGANZA
     local R = E and E.route
     if not R then return end
-    local x, y
-    if ns.ExtravaganzaState() == "on" then x, y = Here(E) end
-    if not x then
-        if rt.idx and C_Map.ClearUserWaypoint then C_Map.ClearUserWaypoint() end
-        rt.idx = nil
+    local state = ns.ExtravaganzaState()
+    if rt.wasOn and state ~= "on" then rt.manual, rt.off = false, false end -- event over: next week starts fresh
+    rt.wasOn = state == "on"
+    local x, y = Here(E)
+    if rt.off or not (rt.manual or (state == "on" and x)) then
+        Clear()
         return
     end
     if not rt.idx then
@@ -289,6 +350,7 @@ function ns.RouteTick()
         rt.idx, rt.dir = best, 1
         Point(E, R[best])
     end
+    if not x then rt.dist = nil; return end
     rt.dist = Yards(E, x, y, R[rt.idx])
     if rt.dist < 25 then
         if not R[rt.idx + rt.dir] then rt.dir = -rt.dir end
@@ -300,8 +362,11 @@ end
 
 function ns.RouteText()
     local R = ns.FISH and ns.FISH.EXTRAVAGANZA and ns.FISH.EXTRAVAGANZA.route
-    if not (rt.idx and R) then return nil end
-    return ("Route: school %d/%d, %d yd - follow the arrow"):format(rt.idx, #R, math.floor(rt.dist or 0))
+    if not R then return nil end
+    if not rt.idx then return "|cff40e0d0[ Click: route arrow on ]|r" end
+    local p = R[rt.idx]
+    if not rt.dist then return ("Route: school %d/%d at %.1f, %.1f Stranglethorn - click: off"):format(rt.idx, #R, p[1], p[2]) end
+    return ("Route: school %d/%d, %d yd - click: off"):format(rt.idx, #R, math.floor(rt.dist))
 end
 
 ns.Listen("CHAR_READY", function()
