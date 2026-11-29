@@ -104,58 +104,6 @@ function lh.TryOff()
     if not lh.Hosting() then lh.armed = false; return false end
     if InCombatLockdown() or lh.Busy() then return false end   -- next click
     lh.armed = false
-lh.dropped = 0   -- locks dropped this session
-
-local LOCK_KEYS = { hostLockUntil = true, hostLockWho = true }
-local function LockWanted()
-    return not (lh.db and lh.db.enabled and lh.db.noLock)
-end
--- LayerSwap's count of 10 swaps an hour (LayerSwapDB.limit, 1.14.38+): kept
--- out while "No hourly swap limit" is on, so its wait never starts
-local function CapWanted()
-    return not (lh.db and lh.db.enabled and lh.db.noCap)
-end
-lh.capDropped = lh.capDropped or 0
-
--- the metatable is only ever added to LayerSwap's saved table, never to one
--- that already has a metatable of its own
-function lh.GuardLock()
-    if not Present() or (LockWanted() and CapWanted()) then return false end
-    local t = LayerSwapDB
-    if not CapWanted() and rawget(t, "limit") ~= nil then rawset(t, "limit", nil) end
-    local mt = getmetatable(t)
-    if mt then return mt.mirogaLock == true end
-    if rawget(t, "hostLockUntil") ~= nil then
-        rawset(t, "hostLockUntil", nil)
-        rawset(t, "hostLockWho", nil)
-        lh.dropped = lh.dropped + 1
-    end
-    setmetatable(t, { mirogaLock = true, __newindex = function(tbl, key, value)
-        if key == "limit" and value ~= nil and not CapWanted() then
-            lh.capDropped = lh.capDropped + 1
-            if lh.OnChange then lh.OnChange() end
-            return
-        end
-        if LOCK_KEYS[key] and value ~= nil and not LockWanted() then
-            if key == "hostLockUntil" then
-                lh.dropped = lh.dropped + 1
-                if lh.OnChange then lh.OnChange() end
-            end
-            return
-        end
-        rawset(tbl, key, value)
-    end })
-    return true
-end
-
-function lh.LockGuarded()
-    local mt = Present() and getmetatable(LayerSwapDB)
-    return mt and mt.mirogaLock == true and not LockWanted() or false
-end
-function lh.CapGuarded()
-    local mt = Present() and getmetatable(LayerSwapDB)
-    return mt and mt.mirogaLock == true and not CapWanted() or false
-end
     SlashCmdList.LAYERSWAP("off")
     if not lh.Hosting() then
         root.Say("LayerSwap Host is off (your default). Click Host in LayerSwap to keep it on.")

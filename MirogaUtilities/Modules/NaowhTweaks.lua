@@ -241,7 +241,7 @@ function nt.OnItemTooltip(tooltip, data)
     -- Naowh adds its active spec's line only while Stat Weights is on
     local active = sw.On and sw.On() and sw.ActiveSpec and sw.ActiveSpec()
     local activeSpec = (active == nt.TANK or active == nt.CAT) and sw.Spec(active)
-    local index, fs = NaowhLine(tooltip, activeSpec and activeSpec.name)
+    local _, fs = NaowhLine(tooltip, activeSpec and activeSpec.name)
     local lines = {}
     if tank then lines[#lines + 1] = tank end
     if cat then lines[#lines + 1] = cat end

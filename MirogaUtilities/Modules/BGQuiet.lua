@@ -75,26 +75,12 @@ for _, name in ipairs(JOIN_GLOBALS) do
     end
 end
 
--- diagnosis of the last battleground: who joined how often, and from where
-local function Log(kind, text, frame)
-    local d = bq.db and bq.db.diag
-    if not d or #d.lines >= 400 then return end
-    local from = type(frame) == "table" and (frame._isWIM and "WIM" or (frame.GetName and frame:GetName())) or "?"
-    d.lines[#d.lines + 1] = ("%s %s %s %s"):format(date("%H:%M:%S"), kind, tostring(from), text)
-end
-bq.Log = Log
 
-local function JoinFilter(frame, _, msg)
+local function JoinFilter(_, _, msg)
     if not inside or not bq.db.joins then return false end
-    if not Plain(msg) then
-        if bq.db.diag then bq.db.diag.secret = (bq.db.diag.secret or 0) + 1 end
-        return false
-    end
+    if not Plain(msg) then return false end
     for _, p in ipairs(JOIN_PATTERNS) do
-        if msg:find(p) then
-            Log("hide", msg, frame)
-            return Hide()
-        end
+        if msg:find(p) then return Hide() end
     end
     return false
 end
@@ -120,10 +106,7 @@ function bq.Evaluate()
     local now = kind == "pvp" or (db.arena and kind == "arena")
     if now ~= inside then
         inside = now
-        if now then
-            bq.hiddenCount = 0
-            db.diag = { zone = GetRealZoneText and GetRealZoneText() or "?", lines = {} }
-        end
+        if now then bq.hiddenCount = 0 end
     end
     Mute(inside and db.mute)
     if bq.OnChange then bq.OnChange() end
@@ -162,6 +145,7 @@ events:SetScript("OnEvent", function(self, event, addon)
         for key, value in pairs(bq.DEFAULTS) do
             if db[key] == nil then db[key] = value end
         end
+        db.diag = nil -- 1.63: the join diagnosis is gone
         bq.db = db
         if AddFilter then
             AddFilter("CHAT_MSG_TRADESKILLS", CraftFilter)
@@ -177,18 +161,11 @@ events:SetScript("OnEvent", function(self, event, addon)
         self:RegisterEvent("ZONE_CHANGED_NEW_AREA")
         self:RegisterEvent("PLAYER_LOGOUT")
         self:RegisterEvent("PLAYER_ENTERING_BATTLEGROUND")
-        -- summary lines are added straight to the frame: watched for the diagnosis
-        if DEFAULT_CHAT_FRAME and hooksecurefunc then
-            hooksecurefunc(DEFAULT_CHAT_FRAME, "AddMessage", function(_, text)
-                if inside and Plain(text) and text:find("the battle") then Log("shown", text) end
-            end)
-        end
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then bq.SyncBigWigs() end
     if event == "PLAYER_ENTERING_BATTLEGROUND" then
         bq.Evaluate()
-        Log("event", "PLAYER_ENTERING_BATTLEGROUND")
         return
     end
     if event == "PLAYER_LOGOUT" then

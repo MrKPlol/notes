@@ -3,7 +3,7 @@
 -- fishing gear on and your weapons back, a louder splash), the session and what the catch is worth, and
 -- every fish you have caught. What bites where is in FishData.lua (Wowhead Forever).
 -- Settings > Angler turns all of it off - for players who use another fishing addon.
-local ADDON, root = ...
+local _, root = ...
 local ns = root.Angler
 local C = ns.C
 local GameTooltip = ns.Tooltip -- the same tooltip; our text in the chosen language
@@ -15,7 +15,7 @@ local LURE_NAME = "MirogaUtilitiesFishLureButton"
 local FOOD_NAME = "MirogaUtilitiesFishFoodButton" -- patch-314
 local GEAR_NAME = "MirogaUtilitiesFishGearButton"
 local CAST_BINDING = "CLICK " .. CAST_NAME .. ":LeftButton"
-local IDLE_END = 180     -- seconds after your last cast: done fishing (sound and loot settings back)
+local IDLE_END = 180     -- seconds after your last cast: done fishing (sound and loot settings back, session ended)
                          -- (1.9.6: was 30 - the sounds came and went with every fish)
 local DOUBLE_CLICK = 0.45
 
@@ -112,18 +112,6 @@ local function BestLure()
     end
 end
 ns.BestLure = BestLure
--- the lure we suggest: the strongest for your skill that a vendor sells (easy to buy again)
-function ns.RecommendedLure()
-    local skill = ns.FishingSkill() or 0
-    local first
-    for _, l in ipairs(ns.FISH and ns.FISH.LURES or {}) do
-        if skill >= l[4] and l[5] ~= "camp" then -- (patch-446: nobody sells a camp lure)
-            first = first or l
-            if ns.NearestVendor and ns.NearestVendor(l[1]) then return l end
-        end
-    end
-    return first
-end
 ns.LureLeft = LureLeft
 
 ---------------------------------------------------------------------------
@@ -185,7 +173,6 @@ local function EndSession(quiet)
     session = nil
     Store().sessions[ns.charKey] = nil
 end
-function ns.FishSession() return session end
 -- 1.9.5 (a player's comment): a session lasts until you end it (End session) or take a long break - putting on a
 -- weapon or a fight no longer ends it. The next cast after SESSION_BREAK starts a new one.
 local SESSION_BREAK = 30 * 60
@@ -201,7 +188,6 @@ function ns.EndFishSession()
     if ns.FishModeOff and not (ns.FishCasting and ns.FishCasting()) then ns.FishModeOff() end -- (1.9.6: your own sounds back now)
     if ns.RefreshFishingBar then ns.RefreshFishingBar() end
 end
-function ns.FishLife() return Life() end
 
 -- what one is worth: the auction house, else what a vendor pays
 function ns.FishValue(id)
@@ -1010,21 +996,6 @@ local function Sets()
 end
 local function MySet(kind) local set = Sets()[kind]; return (set and next(set)) and set or nil end
 ns.FishSet = MySet
--- what you wear now becomes your fishing set (a pole in your hands) or your combat set (no pole)
-function ns.FishSaveSet(kind)
-    local pole = PoleOn()
-    if kind == "fishing" and not pole then return false, "Put on your fishing pole first - then save." end
-    if kind == "combat" and pole then return false, "Put on your weapons first - then save." end
-    local set = {}
-    for _, slot in ipairs(SET_SLOTS) do set[slot] = Link(slot) or false end
-    Sets()[kind] = set
-    ns.Fire("FISHING_SETTINGS")
-    return true
-end
-function ns.FishClearSet(kind)
-    Sets()[kind] = nil
-    ns.Fire("FISHING_SETTINGS")
-end
 local fought = false -- a fight came while you held your pole: your combat weapons went on
 
 -- what fishing gear would go on now: { [slot] = link } (empty: you wear your best already)
@@ -1258,7 +1229,6 @@ local function HiddenTick(_, dt)
     hiddenSecond = hiddenSecond + (dt or 0)
     if hiddenSecond >= 1 then hiddenSecond = 0; Second() end
 end
-if ns.Timed then HiddenTick = ns.Timed("Fishing bar out of sight", HiddenTick) end -- (/mc perf)
 
 local function ApplyShown()
     if not bar and not wantShown then return end
@@ -1306,26 +1276,6 @@ function ns.HideFishingBar(byUser)
     manual = false
     wantShown = false
     ApplyShown()
-end
-function ns.ToggleFishingBar()
-    -- out of sight (fishing without the bar): back on your screen
-    if Setting("fishBarHidden") then
-        ns.settings.fishBarHidden = false
-        manual, dismissed, wantShown = true, false, true
-        ns.Fire("FISHING_SETTINGS")
-        return
-    end
-    if wantShown then ns.HideFishingBar(true) else ns.ShowFishingBar(true) end
-end
-function ns.FishingBarShown() return wantShown and not Setting("fishBarHidden") end
-
--- /mu > Angler
-function ns.FishCommand()
-    if not On() then
-        ns.Print(ns.ChatText("The fishing helper is off - turn it on in Settings > Angler."))
-        return
-    end
-    ns.ToggleFishingBar()
 end
 
 local function AutoShow()
@@ -1975,9 +1925,13 @@ Build = function()
     f.extra = ns.Text(f, 11, C.muted)
     f.extra:SetWidth(CW)
     f.extra:SetJustifyH("CENTER")
+    f.extra:SetWordWrap(true) -- several lines: event, route, water walking (ns.Text makes one-liners)
     -- a click on the Extravaganza line turns the Tastyfish route arrow on / off (AnglerCore ns.RouteToggle)
     f.extraBtn = CreateFrame("Button", nil, f)
     f.extraBtn:SetAllPoints(f.extra)
+    local hl = f.extraBtn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 0.12)
     f.extraBtn:SetScript("OnClick", function()
         ns.Click()
         if ns.RouteToggle then ns.RouteToggle() end
@@ -2048,8 +2002,7 @@ Build = function()
     -- (the fishing key follows a mount, a swim, the pole coming off at once)
     f:HookScript("OnShow", function() ApplyKeys() end)
     f:HookScript("OnHide", function() ApplyKeys() end)
-    local Timed = ns.Timed or function(_, fn) return fn end -- (/mc perf measures it: Perf.lua)
-    f:SetScript("OnUpdate", Timed("Fishing bar", function(self, dt)
+    f:SetScript("OnUpdate", function(self, dt)
         keyCheck = keyCheck + dt
         if keyCheck >= 0.1 then keyCheck = 0; ApplyKeys() end
         elapsed = elapsed + dt
@@ -2057,7 +2010,7 @@ Build = function()
         elapsed = 0
         Second()
         self:Refresh()
-    end))
+    end)
 
     -- everything under the skill row, up by its height when it's hidden
     f.up, f.shift = 0, 0
@@ -2311,7 +2264,10 @@ ns.On("UNIT_SPELLCAST_CHANNEL_STOP", function(unit, _, spellID)
     -- the key goes back to casting a moment later: the release of the press that caught must not cast again
     C_Timer.After(0.4, function() if not fishing then InteractOff() end end)
     C_Timer.After(IDLE_END + 1, function()
-        if not fishing and lastCastEnd == at and modeOn then ModeOff() end
+        if fishing or lastCastEnd ~= at then return end
+        if modeOn then ModeOff() end
+        -- Miroga: 3 min without a cast ends the session too (summary in chat, the bar starts fresh)
+        if session then ns.EndFishSession() end
     end)
     -- (patch-590) the bar was closed while this line was out: the sounds back now
     if P590.offAtLineIn then
@@ -2323,6 +2279,21 @@ end)
 
 -- what you catch: the loot of your line, once per catch (LOOT_READY comes before auto loot takes it;
 -- LOOT_OPENED where the game has no LOOT_READY)
+-- the loot window's items: { id, n } each; secret links are skipped, a secret count counts 1
+local function LootItems()
+    local list = {}
+    for slot = 1, (GetNumLootItems and GetNumLootItems() or 0) do
+        local ok, link = pcall(GetLootSlotLink, slot)
+        if ok and not (ns.AnySecret and ns.AnySecret(link)) and link then -- (patch-394)
+            local id = IDOf(link)
+            local _, _, qty = GetLootSlotInfo(slot)
+            if ns.AnySecret and ns.AnySecret(qty) then qty = nil end -- (patch-480b) a secret count: 1
+            if id then list[#list + 1] = { id = id, n = tonumber(qty) or 1 } end
+        end
+    end
+    return list
+end
+
 local function OnLoot()
     if not On() or not (IsFishingLoot and IsFishingLoot()) then return end
     if GetTime() - lastLoot < 1 then return end
@@ -2339,18 +2310,10 @@ local function OnLoot()
     end
     Beat()
     local got = {}
-    for slot = 1, (GetNumLootItems and GetNumLootItems() or 0) do
-        local ok, link = pcall(GetLootSlotLink, slot)
-        if ok and not (ns.AnySecret and ns.AnySecret(link)) and link then -- (patch-394)
-            local id = IDOf(link)
-            local _, _, qty = GetLootSlotInfo(slot)
-            if ns.AnySecret and ns.AnySecret(qty) then qty = nil end -- (patch-480b) a secret count: 1
-            if id then
-                local first = Store().caught[id] == nil
-                Caught(id, tonumber(qty) or 1)
-                got[#got + 1] = { id = id, n = tonumber(qty) or 1, first = first }
-            end
-        end
+    for _, e in ipairs(LootItems()) do
+        local first = Store().caught[e.id] == nil
+        Caught(e.id, e.n)
+        got[#got + 1] = { id = e.id, n = e.n, first = first }
     end
     if #got > 0 then
         ns.FishAlert("catch")
@@ -2383,16 +2346,7 @@ local function OnOtherLoot()
         if n > 0 and (not fish[id] or OPENS[id]) then counts[id] = ItemCount(id) end
     end
     if not next(counts) then return end
-    local items = {}
-    for slot = 1, (GetNumLootItems and GetNumLootItems() or 0) do
-        local ok, link = pcall(GetLootSlotLink, slot)
-        if ok and not (ns.AnySecret and ns.AnySecret(link)) and link then -- (patch-394)
-            local id = IDOf(link)
-            local _, _, qty = GetLootSlotInfo(slot)
-            if ns.AnySecret and ns.AnySecret(qty) then qty = nil end -- (patch-480b) a secret count: 1
-            if id then items[#items + 1] = { id = id, n = tonumber(qty) or 1 } end
-        end
-    end
+    local items = LootItems()
     chest = { counts = counts, items = items, money = GetMoney and GetMoney() or 0, at = GetTime() }
 end
 ns.On("LOOT_READY", OnOtherLoot)
@@ -2718,8 +2672,7 @@ local function MakeRecap()
         if wow then ns.UI.TextShadow(r.text); ns.UI.TextShadow(r.n) end
         f.rows[i] = r
     end
-    local Timed = ns.Timed or function(_, fn) return fn end -- (/mc perf measures it: Perf.lua)
-    f:SetScript("OnUpdate", Timed("Catch card", function(self)
+    f:SetScript("OnUpdate", function(self)
         local now = GetTime()
         -- in: up and into sight
         local t = now - (self.born or now)
@@ -2738,7 +2691,7 @@ local function MakeRecap()
         -- out: it fades
         local left = (self.till or 0) - now
         if left <= 0 then self:Hide() elseif left < 0.6 then self:SetAlpha(left / 0.6) end
-    end))
+    end)
     f:Hide()
     return f
 end
@@ -2865,35 +2818,6 @@ local function VeilWanted()
     if mode == "line" then return fishing or (lastCastEnd > 0 and GetTime() - lastCastEnd < LINE_GRACE) end
     return wantShown and bar ~= nil and (bar:IsShown() or (barOpen and Setting("fishBarHidden"))) and PoleOn()
 end
--- Why it isn't hidden right now, for Fishing > View: "fight", "window" (and its name), "bags", "pole", "bar",
--- or "ready" (and the choice). the window aside: you're looking at it there.
-function ns.FishVeilWhy()
-    local mode = On() and ns.settings.fishHideUI or "never"
-    if mode ~= "line" and mode ~= "bar" then return nil end
-    if Combat() or (UnitAffectingCombat and UnitAffectingCombat("player")) then return "fight" end
-    if GetUIPanel then
-        for _, side in ipairs({ "left", "center", "right", "doublewide", "fullscreen" }) do
-            local p = GetUIPanel(side)
-            if p then return "window", (p.GetName and p:GetName()) or side end
-        end
-    end
-    for _, name in ipairs(OPEN) do
-        local fr = _G[name]
-        if name ~= "MirogaUtilitiesPanel" and type(fr) == "table" and fr.IsShown and fr:IsShown() then
-            if name == "ContainerFrameCombinedBags" then return "bags" end
-            return "window", name
-        end
-    end
-    for i = 1, (NUM_CONTAINER_FRAMES or 13) do
-        local fr = _G["ContainerFrame" .. i]
-        if fr and fr.IsShown and fr:IsShown() then return "bags" end
-    end
-    if mode == "bar" then
-        if not PoleOn() then return "pole" end
-        if not (wantShown and bar ~= nil and (bar:IsShown() or (barOpen and Setting("fishBarHidden")))) then return "bar" end
-    end
-    return "ready", mode
-end
 local function Keepers()
     -- (the bobber's mark too: it hangs on the screen, not on the bobber's nameplate)
     local list = { bar, recap, markFrame, _G.GameTooltip, _G.ItemRefTooltip }
@@ -2949,7 +2873,6 @@ function ns.FishVeil(want)
         for fr in pairs(kept) do Keep(fr, false) end
     end
 end
-function ns.FishVeiled() return veilOn end
 -- a look five times a second, only while it's turned on in Fishing > View (or still hiding)
 local veilWatch = CreateFrame("Frame")
 local veilWait = 0
@@ -2959,7 +2882,6 @@ local function VeilTick(_, dt)
     veilWait = 0
     ns.FishVeil(VeilWanted())
 end
-if ns.Timed then VeilTick = ns.Timed("Fishing: the UI out of sight", VeilTick) end -- (/mc perf)
 function ns.FishVeilWatch()
     local mode = On() and ns.settings.fishHideUI or "never"
     if mode == "line" or mode == "bar" then
@@ -2975,23 +2897,6 @@ ns.On("PLAYER_REGEN_DISABLED", function() ns.FishVeil(false) end)
 local function Whispered() chatUntil = GetTime() + 30 end
 ns.On("CHAT_MSG_WHISPER", Whispered)
 ns.On("CHAT_MSG_BN_WHISPER", Whispered)
-
--- Another fishing addon loaded (its name or title says so): the name to show, or nil
-function ns.OtherFishingAddon()
-    local count = (C_AddOns and C_AddOns.GetNumAddOns) or GetNumAddOns
-    local get = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
-    local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-    if not (count and get and loaded) then return nil end
-    for i = 1, count() do
-        local name, title = get(i)
-        if name and name ~= ADDON and loaded(i) then
-            local text = ((name or "") .. " " .. (title or "")):lower():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-            if text:find("fishing", 1, true) then
-                return (title and title ~= "" and title:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) or name
-            end
-        end
-    end
-end
 
 -- (for the tests)
 ns.FishTest = {

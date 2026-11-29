@@ -14,7 +14,7 @@ local T = {
 }
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local PAD = 28            -- page side padding
-local WINDOW_W, WINDOW_H, SIDEBAR_W = 800, 690, 210
+local WINDOW_W, WINDOW_H, SIDEBAR_W = 840, 720, 210
 
 local FONT, MONO = STANDARD_TEXT_FONT, nil
 do
@@ -249,6 +249,7 @@ local function SetModulePending(key, on)
     root.SetModule(key, on)
     pending[key] = (on ~= startState[key]) or nil
     if root.UpdateReloadBar then root.UpdateReloadBar() end
+    if root.RefreshSideStates then root.RefreshSideStates() end
 end
 
 local function NewPage(parent, title, subtitle)
@@ -350,6 +351,15 @@ local function Row(page, label, desc, height)
     end
     page.y = page.y - row:GetHeight() - 2
     return row
+end
+
+-- a row with a live value on the right (the page's Refresh updates it)
+local function StatusRow(page, label, desc, get)
+    local row = Row(page, label, desc)
+    local t = Text(row, 12, ACCENT, MONO ~= nil)
+    t:SetPoint("RIGHT", -14, 0)
+    t:SetJustifyH("RIGHT")
+    page.refreshers[#page.refreshers + 1] = function() t:SetText(get()) end
 end
 
 local function Control(page, row, widget, x)
@@ -1711,26 +1721,19 @@ end
 
 local function BuildTownsPage(page)
     local te = root.TownExtras
-    local function StatusRow(label, desc, get)
-        local row = Row(page, label, desc)
-        local t = Text(row, 12, ACCENT, MONO ~= nil)
-        t:SetPoint("RIGHT", -14, 0)
-        t:SetJustifyH("RIGHT")
-        page.refreshers[#page.refreshers + 1] = function() t:SetText(get()) end
-    end
     Section(page, "Added to Naowh's town map")
-    StatusRow("Naowh Forever", "The pins are drawn by Naowh's town map (world map, minimap, search).", function()
+    StatusRow(page, "Naowh Forever", "The pins are drawn by Naowh's town map (world map, minimap, search).", function()
         return type(_G.NaowhForever) == "table" and "found" or "|cffff5050not loaded|r"
     end)
-    StatusRow("Mailboxes", "Mailboxes Naowh does not have (near ones are skipped).", function()
+    StatusRow(page, "Mailboxes", "Mailboxes Naowh does not have (near ones are skipped).", function()
         local mail = te.Counts()
         return ("%d added  (%d known)"):format(te.added.mail, mail)
     end)
-    StatusRow("Auctioneers, bankers, trainers", "Class and profession trainers, banks and auction houses, neutral ones too.", function()
+    StatusRow(page, "Auctioneers, bankers, trainers", "Class and profession trainers, banks and auction houses, neutral ones too.", function()
         local _, npc = te.Counts()
         return ("%d added  (%d known)"):format(te.added.npc, npc)
     end)
-    StatusRow("Learned in game", "Opening a mailbox, bank, auction house or trainer the map does not show adds it for good (all characters).", function()
+    StatusRow(page, "Learned in game", "Opening a mailbox, bank, auction house or trainer the map does not show adds it for good (all characters).", function()
         local m, n = te.LearnedCounts()
         return ("%d mailboxes, %d NPCs"):format(m, n)
     end)
@@ -1741,9 +1744,35 @@ end
 
 local function BuildRollListPage(page)
     local rl = root.RollList
-    Section(page, "Roll list")
-    ButtonRow(page, "Preview", "Shows a sample list for 8 seconds. Under a real roll it hangs below the Need/Greed window, in the window's own look, and stays until the roll is over.",
+    local function opt(key) return function() return rl.Get(key) end end
+    local function set(key) return function(v) rl.SetOpt(key, v) end end
+    Section(page, "Try it")
+    ButtonRow(page, "Preview", "A made-up roll plays out: picks, rolls, a 100 and the winner. Point at it to unfold the list.",
         "Preview", function() rl.Preview() end, true)
+    ButtonRow(page, "Roll history", "Every finished roll in this dungeon or raid: winner, roll, boss. Hover an item for everyone's picks.",
+        "Open", function() rl.ToggleHistory() end)
+    Section(page, "Window")
+    MenuRow(page, "After you pick", "Keep: a copy of the window stays until the roll ends. One line: only the line stays. Hide: both go.",
+        rl.CHOICES.picked, opt("picked"), set("picked"))
+    SliderRow(page, "Keep results for", "Seconds the result stays after the winner is known.", 1, 60, 1,
+        opt("linger"), set("linger"), function(v) return v .. " s" end)
+    Section(page, "List")
+    MenuRow(page, "Show everyone's rolls", "Mouseover: only the line, the list slides out while you point at the window or line.",
+        rl.CHOICES.details, opt("details"), set("details"))
+    MenuRow(page, "List opens", "Which side of the window the list slides out of.",
+        rl.CHOICES.opens, opt("opens"), set("opens"))
+    SliderRow(page, "Rows before scrolling", "More players scroll with the mouse wheel.", 3, 10, 1,
+        opt("rows"), set("rows"))
+    SliderRow(page, "Line and list size", nil, 0.6, 1.6, 0.1,
+        opt("size"), set("size"), function(v) return math.floor(v * 100 + 0.5) .. "%" end)
+    Section(page, "Show")
+    ToggleRow(page, "Main / off spec", "Need rolls marked Main or Off.", opt("spec"), set("spec"))
+    ToggleRow(page, "Wins this run", "\"won 2\" next to players who already got loot in this dungeon or raid.", opt("wins"), set("wins"))
+    ToggleRow(page, "BoE label", "Bind-on-equip items get a BoE tag on the line.", opt("boe"), set("boe"))
+    ToggleRow(page, "Auction price", "Auctionator's price on the line.", opt("price"), set("price"))
+    ToggleRow(page, "Fun effects", "A 100 rises in gold, a 1 sinks in red.", opt("fun"), set("fun"))
+    Section(page, "Chat")
+    ToggleRow(page, "Hide roll spam", "Hides the pick and roll lines in chat. Who won stays.", opt("hideSpam"), set("hideSpam"))
 end
 
 local function BuildLayerPage(page)
@@ -1756,30 +1785,23 @@ local function BuildLayerPage(page)
         function() return db().noLock ~= false end, function(v) lh.Set("noLock", v); lh.GuardLock() end)
     ToggleRow(page, "No hourly swap limit", "LayerSwap stops asking after 10 swaps in an hour (the game's limit, as LayerSwap counts it). This drops its count. If the game really refuses, the host just cannot move you.",
         function() return db().noCap ~= false end, function(v) lh.Set("noCap", v); lh.GuardLock() end)
-    local function StatusRow(label, desc, get)
-        local row = Row(page, label, desc)
-        local t = Text(row, 12, ACCENT, MONO ~= nil)
-        t:SetPoint("RIGHT", -14, 0)
-        t:SetJustifyH("RIGHT")
-        page.refreshers[#page.refreshers + 1] = function() t:SetText(get()) end
-    end
     Section(page, "Status")
-    StatusRow("LayerSwap", nil, function() return lh.Present() and "found" or "|cffff5050not loaded|r" end)
-    StatusRow("Host now", "After a swap of yours LayerSwap keeps it on 4 min, then off by itself.", function()
+    StatusRow(page, "LayerSwap", nil, function() return lh.Present() and "found" or "|cffff5050not loaded|r" end)
+    StatusRow(page, "Host now", "After a swap of yours LayerSwap keeps it on 4 min, then off by itself.", function()
         if not lh.Present() then return "-" end
         local left = lh.LockLeft()
         if lh.Hosting() and left > 0 then return ("on, %d:%02d after your swap"):format(math.floor(left / 60), left % 60) end
         return lh.Hosting() and "on" or "off"
     end)
-    StatusRow("Locks dropped", "Swap locks LayerSwap wanted this session.", function()
+    StatusRow(page, "Locks dropped", "Swap locks LayerSwap wanted this session.", function()
         if not lh.LockGuarded() then return db().noLock == false and "off" or "-" end
         return tostring(lh.dropped or 0)
     end)
-    StatusRow("Swap counts dropped", "Times LayerSwap wanted to count a swap this session.", function()
+    StatusRow(page, "Swap counts dropped", "Times LayerSwap wanted to count a swap this session.", function()
         if not lh.CapGuarded() then return db().noCap == false and "off" or "-" end
         return tostring(lh.capDropped or 0)
     end)
-    StatusRow("At the next login", "What you leave it at when you log out.", function()
+    StatusRow(page, "At the next login", "What you leave it at when you log out.", function()
         if not db().enabled then return "LayerSwap decides (on)" end
         return db().wantHost and "on (you turned it on)" or "off"
     end)
@@ -1898,18 +1920,19 @@ TABS = {
     } },
     { key = "shift", label = "Powershift", sub = "Form to form in one key press, without the action bar bug.",
         icon = "Interface\\Icons\\Ability_Druid_CatForm", module = "Powershift", build = BuildShiftPage },
-    { group = "PLAYERS & GROUP" },
-    { key = "flagged", label = "Flagged players", icon = "Interface\\Icons\\Ability_Hunter_SniperShot", module = "FlagPlates", subs = {
-        { key = "players", label = "List", sub = "Everyone on this list gets marked nameplates, alerts and statistics.", build = BuildPlayersPage },
+    { group = "GROUP & PLAYERS" },
+    { key = "rolls", label = "Loot rolls", icon = "Interface\\Buttons\\UI-GroupLoot-Dice-Up", module = "RollList",
+        sub = "Who picked what under every Need/Greed window, slide-out lists, roll history.", build = BuildRollListPage },
+    { key = "marks", label = "Auto mark", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", module = "AutoMark",
+        sub = "Raid marks on your own group, nobody else in it.", build = BuildMarksPage },
+    { key = "flagged", label = "Players", icon = "Interface\\Icons\\Ability_Hunter_SniperShot", module = "FlagPlates", subs = {
+        { key = "players", label = "Flag list", sub = "Everyone on this list gets marked nameplates, alerts and statistics.", build = BuildPlayersPage },
         { key = "alerts", label = "Plates & alerts", sub = "Plate color, sound, chat message and statistics.", build = BuildAlertsPage },
-    } },
-    { key = "group", label = "Group & friends", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", subs = {
-        { key = "marks", label = "Auto mark", module = "AutoMark", sub = "Raid marks on your own group, nobody else in it.", build = BuildMarksPage },
         { key = "friends", label = "Friend tooltips", module = "FriendTips", sub = "Class, level, faction, zone and more when you hover a friend.", build = BuildFriendTipsPage },
-        { key = "rolls", label = "Roll list", module = "RollList", sub = "Who picked what and rolled how much, under the Need/Greed window.", build = BuildRollListPage },
-        { key = "layer", label = "LayerSwap", module = "LayerHost", sub = "Host off by default, on only when you turn it on.", build = BuildLayerPage },
     } },
-    { group = "GATHERING & GOLD" },
+    { group = "QUESTS, FARMING & GOLD" },
+    { key = "weekly", label = "Weekly reminder", sub = "Pix Xizzix's weekly and the Winterspring daily, on screen and in the quest log.",
+        icon = "Interface\\Icons\\INV_Misc_Bag_10", module = "WeeklyReminder", build = BuildWeeklyPage },
     { key = "sparkle", label = "Sparkle", icon = "Interface\\Icons\\INV_Misc_Gem_Pearl_04", module = "Sparkle", sub = "A big glow on the ore, herb, chest or quest object in front of you.", build = BuildSparklePage },
     { key = "angler", label = "Fishing", sub = "Settings for the fishing bar (it opens with a fishing pole).",
         icon = "Interface\\Icons\\Trade_Fishing", module = "Angler", build = BuildAnglerPage },
@@ -1918,13 +1941,13 @@ TABS = {
         { key = "stockpile", label = "Stockpile", sub = "Keep raid materials for later, see cheap prices, snipe them.", build = BuildStockpilePage },
         { key = "mail", label = "Mail", module = "MailHelper", sub = "Your other character as recipient, a subject on every mail.", build = BuildMailPage },
     } },
-    { key = "weekly", label = "Weekly reminder", sub = "Pix Xizzix's weekly and the Winterspring daily, on screen and in the quest log.",
-        icon = "Interface\\Icons\\INV_Misc_Bag_10", module = "WeeklyReminder", build = BuildWeeklyPage },
     { group = "OTHER ADDONS" },
     { key = "naowhgroup", label = "Naowh", extra = { "NaowhProfiles" }, icon = "Interface\\Icons\\INV_Scroll_03", subs = {
         { key = "naowh", label = "Tweaks", module = "NaowhTweaks", sub = "Small changes to Naowh Forever, without touching its files.", build = BuildNaowhPage },
         { key = "merge", label = "Update merge", module = "UpdateMerge", sub = "After a Naowh update: OLD or NEW for every setting that changed.", build = BuildMergePage },
     } },
+    { key = "layer", label = "LayerSwap", icon = "Interface\\Icons\\Spell_Arcane_PortalIronForge", module = "LayerHost",
+        sub = "Host off by default, on only when you turn it on.", build = BuildLayerPage },
     { key = "fixes", label = "Addon fixes", sub = "Other addons' errors and quirks fixed at the source, without touching their files.",
         icon = "Interface\\Icons\\INV_Misc_Wrench_01", module = "AddonFixes", build = BuildFixesPage },
     { group = "WORLD & CHAT" },
@@ -1946,6 +1969,33 @@ local parentOf, lastSub = {}, {}   -- page key -> sidebar key, sidebar key -> la
 
 local function IsStopped(module)
     return module and (not root[module] or (root.Stopped and root.Stopped(module))) or false
+end
+
+-- a module switched off (now, or from the next reload on) greys its entry:
+-- black-and-white icon, dim label, a small "off". Entries with sub pages only
+-- when all of their modules are off.
+local function ModuleOff(module)
+    return module ~= nil and (root.IsOff(module) or IsStopped(module))
+end
+
+local function TabOff(tab)
+    if ModuleOff(tab.module) then return true end
+    if not tab.subs then return false end
+    local any = false
+    for _, spec in ipairs(tab.subs) do
+        if spec.module then any = true; if not ModuleOff(spec.module) then return false end end
+    end
+    return any and not tab.module
+end
+root.TabOff = TabOff
+
+function root.RefreshSideStates()
+    for _, b in pairs(tabButtons) do
+        local off = b.tab and TabOff(b.tab) or false
+        b.icon:SetDesaturated(off)
+        b.label:SetAlpha(off and 0.45 or 1)
+        b.off:SetShown(off)
+    end
 end
 
 local function SelectTab(key)
@@ -2255,26 +2305,18 @@ local function BuildHub()
             b.label:SetText(tab.label)
             tabButtons[tab.key] = b
 
-            local stopped
-            if tab.subs then
-                stopped = IsStopped(tab.module)
-                local all = true
-                for _, spec in ipairs(tab.subs) do
-                    BuildPage(content, tab, spec, tab.key)
-                    if not IsStopped(spec.module or tab.module) then all = false end
-                end
-                stopped = stopped or all
-            else
-                BuildPage(content, tab, tab, tab.key)
-                stopped = IsStopped(tab.module)
-            end
-            if stopped then
-                b.icon:SetDesaturated(true)
-                b.label:SetAlpha(0.45)
-            end
+            b.off = Text(b, 10, T.muted)
+            b.off:SetPoint("RIGHT", -8, 0)
+            b.off:SetText("off")
+            b.label:SetPoint("RIGHT", b.off, "LEFT", -4, 0)
+            b.label:SetWordWrap(false)
+            b.tab = tab
+            for _, spec in ipairs(tab.subs or { tab }) do BuildPage(content, tab, spec, tab.key) end
             b:SetScript("OnClick", function() SelectTab(tab.key) end)
         end
     end
+
+    root.RefreshSideStates()
 
     local hint = Text(side, 11, T.muted, MONO ~= nil)
     hint:SetPoint("BOTTOMLEFT", 20, 14)
@@ -2297,15 +2339,8 @@ function MirogaUtilities_OnCompartmentClick()
     root.ToggleHub()
 end
 
--- the modules' own entry points now open their hub pages
-if root.CombatText then
-    root.CombatText.OpenOptions = function() OpenHub("text") end
-end
 if root.FlagPlates then
     local fp = root.FlagPlates
-    fp.ToggleUI = function()
-        if hub and hub:IsShown() and current == "players" then hub:Hide() else OpenHub("players") end
-    end
     -- list changes (add, remove, stats) refresh the open players page
     fp.RefreshUI = function()
         local page = pages.players

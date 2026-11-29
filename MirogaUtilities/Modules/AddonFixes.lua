@@ -161,6 +161,10 @@ events:SetScript("OnEvent", function(self, event, name)
         for key, value in pairs(af.DEFAULTS) do
             if af.db[key] == nil then af.db[key] = value end
         end
+        -- switches of fixes that were dropped (wim, happycamper, naowh ...)
+        for key in pairs(af.db) do
+            if af.DEFAULTS[key] == nil then af.db[key] = nil end
+        end
         self:RegisterEvent("PLAYER_LOGIN")
         af.Install()
     elseif af.db then

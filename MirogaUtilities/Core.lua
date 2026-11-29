@@ -21,7 +21,7 @@ root.MODULES = {
     { key = "Angler", label = "Angler", desc = "Fishing bar: one key casts and catches, session numbers, gold, lures, gear." },
     { key = "FlagPlates", label = "Flagged players", desc = "Turquoise nameplates, alerts and statistics for players on your list." },
     { key = "AutoMark", label = "Auto mark", desc = "Raid marks on your own group." },
-    { key = "RollList", label = "Roll list", desc = "Under every Need/Greed window: who picked what and rolled how much, best roll first, the winner in gold." },
+    { key = "RollList", label = "Loot rolls", desc = "Need-style: a line under every Need/Greed window, the full list slides out on mouseover, the window stays after you pick, roll history." },
     { key = "FriendTips", label = "Friend tooltips", desc = "Class, level, faction and zone with icons when you hover a friend." },
     { key = "WeeklyReminder", label = "Weekly reminder", desc = "Pix Xizzix's weekly: pick-up and turn-in lines, bosses in the quest log, loot alert; Winterspring daily and Wintersaber turn-ins to the next standing." },
     { key = "MailHelper", label = "Mail helper", desc = "Your other character as recipient, and a subject on every mail." },

@@ -26,7 +26,6 @@ ns.DEFAULTS = {
 -- ---------------------------------------------------------------------------
 -- text: English only
 
-function ns.Lang() return "en" end
 function ns.L(s) return s end
 ns.ChatText = ns.L
 function ns.Upper(s) return type(s) == "string" and s:upper() or s end
@@ -46,9 +45,7 @@ function ns.AnySecret(...)
     return false
 end
 
-function ns.Timed(_, fn) return fn end
 function ns.ProfEN(name) return name end
-function ns.NearestVendor() return nil, 0 end
 
 -- ---------------------------------------------------------------------------
 -- events: ns.On for the game's, ns.Listen / ns.Fire for our own; one error never stops the others
@@ -336,8 +333,13 @@ function ns.RouteTick()
     local state = ns.ExtravaganzaState()
     if rt.wasOn and state ~= "on" then rt.manual, rt.off = false, false end -- event over: next week starts fresh
     rt.wasOn = state == "on"
+    -- no map lookup outside the event: most of the week this is all the tick does
+    if rt.off or not (rt.manual or state == "on") then
+        Clear()
+        return
+    end
     local x, y = Here(E)
-    if rt.off or not (rt.manual or (state == "on" and x)) then
+    if not (rt.manual or x) then
         Clear()
         return
     end
@@ -439,4 +441,3 @@ end)
 ns.On("ADDON_LOADED", function() end)
 ns.On("PLAYER_LOGIN", function() end)
 
-function ns.IsOn() return ns.ready == true end

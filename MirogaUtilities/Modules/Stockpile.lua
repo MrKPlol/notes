@@ -334,24 +334,28 @@ local function AddLines(tooltip)
     local id = sp.ItemID(link)
     if not id then return end
     local held = sp.IsHeld(id)
+    local added = false
     local cheap, now, avg
     if db.tooltip or held then cheap, now, avg = sp.IsCheap(id) end
     if held then
         local target = sp.Target(id)
+        added = true
         tooltip:AddLine("|cff40ff60Miroga: hold|r" .. (target and ("  target " .. Money(target)) or ""))
     end
     if now and avg and (cheap or held) then
         local diff = (now / avg - 1) * 100
+        added = true
         tooltip:AddLine(("%sAH %s  vs  %s average (%+d %%)|r"):format(
             cheap and "|cff40ff60Cheap now: " or "|cffaaaaaa", Money(now), Money(avg), math.floor(diff + 0.5)))
     end
     if db.stale then
         local age = sp.ItemAge(id)
         if age and age >= 1 then
+            added = true
             tooltip:AddLine(("|cffff9933AH price %d %s old: scan again before you decide.|r"):format(age, age == 1 and "day" or "days"))
         end
     end
-    tooltip:Show()
+    if added then tooltip:Show() end
 end
 
 local function HookTooltips()
