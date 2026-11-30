@@ -847,10 +847,11 @@ local function SlotPoint(frame, slot, free)
 end
 
 local function Hovered(s, host)
-    if not MouseIsOver then return false end
-    if s.line:IsShown() and MouseIsOver(s.line) then return true end
-    if s.line.list:IsShown() and s.line.list.cur > 1 and MouseIsOver(s.line.list) then return true end
-    return host and host:IsShown() and MouseIsOver(host) or false
+    -- frame:IsMouseOver, not the global MouseIsOver: Forever dropped that one
+    local function Over(f) return f:IsShown() and Plain(f:IsMouseOver()) == true end
+    if Over(s.line) then return true end
+    if s.line.list.cur > 1 and Over(s.line.list) then return true end
+    return host ~= nil and Over(host)
 end
 
 -- the roll time is over and the window gone, but no winner came in
