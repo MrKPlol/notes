@@ -29,7 +29,7 @@ ns.DEFAULTS = {
 function ns.L(s) return s end
 ns.ChatText = ns.L
 function ns.Upper(s) return type(s) == "string" and s:upper() or s end
-function ns.SetUpper(fs, text) fs.mcUpper = text; fs:SetText(ns.Upper(text)) end
+function ns.SetUpper(fs, text) fs.muUpper = text; fs:SetText(ns.Upper(text)) end
 function ns.LocalizeFontString(fs) return fs end
 ns.Tooltip = GameTooltip
 
@@ -381,29 +381,7 @@ for _, e in ipairs({ "CHAT_MSG_MONSTER_YELL", "CHAT_MSG_MONSTER_SAY", "CHAT_MSG_
 end
 
 -- ---------------------------------------------------------------------------
--- load: settings, saved data, a one-time import of older fishing numbers
-
-local function Import()
-    local mc = _G.MastercraftDB
-    if ns.db.imported or type(mc) ~= "table" then return end
-    ns.db.imported = true
-    if type(mc.fishing) == "table" and not ns.db.fishing then ns.db.fishing = root.DeepCopy(mc.fishing) end
-    if type(mc.chars) == "table" then
-        for guid, c in pairs(mc.chars) do
-            if type(c) == "table" and not ns.db.chars[guid] then ns.db.chars[guid] = { name = c.name, class = c.class } end
-        end
-    end
-    local ms = mc.settings
-    if type(ms) == "table" and not ns.settings.importedFromMastercraft then
-        for k in pairs(ns.DEFAULTS) do
-            if k:find("^fish") and ms[k] ~= nil then ns.settings[k] = root.DeepCopy(ms[k]) end
-        end
-        ns.settings.theme, ns.settings.fishBarHidden = "classic", false
-        if type(ms.fishBarPos) == "table" then ns.settings.fishBarPos = root.DeepCopy(ms.fishBarPos) end
-        ns.settings.importedFromMastercraft = true
-    end
-    ns.Print("fishing numbers and settings imported.")
-end
+-- load: settings, saved data
 
 local function Init()
     if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
@@ -418,7 +396,6 @@ local function Init()
     ns.db = MirogaAnglerDB
     ns.db.chars = ns.db.chars or {}
     Remember()
-    Import()
     ns.Fire("DB_READY")
 end
 

@@ -120,13 +120,13 @@ F.LURES = {
     { 6533, 100, 5, 100 },  -- Aquadynamic Fish Attractor
     { 6532, 75, 10, 100 },  -- Bright Baubles
     { 7307, 75, 10, 100 },  -- Flesh Eating Worm
-    { 291005, 60, 5, 50, "camp" }, -- Camper's Lure (patch-446: the camp's Fishing Rack / Fishing Hut only)
+    { 291005, 60, 5, 50, "camp" }, -- Camper's Lure (the camp's Fishing Rack / Fishing Hut only)
     { 6811, 50, 10, 50 },   -- Aquadynamic Fish Lens
     { 6530, 50, 10, 50 },   -- Nightcrawlers
     { 6529, 25, 10, 0 },    -- Shiny Bauble
 }
 
--- patch-314: fishing food, best first: { item, + Fishing, level needed, name }. Eat 10 seconds seated: Well Fed,
+-- fishing food, best first: { item, + Fishing, level needed, name }. Eat 10 seconds seated: Well Fed,
 -- + Fishing for 15 minutes (Wowhead Forever: every one gives spell 1249521)
 F.FOODS = {
     { 8957, 18, 45, "Spinefin Halibut" },

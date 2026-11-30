@@ -172,7 +172,7 @@ end
 
 local function RadiusFor(f, wanted)
     local w, h = f:GetWidth(), f:GetHeight()
-    local r = wanted or f.mcRadius or ((h > 0 and h <= 30) and 5 or 8)
+    local r = wanted or f.muRadius or ((h > 0 and h <= 30) and 5 or 8)
     local limit = math.min(w > 0 and w or 999, h > 0 and h or 999)
     return math.max(2, math.min(r, math.floor(limit / 2) - 1))
 end
@@ -220,7 +220,7 @@ function ns.Shadow(f, size, alpha)
     if ns.IsWow() then
         return KitWindow(f, (f:GetHeight() or 0) < 160 or (f:GetWidth() or 0) < 260)
     end -- (UI.CreateFrameBorder)
-    if not ns.IsModern() or f.mcShadow then return end
+    if not ns.IsModern() or f.muShadow then return end
     size = size or 22
     local parts = {}
     local function Part(l, r, t, b)
@@ -248,7 +248,7 @@ function ns.Shadow(f, size, alpha)
     left:SetPoint("TOPLEFT", tl, "BOTTOMLEFT"); left:SetPoint("BOTTOMRIGHT", bl, "TOPRIGHT")
     local right = Part(0.5, 1, 0.499, 0.501)
     right:SetPoint("TOPLEFT", tr, "BOTTOMLEFT"); right:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT")
-    f.mcShadow = parts
+    f.muShadow = parts
 end
 
 -- The thin accent line along the top of a panel
@@ -266,7 +266,7 @@ end
 
 function ns.Style(f, bg, border)
     if ns.IsWow() then
-        if f.mcWindow then return end
+        if f.muWindow then return end
         local UI = ns.UI
         local panelBg = bg == C.bg or bg == C.panel or bg == C.panel2 or bg == C.sidebar
         local focus = border == C.accent or border == C.gold
@@ -287,13 +287,13 @@ function ns.Style(f, bg, border)
         return UI.SkinChip(f, bg, border)
     elseif ns.IsModern() then
         -- rounded: a border-coloured shape with the background shape 1px inside it
-        if not f.mcRound then
+        if not f.muRound then
             if f.SetBackdrop then f:SetBackdrop(nil) end
             local r = RadiusFor(f)
-            f.mcRound = { edge = Shape(f, -7, 0, r), fill = Shape(f, -6, 1, math.max(1, r - 1)) }
+            f.muRound = { edge = Shape(f, -7, 0, r), fill = Shape(f, -6, 1, math.max(1, r - 1)) }
         end
-        f.mcRound.edge:SetColor(border or C.border)
-        f.mcRound.fill:SetColor(bg)
+        f.muRound.edge:SetColor(border or C.border)
+        f.muRound.fill:SetColor(bg)
         return
     end
     f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
@@ -333,23 +333,23 @@ end
 function ns.RawText(parent, size, color, flags)
     local fs = parent:CreateFontString(nil, "OVERLAY")
     fs:SetFont(FONT, size, flags or "")
-    -- (patch-372, the user: "Iron Maiden" fine, a Russian name in boxes) another player's name or note in letters the
+    -- (the user: "Iron Maiden" fine, a Russian name in boxes) another player's name or note in letters the
     -- game's font doesn't have (Cyrillic on a non-Russian client, Greek, Korean): the font that has them, then back
     -- (the font its caller asks for later - another size - is remembered and comes back)
     local set, setFont = fs.SetText, fs.SetFont
     local base = { FONT, size, flags or "" }
     function fs:SetFont(path, s, fl)
         base = { path, s, fl }
-        if self.mcScript then return setFont(self, self.mcScript, s, fl) end
+        if self.muScript then return setFont(self, self.muScript, s, fl) end
         return setFont(self, path, s, fl)
     end
     function fs:SetText(text)
         local need = ns.ScriptFont and ns.ScriptFont(text, true)
         if need then
-            if self.mcScript ~= need then setFont(self, need, base[2], base[3]) end
-            self.mcScript = need
-        elseif self.mcScript then
-            self.mcScript = nil
+            if self.muScript ~= need then setFont(self, need, base[2], base[3]) end
+            self.muScript = need
+        elseif self.muScript then
+            self.muScript = nil
             setFont(self, base[1], base[2], base[3])
         end
         return set(self, text)
@@ -397,8 +397,8 @@ function ns.Button(parent, text, w, h, onClick, style)
     b:SetSize(w, h)
     b.style = style or "ghost"
     b.label = ns.Text(b, 11)
-    b.label.mcFitTo = b -- a longer translation shrinks to fit the button
-    b.label.mcMinSize = 9 -- (patch-503-home) never below 9
+    b.label.muFitTo = b -- a longer translation shrinks to fit the button
+    b.label.muMinSize = 9 -- never below 9
     b.label:SetPoint("CENTER")
     b.label:SetText(text)
     function b:Paint()
@@ -408,10 +408,10 @@ function ns.Button(parent, text, w, h, onClick, style)
             ns.Style(self, C.panel2)
             self.label:SetTextColor(unpack(C.muted))
             self:SetAlpha(0.5)
-            self.mcGrey = true
+            self.muGrey = true
             return
         end
-        if self.mcGrey then self:SetAlpha(1); self.mcGrey = nil end -- (only what the grey look changed)
+        if self.muGrey then self:SetAlpha(1); self.muGrey = nil end -- (only what the grey look changed)
         if self.style == "primary" then
             local a = C.accent
             local k = hover and 1.12 or 1
@@ -443,7 +443,7 @@ function ns.IconButton(parent, icon, size, onClick, tooltip, iconScale)
     b:SetSize(size, size)
     if wow then
         -- a button on a window's edge sits above the window's frame
-        if parent.mcWindow then b:SetFrameLevel(parent:GetFrameLevel() + 60) end
+        if parent.muWindow then b:SetFrameLevel(parent:GetFrameLevel() + 60) end
         -- a warm glow behind the icon on hover instead of a flat fill
         local glow = ns.UI.Texture(b, "glow", "BACKGROUND", -5, "ADD")
         glow:SetPoint("TOPLEFT", -size * 0.25, size * 0.25)

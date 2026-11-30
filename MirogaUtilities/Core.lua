@@ -75,13 +75,15 @@ end
 -- At logout the copies go back into MirogaCharDB and the account file gets
 -- a copy too (the template for the next new character).
 -- Shared on purpose: the flag list (with its statistics), measured vendor
--- deposit rates, learned town spots and the update merge records.
+-- deposit rates, learned town spots, the update merge records and the mail
+-- helper's character list.
 
 root.CHAR_SCOPE = {
     "MirogaUtilitiesDB", "KPCombatTextDB", "KPFlagPlatesDB", "MirogaAutoMarkDB", "MirogaWeatherDB",
     "MirogaVendorDB", "MirogaStockpileDB", "MirogaGraphicsDB",
 }
-root.CHAR_SHARED = { KPFlagPlatesDB = { "entries" }, MirogaVendorDB = { "rates", "minDeposit" } }
+root.CHAR_SHARED = { KPFlagPlatesDB = { "entries" }, MirogaVendorDB = { "rates", "minDeposit" },
+    MirogaUtilitiesDB = { "mailChars" } }
 
 local function DeepCopy(t)
     if type(t) ~= "table" then return t end

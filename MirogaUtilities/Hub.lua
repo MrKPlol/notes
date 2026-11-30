@@ -1144,6 +1144,8 @@ local function BuildMailPage(page)
             if not input:HasFocus() then input:SetText(db()[key] or "") end
         end
     end
+    ToggleRow(page, "Character list next to the mailbox", "Your characters (same realm and faction) in class color with both professions. Click one: recipient. Fills itself: Baganator knows your characters, each login adds its professions.",
+        function() return db().charList ~= false end, function(v) mh.Set("charList", v) end)
     Section(page, "Subject")
     ToggleRow(page, "Subject from the first item", "\"Item (20)\", like the game used to do. A subject you type stays.",
         function() return db().subject ~= false end, function(v) mh.Set("subject", v) end)

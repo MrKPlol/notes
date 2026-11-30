@@ -44,6 +44,7 @@ rl.CHOICES = {
 local WIN_W, WIN_H = 277, 67   -- the game's roll window when none was measured
 local LINE_H, ROW_H, GAP, PAD = 20, 16, 2, 4
 local STALE = 300              -- seconds an unfinished roll is kept
+local GRACE = 5                -- after the roll time: no winner known (secret in instances) = ended
 local LOG_MAX = 200
 local SLIDE = 900              -- list unfold speed, units per second
 local EUI_BORDER = "AdventureMap_TopBorder"
@@ -322,7 +323,9 @@ function rl.Apply(d, info)
         d.winner = { name = wName, class = Plain(w.playerClass), isSelf = Plain(w.isSelf) == true }
     end
     d.allPassed = Plain(info.allPassed) == true
-    if (d.winner or d.allPassed) and not d.done then
+    -- also after the time-up end below: a winner that comes late still shows and is logged
+    if (d.winner or d.allPassed) and not d.ended then
+        d.ended = true
         d.done, d.doneAt = true, Now()
         Record(d)
     end
@@ -826,6 +829,13 @@ local function Hovered(s, host)
     return host and host:IsShown() and MouseIsOver(host) or false
 end
 
+-- the roll time is over and the window gone, but no winner came in
+local function TimeUp(d)
+    if d.done or d.demo or d.open then return false end
+    return Now() > (d.rollEnds or (d.born + 60)) + GRACE
+end
+rl.TimeUp = TimeUp
+
 local function Gone(d)
     local now = Now()
     if d.demo and d.demoEnd and now > d.demoEnd then return true end
@@ -846,6 +856,7 @@ function rl.Refresh()
     -- drops whose time is up go, unless the mouse is on them
     for i = #drops, 1, -1 do
         local d = drops[i]
+        if TimeUp(d) then d.done, d.doneAt = true, Now() end
         local s = sets[d]
         if Gone(d) and not (s and s.hovered) then
             if s then Give(s); sets[d] = nil end

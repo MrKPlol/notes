@@ -12,7 +12,7 @@ local FISHING_LINE = 356
 local MAIN, OFF = 16, 17
 local CAST_NAME = "MirogaUtilitiesFishCastButton"
 local LURE_NAME = "MirogaUtilitiesFishLureButton"
-local FOOD_NAME = "MirogaUtilitiesFishFoodButton" -- patch-314
+local FOOD_NAME = "MirogaUtilitiesFishFoodButton"
 local GEAR_NAME = "MirogaUtilitiesFishGearButton"
 local CAST_BINDING = "CLICK " .. CAST_NAME .. ":LeftButton"
 local IDLE_END = 180     -- seconds after your last cast: done fishing (sound and loot settings back, session ended)
@@ -215,7 +215,7 @@ local function Same(a, b)
 end
 
 local modeOn = false
-local P590 = { offPending = false, offAtLineIn = false, lootOpen = false, lootTold = false } -- (patch-590) one local (the file is at the 200-locals limit): a ModeOff a fight put off, the bar closed with the line out, the loot window
+local LootFlow = { offPending = false, offAtLineIn = false, lootOpen = false, lootTold = false } -- one local (the file is at the 200-locals limit): a ModeOff a fight put off, the bar closed with the line out, the loot window
 local barKey -- your fishing key on the bar ("SPACE") while it's on (below, with the bar)
 -- a volume of Fishing > Sounds as the game wants it: "0" to "1"
 local function Vol(key, default)
@@ -268,7 +268,7 @@ local function Wanted()
     return want
 end
 
--- (patch-532, player willho01: "after fishing my interact key is off") force = at logout, a fight or not (the game
+-- (player willho01: "after fishing my interact key is off") force = at logout, a fight or not (the game
 -- saves the settings right after); fresh = at login, only what was saved in the last hours goes back - an old
 -- leftover (no time, or older) is let go as it is, never put over a setting you have made since
 local function Restore(only, force, fresh)
@@ -279,12 +279,12 @@ local function Restore(only, force, fresh)
         if not only or only[k] then
             -- put back only what is still our setting (you may have changed it since)
             local old = fresh and not (type(e.at) == "number" and now - e.at >= 0 and now - e.at < fresh)
-            local put = true -- (patch-590) kept for the next try when the game refused it: your value is never lost
+            local put = true -- kept for the next try when the game refused it: your value is never lost
             if not old and Same(GetCV(k), e.set) then
                 local ok, res = SetCV(k, e.old)
-                put = ok and res ~= false -- (patch-590)
+                put = ok and res ~= false --
             end
-            if put then saved[k] = nil end -- (patch-590)
+            if put then saved[k] = nil end --
         end
     end
     return true
@@ -311,12 +311,12 @@ local function ModeOn()
     for k in pairs(saved) do if want[k] == nil then drop[k] = true end end
     if next(drop) then Restore(drop) end
     modeOn = true
-    P590.offPending = false -- (patch-590)
+    LootFlow.offPending = false --
 end
 
 local function ModeOff()
-    if Restore() then modeOn = false; P590.offPending = false -- (patch-590)
-    else P590.offPending = true end -- (patch-590) refused in a fight: back the moment it ends (PLAYER_REGEN_ENABLED)
+    if Restore() then modeOn = false; LootFlow.offPending = false --
+    else LootFlow.offPending = true end -- refused in a fight: back the moment it ends (PLAYER_REGEN_ENABLED)
 end
 ns.FishModeOff = ModeOff
 -- (Fishing > Sounds: a slider moved while you fish - the new mix now)
@@ -363,7 +363,7 @@ local function UpdateLure()
         lure:SetAttribute("macrotext", text)
     end
 end
--- patch-314: fishing food - the strongest in your bags for your level: { item, + Fishing, level, name }
+-- fishing food - the strongest in your bags for your level: { item, + Fishing, level, name }
 local food, foodMacro
 local function BestFood(any)
     local level = UnitLevel and UnitLevel("player") or 60
@@ -384,16 +384,16 @@ local function FedLeft()
     local exp
     if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
         local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
-        -- (patch-394) an aura's time can be a secret: checked before "or"
+        -- an aura's time can be a secret: checked before "or"
         if ok and type(a) == "table" and not (ns.AnySecret and ns.AnySecret(a.expirationTime)) then exp = a.expirationTime or 0 end
     elseif UnitBuff then
         for i = 1, 40 do
             local ok, name, _, _, _, _, e, _, _, _, spell = pcall(UnitBuff, "player", i)
-            if not ok or (ns.AnySecret and ns.AnySecret(name, spell, e)) or not name then break end -- (patch-394)
+            if not ok or (ns.AnySecret and ns.AnySecret(name, spell, e)) or not name then break end --
             if spell == id then exp = e or 0 break end
         end
     end
-    if (ns.AnySecret and ns.AnySecret(exp)) or type(exp) ~= "number" then return nil end -- (patch-394)
+    if (ns.AnySecret and ns.AnySecret(exp)) or type(exp) ~= "number" then return nil end --
     if exp == 0 then return 900 end
     return math.max(0, math.floor(exp - GetTime()))
 end
@@ -591,12 +591,12 @@ end
 -- once the line is out, and it must not change while it's still held down - the button would never get its
 -- release and the game would treat it as held ("stuck"). A release that comes without its own press (the key
 -- was pressed while it was something else) does nothing.
--- (patch-590, player GamingExports: the quest fish of Nat Pagle, Angler Extreme stayed in the loot window and the next
+-- (player GamingExports: the quest fish of Nat Pagle, Angler Extreme stayed in the loot window and the next
 -- cast closed it - the fish was lost) a catch still in the loot window: Auto loot while fishing takes every slot, quest
 -- items too, and our buttons never cast over it (a cast closes the window) - the window stays open for you
--- (patch-590) P590.lootOpen, P590.lootTold: the loot window open, its line said once
-function P590.LootLeft() -- (patch-590) the catch's slots still in the loot window
-    if not P590.lootOpen or not (IsFishingLoot and IsFishingLoot()) then return 0 end
+-- LootFlow.lootOpen, LootFlow.lootTold: the loot window open, its line said once
+function LootFlow.LootLeft() -- the catch's slots still in the loot window
+    if not LootFlow.lootOpen or not (IsFishingLoot and IsFishingLoot()) then return 0 end
     local n, left = (GetNumLootItems and GetNumLootItems()) or 0, 0
     for slot = 1, n do
         local has
@@ -611,42 +611,42 @@ function P590.LootLeft() -- (patch-590) the catch's slots still in the loot wind
     end
     return left
 end
-function P590.LootRest() -- (patch-590) every slot still there, quest items too (a bind-on-pickup question: yours)
-    if not (LootSlot and Setting("fishAutoLoot")) or P590.LootLeft() == 0 then return end
+function LootFlow.LootRest() -- every slot still there, quest items too (a bind-on-pickup question: yours)
+    if not (LootSlot and Setting("fishAutoLoot")) or LootFlow.LootLeft() == 0 then return end
     for slot = (GetNumLootItems and GetNumLootItems() or 0), 1, -1 do
         local ok, has = true, true
         if LootSlotHasItem then ok, has = pcall(LootSlotHasItem, slot) end
         if ok and has == true then pcall(LootSlot, slot) end
     end
 end
-function P590.OnLootWindow() -- (patch-590)
-    P590.lootOpen = true
+function LootFlow.OnLootWindow() --
+    LootFlow.lootOpen = true
     if not (IsFishingLoot and IsFishingLoot()) then return end
-    P590.lootTold = false
+    LootFlow.lootTold = false
     -- (the game's own auto loot first; what it left a moment later)
-    C_Timer.After(0.2, P590.LootRest)
-    C_Timer.After(0.8, P590.LootRest)
+    C_Timer.After(0.2, LootFlow.LootRest)
+    C_Timer.After(0.8, LootFlow.LootRest)
 end
-ns.On("LOOT_READY", P590.OnLootWindow) -- (patch-590)
-ns.On("LOOT_OPENED", P590.OnLootWindow) -- (patch-590)
-ns.On("LOOT_CLOSED", function() P590.lootOpen = false end) -- (patch-590)
-ns.FishLootLeft = P590.LootLeft -- (patch-590, for the tests)
+ns.On("LOOT_READY", LootFlow.OnLootWindow) --
+ns.On("LOOT_OPENED", LootFlow.OnLootWindow) --
+ns.On("LOOT_CLOSED", function() LootFlow.lootOpen = false end) --
+ns.FishLootLeft = LootFlow.LootLeft -- (for the tests)
 
 local function ReleaseOnly(b)
     b:SetAttribute("useOnKeyDown", false)
     b:HookScript("PreClick", function(self, _, down)
         if down then self.pressAt = GetTime() return end
-        -- (patch-590) a catch still in the loot window: this press loots it instead of casting (a cast would close it)
-        if not Combat() and P590.LootLeft() > 0 then
+        -- a catch still in the loot window: this press loots it instead of casting (a cast would close it)
+        if not Combat() and LootFlow.LootLeft() > 0 then
             self.skipType = self:GetAttribute("type")
             self.skipType1 = self:GetAttribute("type1")
             self:SetAttribute("type", nil)
             self:SetAttribute("type1", nil)
             self.skipped = true
             self.pressAt = nil
-            P590.LootRest()
-            if not P590.lootTold and P590.LootLeft() > 0 then
-                P590.lootTold = true
+            LootFlow.LootRest()
+            if not LootFlow.lootTold and LootFlow.LootLeft() > 0 then
+                LootFlow.lootTold = true
                 ns.Print(ns.ChatText("Your catch is still in the loot window - take it, then cast again."))
             end
             return
@@ -770,7 +770,7 @@ local function InteractOn()
     wipe(interactKeys)
     -- your fishing key catches whenever the line is out - the bar open or not (a jump would only break the cast)
     local fk = barKey or (ns.FishKey and ns.FishKey())
-    -- (patch-486) and the controller's catch key (Fishing > Keys): it catches, never casts
+    -- and the controller's catch key (Fishing > Keys): it catches, never casts
     local ck = ns.FishCatchKey and ns.FishCatchKey()
     for _, k in ipairs({ k1 or false, k2 or false, fk or false, ck or false }) do
         local seen = false
@@ -1047,7 +1047,7 @@ function ns.FishGearState()
     return PoleOn() and "best" or "nopole"
 end
 
--- (patch-399, a player: the Ley Orb stayed in the bags) the off hand still waiting for a fight to end: a fight while
+-- (a player: the Ley Orb stayed in the bags) the off hand still waiting for a fight to end: a fight while
 -- fishing put the weapons back but the off hand waits (the game is locked); when the fight ends your pole goes on
 -- again (fishAfterFight) and that wait is dropped - the off hand must still be the one to come back later
 local waitingOff
@@ -1142,7 +1142,7 @@ function ns.FishGearMenu(owner)
     end)
 end
 
--- patch-310 (a player's comment: the off hand stayed in the bags): the pole takes both hands, and the game swaps a
+-- (a player's comment: the off hand stayed in the bags): the pole takes both hands, and the game swaps a
 -- weapon a moment after it's asked - the off hand goes on once the weapon is in your hand (a few tries, 3 s at most;
 -- not if you take up your pole again)
 local function OffHandLater(l, tries)
@@ -1153,7 +1153,7 @@ local function OffHandLater(l, tries)
             if waitingOff and IDOf(waitingOff) == id then waitingOff = nil end
             return
         end
-        -- (patch-338, a player's error report) a fight locks the game: no gear change from a timer - after it ends
+        -- (a player's error report) a fight locks the game: no gear change from a timer - after it ends
         if Combat() then waitingOff = l; return Later("offhand", function() OffHandLater(l) end) end
         if not IsPole(GetInventoryItemID("player", MAIN)) then EquipByName(l, OFF) end
         if tries > 1 then OffHandLater(l, tries - 1) end
@@ -1257,9 +1257,9 @@ local function ApplyShown()
         bar:Hide()
         -- (Fishing > General) and your own gear back as it closes
         if closing and Setting("fishGearBack") and InFishingGear() then GearBack() end
-        -- (patch-590) the bar closed: fishing's over - your sounds back now (with the line still out: as it comes in)
+        -- the bar closed: fishing's over - your sounds back now (with the line still out: as it comes in)
         if closing and modeOn then
-            if fishing then P590.offAtLineIn = true else ModeOff() end
+            if fishing then LootFlow.offAtLineIn = true else ModeOff() end
         end
     end
     hiddenWatch:SetScript("OnUpdate", (barOpen and hidden) and HiddenTick or nil)
@@ -1333,8 +1333,8 @@ function ns.FishKey() return KeyOf("fishKey", "SPACE") end
 function ns.FishJumpKey() return KeyOf("fishJumpKey", "SHIFT-SPACE") end
 function ns.FishLureKey() return KeyOf("fishLureKey", "") end
 function ns.FishGearKey() return KeyOf("fishGearKey", "") end
-function ns.FishCatchKey() return KeyOf("fishCatchKey", "") end -- (patch-486)
--- (patch-487) a controller button ("PAD1", "SHIFT-PADRSHOULDER"...): its last part starts with PAD
+function ns.FishCatchKey() return KeyOf("fishCatchKey", "") end --
+-- a controller button ("PAD1", "SHIFT-PADRSHOULDER"...): its last part starts with PAD
 function ns.IsPadKey(k) return type(k) == "string" and (k:match("([^%-]+)$") or ""):match("^PAD") ~= nil end
 local function HeldKey(k) return k ~= nil and Held(k:match("([^%-]+)$") or k) end
 local function BarUp()
@@ -1370,7 +1370,7 @@ ApplyKeys = function()
         return
     end
     ClearOverrideBindings(keysOwner)
-    -- (patch-487) a controller button: a priority binding, so it is ours over the Controller UI's own while the bar
+    -- a controller button: a priority binding, so it is ours over the Controller UI's own while the bar
     -- is open (cleared with the rest: ClearOverrideBindings(keysOwner) on every way out)
     if fish then SetOverrideBindingClick(keysOwner, ns.IsPadKey(fish), fish, CAST_NAME, "LeftButton") end
     if jump then SetOverrideBinding(keysOwner, false, jump, "JUMP") end
@@ -1630,7 +1630,7 @@ Build = function()
     f.time:SetPoint("LEFT", f.title, "RIGHT", 8, 0)
     f.time:SetPoint("RIGHT", endIt, "LEFT", -6, 0)
 
-    -- the five buttons: Cast, Lure, Food, Gear, Sound - one column each (patch-314: Food)
+    -- the five buttons: Cast, Lure, Food, Gear, Sound - one column each (Food)
     local colW = CW / 5
     barCast = ActionSquare(f, "MirogaUtilitiesFishBarCast", true, SQ)
     ReleaseOnly(barCast)
@@ -1684,7 +1684,7 @@ Build = function()
         GameTooltip:AddLine("Right-click: choose your lure.", 0.6, 0.63, 0.7, true)
     end
     UpdateLure()
-    -- patch-326 (a player's request): Auto lure on / off, right on the bar - a plain button of the bar's own (not the
+    -- (a player's request): Auto lure on / off, right on the bar - a plain button of the bar's own (not the
     -- Lure square's child: none of its clicks), in the gap at the square's lower right; the bar keeps its size
     local autoLure = CreateFrame("Button", nil, f)
     autoLure:SetSize(14, 14)
@@ -1732,7 +1732,7 @@ Build = function()
     autoLure:Paint()
     f.autoLure = autoLure
 
-    -- patch-314: fishing food - a click eats the best in your bags (Well Fed: + Fishing for 15 minutes)
+    -- fishing food - a click eats the best in your bags (Well Fed: + Fishing for 15 minutes)
     if not food then
         food = ActionSquare(f, FOOD_NAME, true, SQ)
         ReleaseOnly(food)
@@ -1896,7 +1896,7 @@ Build = function()
         r.text = ns.Text(r, wow and 12 or 11)
         r.text:SetPoint("LEFT", NAME_X, 0)
         r.text:SetPoint("RIGHT", r.worth, "LEFT", -8, 0)
-        r.text:SetWordWrap(true) -- (patch-503-fish) a long catch name on two lines (FitName), never cut
+        r.text:SetWordWrap(true) -- a long catch name on two lines (FitName), never cut
         if r.text.SetMaxLines then r.text:SetMaxLines(2) end
         r:EnableMouse(true)
         r:SetScript("OnEnter", function(self)
@@ -1953,7 +1953,7 @@ Build = function()
     end)
     f.endBtn = endBtn
 
-    -- (patch-503-fish) a catch's name: one size smaller first, then two lines (never below 9, never cut)
+    -- a catch's name: one size smaller first, then two lines (never below 9, never cut)
     local NAME_SIZE = wow and 12 or 11
     local function FitName(r)
         local fs = r.text
@@ -2063,8 +2063,8 @@ Build = function()
         self.lure.count:SetText(l and ItemCount(l[1]) or "")
         self.lure:Light(left == nil and l ~= nil and PoleOn(), 0.4, 0.8, 1)
         self.lure.label:SetText(left and (left >= 60 and ("%dm"):format(math.floor(left / 60)) or ("%ds"):format(left)) or "Lure")
-        if self.autoLure then self.autoLure:Paint() end -- (patch-326)
-        -- food (patch-314): Well Fed time left, or how many in your bags
+        if self.autoLure then self.autoLure:Paint() end --
+        -- food: Well Fed time left, or how many in your bags
         if self.food then
             local fed, fl = FedLeft(), BestFood()
             self.food.icon:SetTexture(fl and ns.ItemIcon(fl[1]) or "Interface\\Icons\\INV_Misc_Food_14")
@@ -2106,7 +2106,7 @@ Build = function()
         -- the zone
         local zid = ns.FishZoneHere()
         local zPath, _, zFlags = self.zone:GetFont()
-        self.zone:SetFont(zPath or STANDARD_TEXT_FONT, 10, zFlags or "") -- (patch-503-fish: back to its size first)
+        self.zone:SetFont(zPath or STANDARD_TEXT_FONT, 10, zFlags or "") -- (back to its size first)
         local firstFish
         if zid then
             local parts = {}
@@ -2123,10 +2123,10 @@ Build = function()
         else
             self.zone:SetText("Here: no Wowhead Forever data for this zone")
         end
-        -- (patch-503-fish) still too long with one fish (a long name, a long language): size 9 - never cut
+        -- still too long with one fish (a long name, a long language): size 9 - never cut
         local zWide = self.zone.GetUnboundedStringWidth and self.zone:GetUnboundedStringWidth() or self.zone:GetStringWidth()
         if (zWide or 0) > CW then self.zone:SetFont(zPath or STANDARD_TEXT_FONT, 9, zFlags or "") end
-        -- (patch-552) a very long fish name still too wide at size 9: the name without its share, then the bare
+        -- a very long fish name still too wide at size 9: the name without its share, then the bare
         -- name (the hover still lists every fish with its share) - never cut
         local function ZoneWide() return (self.zone.GetUnboundedStringWidth and self.zone:GetUnboundedStringWidth() or self.zone:GetStringWidth()) or 0 end
         if firstFish and ZoneWide() > CW then self.zone:SetText(("Here: %s"):format(firstFish)) end
@@ -2245,7 +2245,7 @@ ns.On("UNIT_SPELLCAST_CHANNEL_START", function(unit, _, spellID)
     local z = ZoneStat()
     z.casts = z.casts + 1
     Disarm()
-    P590.offAtLineIn = false -- (patch-590)
+    LootFlow.offAtLineIn = false --
     ModeOn()
     InteractOn()
     WatchMark()
@@ -2269,9 +2269,9 @@ ns.On("UNIT_SPELLCAST_CHANNEL_STOP", function(unit, _, spellID)
         -- Miroga: 3 min without a cast ends the session too (summary in chat, the bar starts fresh)
         if session then ns.EndFishSession() end
     end)
-    -- (patch-590) the bar was closed while this line was out: the sounds back now
-    if P590.offAtLineIn then
-        P590.offAtLineIn = false
+    -- the bar was closed while this line was out: the sounds back now
+    if LootFlow.offAtLineIn then
+        LootFlow.offAtLineIn = false
         if modeOn and not barOpen then ModeOff() end
     end
     RefreshBar()
@@ -2284,10 +2284,10 @@ local function LootItems()
     local list = {}
     for slot = 1, (GetNumLootItems and GetNumLootItems() or 0) do
         local ok, link = pcall(GetLootSlotLink, slot)
-        if ok and not (ns.AnySecret and ns.AnySecret(link)) and link then -- (patch-394)
+        if ok and not (ns.AnySecret and ns.AnySecret(link)) and link then --
             local id = IDOf(link)
             local _, _, qty = GetLootSlotInfo(slot)
-            if ns.AnySecret and ns.AnySecret(qty) then qty = nil end -- (patch-480b) a secret count: 1
+            if ns.AnySecret and ns.AnySecret(qty) then qty = nil end -- a secret count: 1
             if id then list[#list + 1] = { id = id, n = tonumber(qty) or 1 } end
         end
     end
@@ -2330,7 +2330,7 @@ local chest
 local function FromItem()
     if not GetLootSourceInfo then return true end
     local ok, guid = pcall(GetLootSourceInfo, 1)
-    if not ok or (ns.AnySecret and ns.AnySecret(guid)) or guid == nil then return true end -- (patch-394)
+    if not ok or (ns.AnySecret and ns.AnySecret(guid)) or guid == nil then return true end --
     return type(guid) == "string" and guid:find("^Item%-") ~= nil
 end
 local function OnOtherLoot()
@@ -2339,7 +2339,7 @@ local function OnOtherLoot()
     if not FromItem() then return end
     local fish = ns.FISH and ns.FISH.FISH or {}
     local counts = {}
-    -- (patch-367, the user: a player's comment "the loot from mollusks isn't counted") a clam you fished up is in the
+    -- (the user: a player's comment "the loot from mollusks isn't counted") a clam you fished up is in the
     -- fish list, but you open it like a chest: its meat and pearls count too
     local OPENS = { [7973] = true, [5523] = true, [5524] = true, [15874] = true }
     for id, n in pairs(session.gained) do
@@ -2407,12 +2407,12 @@ ns.On("PLAYER_EQUIPMENT_CHANGED", function(slot)
             local main = Was(MAIN)
             if main and not IsPole(IDOf(main)) then
                 swap[MAIN] = main
-                -- (patch-479, a player: the off hand never came back) the game may report slot 16 before 17: the
+                -- (a player: the off hand never came back) the game may report slot 16 before 17: the
                 -- off hand it took is still the one we held
                 swap[OFF] = Was(OFF) or (not Link(OFF) and held[OFF]) or false
             end
         elseif pole and slot == OFF and swap[OFF] == false then
-            -- (patch-479) slot 17's news after slot 16's: the off hand that just left
+            -- slot 17's news after slot 16's: the off hand that just left
             local r = recent[OFF]
             if r and GetTime() - r.at < 3 and r.link and not IsPole(IDOf(r.link)) then swap[OFF] = r.link end
         elseif not pole and slot == MAIN and next(swap) then
@@ -2443,9 +2443,9 @@ ns.On("PLAYER_REGEN_DISABLED", function()
     end
     -- (the line still out after the fight: the key catches again)
     if fishing then Later("interactOn", InteractOn) end
-    -- (patch-590) a fight ends the fishing: your own sounds and settings back now, before the lockdown (the next
+    -- a fight ends the fishing: your own sounds and settings back now, before the lockdown (the next
     -- cast raises the splash again)
-    if modeOn and Restore(nil, true) then modeOn, P590.offPending = false, false end
+    if modeOn and Restore(nil, true) then modeOn, LootFlow.offPending = false, false end
 end)
 
 ns.On("PLAYER_REGEN_ENABLED", function()
@@ -2456,9 +2456,9 @@ ns.On("PLAYER_REGEN_ENABLED", function()
     local wasFight = fought
     fought = false
     local back = wasFight and Setting("fishAfterFight") and not (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player"))
-    if back then todo.gear, todo.offhand = nil, nil end -- (patch-338: the pole goes on again - no off hand)
+    if back then todo.gear, todo.offhand = nil, nil end -- (the pole goes on again - no off hand)
     for _, fn in pairs(todo) do fn() end
-    if P590.offPending and not fishing then ModeOff() end -- (patch-590) one the fight put off
+    if LootFlow.offPending and not fishing then ModeOff() end -- one the fight put off
     if back then GearOn() end
     ApplyKeys()
     RefreshBar()
@@ -2472,7 +2472,7 @@ ns.On("BAG_UPDATE_DELAYED", function()
 end)
 ns.On("SKILL_LINES_CHANGED", function() ReadFishing(); UpdateCast(); UpdateLure(); RefreshBar() end)
 ns.On("SPELLS_CHANGED", function() UpdateCast() end)
-ns.On("PLAYER_LEVEL_UP", function() C_Timer.After(1, function() UpdateFood(); RefreshBar() end) end) -- patch-314
+ns.On("PLAYER_LEVEL_UP", function() C_Timer.After(1, function() UpdateFood(); RefreshBar() end) end)
 ns.On("UNIT_INVENTORY_CHANGED", function(unit)
     if unit ~= "player" then return end
     -- (a lure on your pole, or one that ran out: the cast with or without one first)
@@ -2482,7 +2482,7 @@ end)
 ns.On("ZONE_CHANGED_NEW_AREA", RefreshBar)
 ns.On("PLAYER_LOGOUT", function()
     -- the settings go back before the game saves them
-    -- (patch-590) whatever is still ours, modeOn or not (a /reload, a logout)
+    -- whatever is still ours, modeOn or not (a /reload, a logout)
     if modeOn or next(Store().cvars) then Restore(nil, true) end
     if ns.FishVeil then ns.FishVeil(false) end
 end)
@@ -2523,7 +2523,7 @@ ns.On("PLAYER_LOGIN", function()
     local s = Store()
     -- settings left changed by a crash while fishing: back as they were
     if next(s.cvars) then Restore(nil, true, 6 * 3600) end
-    -- (patch-590) no ForgetGameBinding() any more: since patch-486 the game's Key Bindings list the fishing button
+    -- no ForgetGameBinding() any more: since the game's Key Bindings list the fishing button
     -- again (Bindings.xml) - it erased a controller button a player had bound there at every login, with a
     -- SetBinding + SaveBindings from our code while the Controller UI's own bindings were being set up
 
@@ -2723,7 +2723,7 @@ function ns.FishRecap(got)
             end
             r.text:SetWidth(0)
             r.tag:SetWidth(0)
-            local tp, _, tfl = r.text:GetFont() -- (patch-503-fish) back to its size (a long name made it smaller)
+            local tp, _, tfl = r.text:GetFont() -- back to its size (a long name made it smaller)
             r.text:SetFont(tp or STANDARD_TEXT_FONT, 12, tfl or "")
             r.text:SetText(ns.ItemName(e.id) or "...")
             if cr then r.text:SetTextColor(cr, cg, cb) else r.text:SetTextColor(unpack(C.text)) end
@@ -2756,7 +2756,7 @@ function ns.FishRecap(got)
     local head = 20 + (f.title:GetStringWidth() or 0) + 16 + (f.count:GetStringWidth() or 0) + 14
     local width = math.max(220, math.min(380, math.max(head, wide + 18 + 14)))
     f:SetSize(width, RECAP_TOP + n * RECAP_ROW + 8)
-    -- (patch-503-fish) a very long name gets smaller (down to 9) before the count - it isn't cut any more
+    -- a very long name gets smaller (down to 9) before the count - it isn't cut any more
     for _, r in ipairs(f.rows) do
         if r:IsShown() then
             local room = width - 18 - 14 - RECAP_SLOT - 9
@@ -2789,7 +2789,7 @@ end
 local veilOn, veilAlpha, chatUntil = false, 1, 0
 local kept = {} -- [frame] = how it was (our "keep showing" undone afterwards)
 local LINE_GRACE = 8 -- "while you cast": still hidden this long after your line comes in, for the next cast
--- (patch-387, a player: "a quick flash of the entire UI when it loots") the loot window no longer brings it all
+-- (a player: "a quick flash of the entire UI when it loots") the loot window no longer brings it all
 -- back: it shows over the hidden interface (Keepers, below)
 local OPEN = { "GameMenuFrame", "WorldMapFrame", "StaticPopup1", "SettingsPanel", "InterfaceOptionsFrame",
     "VideoOptionsFrame", "KeyBindingFrame", "MirogaUtilitiesPanel", "CinematicFrame", "MovieFrame", "ReadyCheckFrame",
@@ -2822,7 +2822,7 @@ local function Keepers()
     -- (the bobber's mark too: it hangs on the screen, not on the bobber's nameplate)
     local list = { bar, recap, markFrame, _G.GameTooltip, _G.ItemRefTooltip }
     local chat = ns.settings.fishHideChat or "show"
-    local getActive = ChatEdit_GetActiveWindow or (ChatFrameUtil and ChatFrameUtil.GetActiveWindow) -- (patch-439)
+    local getActive = ChatEdit_GetActiveWindow or (ChatFrameUtil and ChatFrameUtil.GetActiveWindow) --
     local typing = getActive and getActive()
     if chat == "show" or typing or (chat == "whisper" and GetTime() < chatUntil) then
         list[#list + 1] = _G.GeneralDockManager
@@ -2835,7 +2835,7 @@ local function Keepers()
         end
     end
     if ns.settings.fishKeepMinimap then list[#list + 1] = _G.MinimapCluster end
-    -- (patch-387) the loot window, and other pop-ups:
+    -- the loot window, and other pop-ups:
     -- in sight over the hidden interface - one unseen still caught the clicks in the middle of the screen
     list[#list + 1] = _G.LootFrame
     for _, fr in ipairs(ns.veilKeep or {}) do list[#list + 1] = fr end
