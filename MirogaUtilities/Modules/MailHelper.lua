@@ -210,7 +210,7 @@ local function ListRow(i)
         t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         r.icons[k] = t
     end
-    r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    r.text = root.UI.Text(r, 12)
     r.text:SetPoint("LEFT", 4, 0)
     r.text:SetPoint("RIGHT", r.icons[1], "LEFT", -4, 0)
     r.text:SetJustifyH("LEFT")
@@ -254,11 +254,8 @@ function mh.BuildList()
     list = CreateFrame("Frame", "MirogaMailCharList", MailFrame, "BackdropTemplate")
     list:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", 4, 0)
     list:SetWidth(LIST_W)
-    list:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    list:SetBackdropColor(0.06, 0.06, 0.07, 0.92)
-    local a = root.ACCENT or { 0.25, 0.88, 0.82 }
-    list:SetBackdropBorderColor(a[1], a[2], a[3], 0.6)
-    local title = list:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    root.UI.Skin(list)
+    local title = root.UI.Text(list, 13, root.UI.ACCENT)
     title:SetPoint("TOPLEFT", 10, -8)
     title:SetText("Your characters")
     list.rows = {}

@@ -335,6 +335,8 @@ events:SetScript("OnEvent", function(self, event, arg)
         if root.Off("AutoMark", self) then return end
         InitDB()
         RestorePosition()
+        -- the hub's font (Hub.lua loads after this file)
+        if root.UI then label:SetFont(root.UI.FONT, 13, ""); label:SetShadowOffset(1, -1) end
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("GROUP_ROSTER_UPDATE")
         self:RegisterEvent("RAID_TARGET_UPDATE")

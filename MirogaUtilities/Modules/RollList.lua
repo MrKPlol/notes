@@ -46,6 +46,7 @@ local LINE_H, ROW_H, GAP, PAD = 20, 16, 2, 4
 local STALE = 300              -- seconds an unfinished roll is kept
 local GRACE = 5                -- after the roll time: no winner known (secret in instances) = ended
 local LOG_MAX = 200
+local KEEP = 2 * 24 * 3600     -- history entries older than two days go
 local SLIDE = 900              -- list unfold speed, units per second
 local EUI_BORDER = "AdventureMap_TopBorder"
 local CALLER = "MirogaUtilities"
@@ -166,6 +167,7 @@ function rl.Pickers(players)
         if ao ~= bo then return ao < bo end
         local ra, rb = a.roll or -1, b.roll or -1
         if ra ~= rb then return ra > rb end
+        if (a.name == "?") ~= (b.name == "?") then return b.name == "?" end -- unknown names last
         return a.name < b.name
     end)
     table.sort(waiting, function(a, b) return a.name < b.name end)
@@ -245,6 +247,25 @@ local function Run()
     return rl.db.run
 end
 
+-- the history stays small: entries older than two days go (at login and with every new one)
+function rl.Prune()
+    local r = rl.db and rl.db.run
+    if type(r) ~= "table" or type(r.log) ~= "table" then return end
+    local cut = (time and time() or 0) - KEEP
+    local had = #r.log
+    for i = #r.log, 1, -1 do
+        if type(r.log[i]) ~= "table" or (r.log[i].t or 0) < cut then table.remove(r.log, i) end
+    end
+    if had > 0 and #r.log == 0 then r.wins = {} end -- the "won N" counts go with their rolls
+end
+
+function rl.ClearHistory()
+    local r = rl.db and rl.db.run
+    if type(r) ~= "table" then return end
+    r.log, r.wins = {}, {}
+    if rl.HistoryChanged then rl.HistoryChanged() end
+end
+
 function rl.CheckRun()
     local name, kind, _, _, _, _, _, id = Call(GetInstanceInfo)
     if kind == nil or kind == "none" or id == nil then return end
@@ -275,6 +296,7 @@ local function Record(d)
     local r = Run()
     if not r then return end
     d.counted = true
+    rl.Prune()
     if d.winner and d.winner.name then r.wins[d.winner.name] = (r.wins[d.winner.name] or 0) + 1 end
     local list = rl.Pickers(d.players)
     local picks = {}
@@ -298,7 +320,8 @@ function rl.Apply(d, info)
     local players = {}
     local infos = Plain(info.rollInfos)
     for _, r in ipairs(type(infos) == "table" and infos or {}) do
-        local name = type(r) == "table" and Plain(r.playerName)
+        -- a secret name (instances) still counts: its pick and roll show, the name as "?"
+        local name = type(r) == "table" and (Plain(r.playerName) or (r.playerName ~= nil and "?"))
         if type(name) == "string" then
             local state = Plain(r.state)
             local roll = Plain(r.roll)
@@ -811,11 +834,12 @@ local function BaseScale()
     return 1
 end
 
-local function SlotPoint(frame, slot)
+-- free: the preview, which has no roll window: the game's holder is hidden or moved then
+local function SlotPoint(frame, slot, free)
     local c = Container()
     local size = c and Plain(c.reservedSize) or 100
     frame:ClearAllPoints()
-    if c then
+    if c and not free then
         frame:SetPoint("CENTER", c, "BOTTOM", 0, size * (slot - 0.5))
     else
         frame:SetPoint("CENTER", UIParent, "BOTTOM", 0, 340 + size * (slot - 0.5))
@@ -908,7 +932,7 @@ function rl.Refresh()
                 taken[d.slot] = true
                 if mode == "keep" then
                     s.copy:SetScale(base)
-                    SlotPoint(s.copy, d.slot)
+                    SlotPoint(s.copy, d.slot, d.demo)
                     FillCopy(s, d)
                     s.copy:Show()
                     host = s.copy
@@ -926,7 +950,7 @@ function rl.Refresh()
                 line:SetPoint("TOP", host, "BOTTOM", 0, -GAP)
             else
                 line:SetWidth((d.w or WIN_W) / size)
-                SlotPoint(line, d.slot)
+                SlotPoint(line, d.slot, d.demo)
                 -- SlotPoint offsets are in container units; the line is scaled by size too
                 local p, rel, rp, x, y = line:GetPoint(1)
                 if p then line:ClearAllPoints(); line:SetPoint(p, rel, rp, x / size, y / size) end
@@ -939,7 +963,11 @@ function rl.Refresh()
             local list = line.list
             list:ClearAllPoints()
             list.content:ClearAllPoints()
-            if Get("opens") == "above" then
+            -- below, unless the screen ends there (roll windows sit low): then above
+            local above = Get("opens") == "above"
+            local bottom = not above and line:GetBottom()
+            if bottom and bottom - GAP - (list.full or 0) < 0 then above = true end
+            if above then
                 local top = host or line
                 list:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 0, GAP)
                 list:SetPoint("BOTTOMRIGHT", top, "TOPRIGHT", 0, GAP)
@@ -1004,6 +1032,9 @@ end
 -- preview: a made-up roll that plays out in about 8 seconds
 
 function rl.Preview()
+    -- the hub sits on the same layer: out of the way, so the preview is seen
+    local hub = _G.MirogaUtilitiesPanel
+    if hub and hub:IsShown() then hub:Hide() end
     for i = #drops, 1, -1 do
         if drops[i].demo then
             local s = sets[drops[i]]
@@ -1115,14 +1146,15 @@ local function HistRow(i)
     r.icon:SetSize(20, 20)
     r.icon:SetPoint("LEFT", 2, 0)
     r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    r.when = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    local K = root.UI
+    r.when = K.Text(r, 11, K.T.muted)
     r.when:SetPoint("RIGHT", -4, 0)
     r.when:SetWidth(30)
     r.when:SetJustifyH("RIGHT")
-    r.win = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.win = K.Text(r, 11)
     r.win:SetPoint("RIGHT", r.when, "LEFT", -6, 0)
     r.win:SetJustifyH("RIGHT")
-    r.item = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.item = K.Text(r, 11)
     r.item:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
     r.item:SetPoint("RIGHT", r.win, "LEFT", -8, 0)
     r.item:SetJustifyH("LEFT")
@@ -1186,22 +1218,24 @@ function rl.ToggleHistory()
         hist:SetSize(460, 34 + HIST_ROWS * 25 + 10)
         hist:SetPoint("CENTER")
         hist:SetFrameStrata("HIGH")
-        hist:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-        hist:SetBackdropColor(0.05, 0.05, 0.07, 0.95)
-        hist:SetBackdropBorderColor(0, 0, 0, 1)
+        local K = root.UI
+        K.Skin(hist)
         hist:EnableMouse(true)
         hist:SetMovable(true)
         hist:RegisterForDrag("LeftButton")
         hist:SetScript("OnDragStart", hist.StartMoving)
         hist:SetScript("OnDragStop", hist.StopMovingOrSizing)
         hist:SetClampedToScreen(true)
-        hist.title = hist:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        hist.title = K.Text(hist, 14, K.ACCENT)
         hist.title:SetPoint("TOPLEFT", 12, -10)
-        hist.empty = hist:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+        hist.empty = K.Text(hist, 12, K.T.muted)
         hist.empty:SetPoint("CENTER")
-        hist.empty:SetText("No loot rolls yet in this dungeon or raid.")
-        local close = CreateFrame("Button", nil, hist, "UIPanelCloseButton")
-        close:SetPoint("TOPRIGHT", 2, 2)
+        hist.empty:SetText("No loot rolls in this dungeon or raid (older than 2 days are cleared).")
+        local close = K.CloseX(hist)
+        close:SetPoint("TOPRIGHT", -2, -2)
+        local clear = K.FlatButton(hist, "Clear", 70, function() rl.ClearHistory(); FillHistory() end)
+        clear:SetHeight(22)
+        clear:SetPoint("RIGHT", close, "LEFT", -4, 0)
         hist.rows, hist.offset = {}, 0
         hist:EnableMouseWheel(true)
         hist:SetScript("OnMouseWheel", function(_, delta)
@@ -1240,6 +1274,7 @@ events:SetScript("OnEvent", function(self, event, a, b)
         if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
         MirogaUtilitiesDB.rollList = MirogaUtilitiesDB.rollList or {}
         rl.db = MirogaUtilitiesDB.rollList
+        rl.Prune()
         if rl.db.on == nil then rl.db.on = true end
         if not C_LootHistory then return end
         self:RegisterEvent("START_LOOT_ROLL")

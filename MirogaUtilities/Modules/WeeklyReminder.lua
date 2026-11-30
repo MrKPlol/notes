@@ -147,6 +147,36 @@ function wg.SaberCount(id, plan)
     end
 end
 
+-- any tooltip titled with a Wintersaber quest (quest log, tracker, a link):
+-- how much rep to the next standing and how often each quest is still needed
+local SABER_BY_NAME = {}
+for _, q in ipairs(wg.SABER) do SABER_BY_NAME[q.name] = q end
+local issecret = issecretvalue or function() return false end
+
+function wg.SaberTooltip(tip, plan)
+    if not (wg.db and wg.db.questLog) or tip.mirogaSaber then return false end
+    local first = tip.GetName and _G[(tip:GetName() or "") .. "TextLeft1"]
+    local title = first and first:GetText()
+    if type(title) ~= "string" or issecret(title) or not SABER_BY_NAME[title] then return false end
+    plan = plan or CurrentPlan()
+    if not plan then return false end
+    tip.mirogaSaber = true
+    tip:AddLine(" ")
+    tip:AddLine(("Wintersaber: %s in %s rep"):format(plan.nextName,
+        BreakUpLargeNumbers and BreakUpLargeNumbers(plan.need) or plan.need), 0.6, 0.82, 1)
+    for _, e in ipairs(plan.quests) do
+        local this = e.q.name == title
+        if e.open then
+            tip:AddDoubleLine((this and "> " or "  ") .. e.q.short, ("%dx%s"):format(e.times,
+                wg.db.saberDaily[e.q.id] and " (daily)" or ""), 1, 1, 1, 1, 0.82, 0)
+        else
+            tip:AddDoubleLine((this and "> " or "  ") .. e.q.short, e.why or "", 0.55, 0.56, 0.59, 0.55, 0.56, 0.59)
+        end
+    end
+    tip:Show()
+    return true
+end
+
 -- chat line after a turn-in (tested)
 function wg.SaberChat(plan)
     if not plan then return nil end
@@ -483,6 +513,13 @@ local function AtReset()
 end
 
 -- QuestInfo_Display may arrive after us: try again on later loads
+function wg.HookTooltip()
+    if wg.tipHooked or not (GameTooltip and GameTooltip.HookScript) then return end
+    wg.tipHooked = true
+    GameTooltip:HookScript("OnShow", function(self) wg.SaberTooltip(self) end)
+    GameTooltip:HookScript("OnTooltipCleared", function(self) self.mirogaSaber = nil end)
+end
+
 function wg.HookBlizzard()
     if wg.blizzHooked or not QuestInfo_Display then return end
     hooksecurefunc("QuestInfo_Display", Annotate)
@@ -540,6 +577,7 @@ events:SetScript("OnEvent", function(self, event, a, b, _, _, e)
         MirogaUtilitiesDB.wintersaber = nil   -- the old Wintersaber rep module (1.56)
         if GetQuestLogQuestText then hooksecurefunc("GetQuestLogQuestText", QueueEUI) end
         wg.HookBlizzard()
+        wg.HookTooltip()
         if wg.blizzHooked then self:UnregisterEvent("ADDON_LOADED") end
         for _, ev in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_TURNED_IN",
             "QUEST_DETAIL", "PLAYER_LEVEL_UP", "ENCOUNTER_END", "UPDATE_FACTION" }) do

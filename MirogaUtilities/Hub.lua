@@ -74,12 +74,40 @@ local function FlatButton(parent, text, width, onClick, primary)
         end
     end
     paint(false)
-    b:SetScript("OnEnter", function() paint(true) end)
+    b:SetScript("OnEnter", function() if b:IsEnabled() then paint(true) end end)
     b:SetScript("OnLeave", function() paint(false) end)
+    -- greyed while disabled (Flips' Buy)
+    b:SetScript("OnDisable", function() paint(false); label:SetTextColor(1, 1, 1, 0.3) end)
+    b:SetScript("OnEnable", function() paint(false) end)
     if onClick then b:SetScript("OnClick", onClick) end
     function b:SetLabel(t) label:SetText(t) end
     return b
 end
+
+-- the close X of the hub, for the other windows
+local function CloseX(parent, onClick)
+    local close = CreateFrame("Button", nil, parent)
+    close:SetSize(28, 28)
+    close:SetFrameLevel(parent:GetFrameLevel() + 20)
+    local x = Text(close, 16, { 1, 1, 1, 0.5 })
+    x:SetPoint("CENTER")
+    x:SetText("X")
+    close:SetScript("OnEnter", function() x:SetTextColor(1, 1, 1, 1) end)
+    close:SetScript("OnLeave", function() x:SetTextColor(1, 1, 1, 0.5) end)
+    close:SetScript("OnClick", onClick or function() parent:Hide() end)
+    return close
+end
+
+-- a flat window in the hub's look: dark, thin black edge
+local function Skin(f, alpha)
+    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    f:SetBackdropColor(T.bg[1], T.bg[2], T.bg[3], alpha or 0.97)
+    f:SetBackdropBorderColor(0, 0, 0, 1)
+end
+
+-- the other modules' windows use the same look (they build theirs after ADDON_LOADED)
+root.UI = { T = T, ACCENT = ACCENT, FONT = FONT, Text = Text, Fill = Fill, FlatButton = FlatButton,
+    CloseX = CloseX, Skin = Skin }
 
 local function Toggle(parent, get, set)
     local t = CreateFrame("Button", nil, parent)
@@ -1749,10 +1777,12 @@ local function BuildRollListPage(page)
     local function opt(key) return function() return rl.Get(key) end end
     local function set(key) return function(v) rl.SetOpt(key, v) end end
     Section(page, "Try it")
-    ButtonRow(page, "Preview", "A made-up roll plays out: picks, rolls, a 100 and the winner. Point at it to unfold the list.",
+    ButtonRow(page, "Preview", "A made-up roll plays out at the bottom of the screen (this window closes): picks, rolls, a 100 and the winner. Point at it to unfold the list.",
         "Preview", function() rl.Preview() end, true)
-    ButtonRow(page, "Roll history", "Every finished roll in this dungeon or raid: winner, roll, boss. Hover an item for everyone's picks.",
+    ButtonRow(page, "Roll history", "Every finished roll in this dungeon or raid, the last 2 days: winner, roll, boss. Hover an item for everyone's picks.",
         "Open", function() rl.ToggleHistory() end)
+    ButtonRow(page, "Clear history", "Empties the roll history and the \"won N\" counts now. Entries older than 2 days go by themselves.",
+        "Clear", function() rl.ClearHistory() end)
     Section(page, "Window")
     MenuRow(page, "After you pick", "Keep: a copy of the window stays until the roll ends. One line: only the line stays. Hide: both go.",
         rl.CHOICES.picked, opt("picked"), set("picked"))

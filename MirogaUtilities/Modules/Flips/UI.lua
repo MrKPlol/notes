@@ -31,8 +31,18 @@ local function ItemName(id)
     return name, color
 end
 
+-- the game's font objects mapped onto the hub's look: size and color
+local LOOK = { GameFontNormalLarge = 16, GameFontNormal = 13, GameFontNormalSmall = 11,
+    GameFontHighlightSmall = 11, GameFontDisable = 12, GameFontDisableSmall = 11 }
 local function Text(parent, font, x, y, w, justify)
-    local fs = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
+    font = font or "GameFontHighlightSmall"
+    local K, fs = root.UI
+    if K then
+        local color = font:find("Disable") and K.T.muted or (font:find("Normal") and K.ACCENT) or K.T.fg
+        fs = K.Text(parent, LOOK[font] or 11, color)
+    else
+        fs = parent:CreateFontString(nil, "OVERLAY", font)
+    end
     fs:SetPoint("TOPLEFT", x, y)
     if w then fs:SetWidth(w) end
     fs:SetJustifyH(justify or "LEFT")
@@ -41,6 +51,11 @@ local function Text(parent, font, x, y, w, justify)
 end
 
 local function SmallButton(parent, label, w, onClick)
+    if root.UI then
+        local b = root.UI.FlatButton(parent, label, w, onClick)
+        b:SetHeight(20)
+        return b
+    end
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(w, 20)
     b:SetText(label)
@@ -261,7 +276,8 @@ function UI.Create()
     panel:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "BOTTOMRIGHT", -6, 30)
     local bg = panel:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
-    bg:SetColorTexture(0.07, 0.075, 0.08, 0.96)
+    local T = root.UI and root.UI.T
+    if T then bg:SetColorTexture(T.bg[1], T.bg[2], T.bg[3], 0.97) else bg:SetColorTexture(0.07, 0.075, 0.08, 0.96) end
     panel:SetScript("OnShow", function() UI.Refresh() end)
 
     panel.title = Text(panel, "GameFontNormalLarge", 12, -10)
