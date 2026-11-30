@@ -166,3 +166,22 @@ if addFilter then
         return false, msg, ...
     end)
 end
+
+-- ---------------------------------------------------------------------------
+-- Group Finder "Create Listing" (LFGListFrame.EntryCreation, skinned by EUI):
+-- the playstyle starts on "Competitive" instead of "Playstyle required".
+-- Only a new listing with an empty choice; editing a listing or a manual pick
+-- stays as it is. Search filters are untouched.
+local function DefaultPlaystyle()
+    if not LFGListEntryCreation_Show then return end
+    hooksecurefunc("LFGListEntryCreation_Show", function(panel)
+        local styles = Enum.LFGEntryGeneralPlaystyle
+        if not styles or C_LFGList.HasActiveEntryInfo() then return end
+        if panel.generalPlaystyle and panel.generalPlaystyle ~= styles.None then return end
+        LFGListEntryCreation_OnPlayStyleSelectedInternal(panel, styles.FunSerious)
+        if panel.PlayStyleDropdown then panel.PlayStyleDropdown:GenerateMenu() end
+    end)
+end
+if EventUtil and EventUtil.ContinueOnAddOnLoaded then
+    EventUtil.ContinueOnAddOnLoaded("Blizzard_GroupFinder", DefaultPlaystyle)
+end

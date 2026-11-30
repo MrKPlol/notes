@@ -27,7 +27,7 @@ local function CreateShiftButton(name, spellID, template)
     return button
 end
 
-CreateShiftButton("MirogaShiftCat", CAT_FORM)
+local catButton = CreateShiftButton("MirogaShiftCat", CAT_FORM)
 local bearButton = CreateShiftButton("MirogaShiftBear", BEAR_FORM)
 
 -- Travel key with detection: Aquatic Form while swimming, Travel Form
@@ -38,7 +38,7 @@ local travelButton = CreateShiftButton("MirogaShiftTravel", TRAVEL_FORM,
     "SecureActionButtonTemplate, SecureHandlerStateTemplate")
 travelButton:SetAttribute("_onstate-water", format([[
     if newstate == "swim" or newstate == "land" then
-        self:SetAttribute("macrotext", "/cancelform")
+        self:SetAttribute("macrotext", self:GetAttribute("nocancel") and "" or "/cancelform")
         self:SetAttribute("typerelease", "spell")
         self:SetAttribute("spell", newstate == "swim" and %d or %d)
     elseif newstate == "off" then
@@ -75,9 +75,27 @@ local function TravelDriver()
     return table.concat(parts, "; ")
 end
 
+-- "Cancel form first" switch (MirogaUtilitiesDB.powershift.noCancel): off =
+-- key down does nothing, so a press while stunned keeps the form, but the
+-- action bar bug can come back. Travel "again = cancel" stays either way.
+local function NoCancel()
+    local db = MirogaUtilitiesDB and MirogaUtilitiesDB.powershift
+    return db and db.noCancel or false
+end
+local lastNoCancel
+
 local lastDriver
 local function UpdateTravelDriver()
     local driver = TravelDriver()
+    local noCancel = NoCancel()
+    if noCancel ~= lastNoCancel then
+        lastNoCancel = noCancel
+        local text = noCancel and "" or "/cancelform"
+        catButton:SetAttribute("macrotext", text)
+        bearButton:SetAttribute("macrotext", text)
+        travelButton:SetAttribute("nocancel", noCancel or nil)
+        lastDriver = nil -- re-run the state snippet with the new setting
+    end
     if driver ~= lastDriver then
         lastDriver = driver
         RegisterStateDriver(travelButton, "water", driver)
@@ -105,6 +123,14 @@ local function UpdateBearSpell()
     bearButton:SetAttribute("spell", spell)
     UpdateTravelDriver()
 end
+function ps.SetCancel(on)
+    if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
+    MirogaUtilitiesDB.powershift = MirogaUtilitiesDB.powershift or {}
+    MirogaUtilitiesDB.powershift.noCancel = (not on) or nil
+    UpdateBearSpell() -- waits for combat end if needed
+end
+function ps.CancelOn() return not NoCancel() end
+
 watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
 watcher:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
 watcher:RegisterEvent("SPELLS_CHANGED")

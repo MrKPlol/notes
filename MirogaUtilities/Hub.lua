@@ -886,6 +886,11 @@ local function BuildShiftPage(page)
             and pcall(Settings.OpenToCategory, Settings.KEYBINDINGS_CATEGORY_ID)
         if not ok then Say("Game Menu > Options > Keybindings > AddOns.") end
     end, true } })
+    Section(page, "Behaviour")
+    local ps = root.Powershift
+    ToggleRow(page, "Cancel form first", "On: no action bar bug. Off: a press while stunned or feared keeps your form, the bar can stick on page 1. Changes apply after combat.",
+        function() return ps.CancelOn and ps.CancelOn() end,
+        function(v) if ps.SetCancel then ps.SetCancel(v) end end)
     Note(page, "Key down cancels your form, key up casts the new one, so the main bar never sticks on page 1. Works in combat. Keybindings > AddOns.")
     page:Finish()
 end
