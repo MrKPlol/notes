@@ -201,16 +201,30 @@ local STATE_TEXT = {
     locked = function(s) return "|cff" .. DIM .. "in " .. TimeLeft(s.opensIn or 0) .. "|r" end,
 }
 
--- right of the character frame and its tab bar (skins can put the tabs on the right edge)
+-- right of everything the character frame shows: its tab bar (skins can put the tabs on the right
+-- edge) and the Honor tab's detail frame, which sticks out to the right and covered the panel
 local function Place()
-    local right = CharacterFrame:GetRight() or 0
-    for i = 1, 10 do
-        local tab = _G["CharacterFrameTab" .. i]
-        if tab and tab:IsShown() and (tab:GetRight() or 0) > right then right = tab:GetRight() end
+    local right = 0   -- in screen pixels: these frames do not share one scale
+    local function Take(f)
+        if f and f ~= panel and f:IsShown() then
+            local r = f:GetRight()
+            if r then right = math.max(right, r * f:GetEffectiveScale()) end
+        end
     end
-    local scale = CharacterFrame:GetEffectiveScale() / panel:GetEffectiveScale()
+    Take(CharacterFrame)
+    for i = 1, 10 do Take(_G["CharacterFrameTab" .. i]) end
+    -- EllesmereUI's icon tabs on the right edge: the tabs themselves, their holder is wider
+    local modeTabs = CharacterFrame.ModeTabs
+    for _, tab in ipairs(modeTabs and modeTabs.Tabs or {}) do Take(tab) end
+    for _, parent in ipairs({ CharacterFrame, PVPRankFrame }) do
+        for _, child in ipairs({ parent:GetChildren() }) do
+            if child ~= modeTabs then Take(child) end
+        end
+    end
+    local es = panel:GetEffectiveScale()
     panel:ClearAllPoints()
-    panel:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", right * scale + 4, (CharacterFrame:GetTop() or 0) * scale)
+    panel:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", right / es + 4,
+        (CharacterFrame:GetTop() or 0) * CharacterFrame:GetEffectiveScale() / es)
 end
 
 local function Build()
@@ -218,6 +232,7 @@ local function Build()
     panel = CreateFrame("Frame", "MirogaPvPWeeklyPanel", PVPRankFrame, "BackdropTemplate")
     K.Skin(panel, 0.94)
     panel:SetWidth(290)
+    panel:SetClampedToScreen(true)
     panel.title = K.Text(panel, 14, K.ACCENT)
     panel.title:SetPoint("TOPLEFT", 12, -10)
     panel.title:SetText("Field of Honor")
@@ -285,6 +300,12 @@ local function HookPanel()
     pv.hooked = true
     PVPRankFrame:HookScript("OnShow", pv.Refresh)
     PVPRankFrame:HookScript("OnHide", function() if panel then panel:Hide() end end)
+    local detail = PVPRankFrame.DetailFrame
+    if detail then
+        local function Again() if panel and panel:IsShown() then Place() end end
+        detail:HookScript("OnShow", Again)
+        detail:HookScript("OnHide", Again)
+    end
 end
 
 -- ---------------------------------------------------------------------------

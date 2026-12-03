@@ -910,6 +910,12 @@ function rl.Refresh()
             Learn(win)
             local w, h = win:GetSize()
             d.w, d.h = Plain(w) or d.w, Plain(h) or d.h
+            -- the window's spot on screen in pixels: the copy goes there, not onto the game's
+            -- holder, which is hidden or moved once the last roll window closes
+            local cx, cy = win:GetCenter()
+            local es = win:GetEffectiveScale()
+            cx, cy, es = Plain(cx), Plain(cy), Plain(es)
+            if cx and cy and es then d.px, d.py = cx * es, cy * es end
         elseif not Visible(d) then
             mode = nil
         else
@@ -935,7 +941,13 @@ function rl.Refresh()
                 taken[d.slot] = true
                 if mode == "keep" then
                     s.copy:SetScale(base)
-                    SlotPoint(s.copy, d.slot, d.demo)
+                    if d.px and not d.demo then
+                        local es = s.copy:GetEffectiveScale()
+                        s.copy:ClearAllPoints()
+                        s.copy:SetPoint("CENTER", UIParent, "BOTTOMLEFT", d.px / es, d.py / es)
+                    else
+                        SlotPoint(s.copy, d.slot, d.demo)
+                    end
                     FillCopy(s, d)
                     s.copy:Show()
                     host = s.copy
@@ -1277,6 +1289,7 @@ events:SetScript("OnEvent", function(self, event, a, b)
         if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
         MirogaUtilitiesDB.rollList = MirogaUtilitiesDB.rollList or {}
         rl.db = MirogaUtilitiesDB.rollList
+        rl.db.trace = nil   -- the 1.66.4 debug trace
         rl.Prune()
         if rl.db.on == nil then rl.db.on = true end
         if not C_LootHistory then return end
