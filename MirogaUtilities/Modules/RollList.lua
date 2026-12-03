@@ -21,7 +21,7 @@ root.RollList = rl
 
 rl.DEFAULTS = {
     on = true, picked = "keep", details = "hover", opens = "below",
-    linger = 10, size = 1, rows = 5,
+    linger = 3, size = 1, rows = 5,
     spec = true, wins = true, boe = true, price = true, fun = true, hideSpam = false,
 }
 rl.CHOICES = {
@@ -883,6 +883,8 @@ function rl.Refresh()
         local d = drops[i]
         if TimeUp(d) then d.done, d.doneAt = true, Now() end
         local s = sets[d]
+        -- mouse on it: the linger time starts over once it leaves
+        if s and s.hovered and d.done then d.doneAt = Now() end
         if Gone(d) and not (s and s.hovered) then
             if s then Give(s); sets[d] = nil end
             table.remove(drops, i)

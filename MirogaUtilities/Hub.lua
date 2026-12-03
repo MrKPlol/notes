@@ -1124,6 +1124,24 @@ local function BuildFriendTipsPage(page)
 end
 
 -- ---------------------------------------------------------------------------
+-- PvP weeklies
+
+local function BuildPvPPage(page)
+    local pv = root.PvPWeekly
+    local function db() return pv.db or pv.DEFAULTS end
+    local function T(key, label, desc)
+        ToggleRow(page, label, desc, function() return db()[key] ~= false end, function(v) pv.Set(key, v) end)
+    end
+    Section(page, "Honor tab (H)")
+    T("panel", "Field of Honor panel", "Next to the Honor tab: every week's quest, your Rank Points, this week's cap, the rank the open quests get you to and the rest in BG wins.")
+    Section(page, "Reminders")
+    T("chat", "Chat line after login", "Level 60: which weeks are still open at Wizzik Dustfizz (Gadgetzan) and the rank they reach.")
+    T("pin", "Map pin on Wizzik", "When a Field of Honor quest in your log is complete, until you turn it in.")
+    Note(page, "Missed weeks stay open: week 1 to this week can all be picked up. Rank Points of weeks 5 and later are not published yet; they are measured when you turn one in.")
+    page:Finish()
+end
+
+-- ---------------------------------------------------------------------------
 -- weekly reminder
 
 local function BuildWeeklyPage(page)
@@ -1139,7 +1157,11 @@ local function BuildWeeklyPage(page)
     T("winter", "Winterspring daily", "A few seconds after login on characters that do Winterfall Intrusion, while it is open today.")
     T("loot", "Loot alert", "Blinking item icon when a boss for your weekly dies, until the item is in your bags.")
     Section(page, "Quest log")
-    T("questLog", "Bosses next to the items", "Boss and dungeon after every objective of the weekly.")
+    T("questLog", "Bosses next to the items", "Boss and dungeon after every objective of the weekly; rep quests show how often they are still needed.")
+    Section(page, "Reputation")
+    T("repTip", "Rep bar tooltip", "Hover the reputation bar: rep to the next standing and how many turn-ins (and items) that is. Wintersaber, Timbermaw, Argent Dawn, Cenarion Circle, Thorium Brotherhood.")
+    T("autoQuest", "Accept and turn in by itself", "Only these rep quests; item turn-ins only with enough items in your bags. Hold Shift to do it by hand.")
+    T("pin", "Map pin on the quest giver", "When a rep quest in your log is complete, until you turn it in.")
     Section(page, "Status")
     local row = Row(page, "This week", "Seen on any of your characters since the reset.")
     local state = Text(row, 12, ACCENT, MONO ~= nil)
@@ -1791,7 +1813,7 @@ local function BuildRollListPage(page)
     Section(page, "Window")
     MenuRow(page, "After you pick", "Keep: a copy of the window stays until the roll ends. One line: only the line stays. Hide: both go.",
         rl.CHOICES.picked, opt("picked"), set("picked"))
-    SliderRow(page, "Keep results for", "Seconds the result stays after the winner is known.", 1, 60, 1,
+    SliderRow(page, "Keep results for", "Seconds the result stays after the roll ends. Mouse on it: it stays, the time starts over when the mouse leaves.", 1, 60, 1,
         opt("linger"), set("linger"), function(v) return v .. " s" end)
     Section(page, "List")
     MenuRow(page, "Show everyone's rolls", "Mouseover: only the line, the list slides out while you point at the window or line.",
@@ -1968,8 +1990,10 @@ TABS = {
         { key = "friends", label = "Friend tooltips", module = "FriendTips", sub = "Class, level, faction, zone and more when you hover a friend.", build = BuildFriendTipsPage },
     } },
     { group = "QUESTS, FARMING & GOLD" },
-    { key = "weekly", label = "Weekly reminder", sub = "Pix Xizzix's weekly and the Winterspring daily, on screen and in the quest log.",
-        icon = "Interface\\Icons\\INV_Misc_Bag_10", module = "WeeklyReminder", build = BuildWeeklyPage },
+    { key = "weeklies", label = "Weeklies & rep", icon = "Interface\\Icons\\INV_Misc_Bag_10", subs = {
+        { key = "weekly", label = "Weekly & rep", module = "WeeklyReminder", sub = "Pix Xizzix's weekly, the Winterspring daily and rep quests: on screen, in tooltips and the quest log.", build = BuildWeeklyPage },
+        { key = "pvp", label = "PvP", module = "PvPWeekly", sub = "Field of Honor quests and your rank next to the Honor tab (H).", build = BuildPvPPage },
+    } },
     { key = "sparkle", label = "Sparkle", icon = "Interface\\Icons\\INV_Misc_Gem_Pearl_04", module = "Sparkle", sub = "A big glow on the ore, herb, chest or quest object in front of you.", build = BuildSparklePage },
     { key = "angler", label = "Fishing", sub = "Settings for the fishing bar (it opens with a fishing pole).",
         icon = "Interface\\Icons\\Trade_Fishing", module = "Angler", build = BuildAnglerPage },

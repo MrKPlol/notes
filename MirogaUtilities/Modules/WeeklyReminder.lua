@@ -22,7 +22,8 @@ local _, root = ...
 local wg = {}
 root.WeeklyReminder = wg
 
-wg.DEFAULTS = { pickup = true, turnin = true, questLog = true, loot = true, winter = true, chat = true, pos = nil }
+wg.DEFAULTS = { pickup = true, turnin = true, questLog = true, loot = true, winter = true, chat = true,
+    repTip = true, autoQuest = true, pin = true, pos = nil }
 
 -- The four quests. Encounter IDs from Naowh Forever's Undermine Real table
 -- (Blizzard's dungeon encounter IDs); bosses without a known ID match by the
@@ -52,17 +53,60 @@ wg.QUESTS = {
 wg.WINTER_QUEST = 5201          -- Winterfall Intrusion (Wintersaber Trainers daily)
 wg.MIN_LEVEL = 60
 
--- Wintersaber Trainers quests (Naowh Discovery data, Wowhead Forever): 50 rep
--- each, Intrusion from Neutral 1500, Giants from Honored. The real gain
--- (racial bonus, events) is measured at every turn-in and kept.
-wg.SABER_FACTION = 589
-wg.SABER = {
-    { id = 4970, name = "Frostsaber Provisions", short = "Provisions", gain = 50 },
-    { id = 5201, name = "Winterfall Intrusion", short = "Intrusion", gain = 50, min = 1500 },
-    { id = 5981, name = "Rampaging Giants", short = "Giants", gain = 50, min = 9000 },
+-- Repeatable reputation quests. IDs, sides and givers from Naowh Discovery
+-- data (Wowhead Forever). Item counts and gains are the classic values or a
+-- guess: the real count (quest progress window) and gain (rep change right
+-- after a turn-in, racial bonus included) are measured and kept per quest.
+-- min / max: total standing the quest needs / stops at (Neutral 0,
+-- Friendly 3000, Honored 9000, Revered 21000, Exalted 42000).
+-- giver = { uiMapID, x, y, name } for the map pin; quests with the same short
+-- name are one row (the same turn-in at another giver or for the other side).
+wg.REP = {
+    { faction = 589, name = "Wintersaber", side = "Alliance", quests = {
+        { id = 4970, name = "Frostsaber Provisions", short = "Provisions", gain = 50 },
+        { id = 5201, name = "Winterfall Intrusion", short = "Intrusion", gain = 50, min = 1500 },
+        { id = 5981, name = "Rampaging Giants", short = "Giants", gain = 50, min = 9000 },
+    }, giver = { 1452, 49.9, 9.8, "Rivern Frostwind" } },
+    { faction = 576, name = "Timbermaw", quests = {
+        { id = 8466, name = "Feathers for Grazle", short = "Feathers", item = 21377, count = 5, gain = 50, giver = { 1448, 50.9, 85.0, "Grazle" } },
+        { id = 8467, name = "Feathers for Nafien", short = "Feathers", item = 21377, count = 5, gain = 50, giver = { 1448, 64.8, 8.1, "Nafien" } },
+        { id = 8469, name = "Beads for Salfa", short = "Beads", item = 21383, count = 5, gain = 50, giver = { 1452, 27.7, 34.5, "Salfa" } },
+    } },
+    { faction = 529, name = "Argent Dawn", quests = {
+        { id = 5402, side = "Alliance", name = "Minion's Scourgestones", short = "Minion's", item = 12840, count = 20, gain = 25, max = 9000, giver = { 1422, 43.0, 83.5, "Argent Officer Pureheart" } },
+        { id = 5408, side = "Horde", name = "Minion's Scourgestones", short = "Minion's", item = 12840, count = 20, gain = 25, max = 9000, giver = { 1420, 83.2, 68.4, "Argent Officer Garush" } },
+        { id = 5510, name = "Minion's Scourgestones", short = "Minion's", item = 12840, count = 20, gain = 25, max = 9000, giver = { 1423, 71.6, 50.1, "Duke Nicholas Zverenhoff" } },
+        { id = 5403, side = "Alliance", name = "Invader's Scourgestones", short = "Invader's", item = 12841, count = 10, gain = 25, max = 21000, giver = { 1422, 43.0, 83.5, "Argent Officer Pureheart" } },
+        { id = 5407, side = "Horde", name = "Invader's Scourgestones", short = "Invader's", item = 12841, count = 10, gain = 25, max = 21000, giver = { 1420, 83.2, 68.4, "Argent Officer Garush" } },
+        { id = 5509, name = "Invader's Scourgestones", short = "Invader's", item = 12841, count = 10, gain = 25, max = 21000, giver = { 1423, 71.6, 50.1, "Duke Nicholas Zverenhoff" } },
+        { id = 5404, side = "Alliance", name = "Corruptor's Scourgestones", short = "Corruptor's", item = 12843, count = 1, gain = 25, giver = { 1422, 43.0, 83.5, "Argent Officer Pureheart" } },
+        { id = 5406, side = "Horde", name = "Corruptor's Scourgestones", short = "Corruptor's", item = 12843, count = 1, gain = 25, giver = { 1420, 83.2, 68.4, "Argent Officer Garush" } },
+        { id = 5508, name = "Corruptor's Scourgestones", short = "Corruptor's", item = 12843, count = 1, gain = 25, giver = { 1423, 71.6, 50.1, "Duke Nicholas Zverenhoff" } },
+    } },
+    { faction = 609, name = "Cenarion Circle", quests = {
+        { id = 8319, name = "Encrypted Twilight Texts", short = "Twilight Texts", item = 20404, count = 10, gain = 50, giver = { 1451, 48.6, 37.8, "Bor Wildmane" } },
+    } },
+    { faction = 59, name = "Thorium Brotherhood", quests = {
+        { id = 7736, name = "Restoring Fiery Flux Supplies via Kingsblood", short = "Kingsblood", item = 3356, count = 10, gain = 50, max = 3000, giver = { 1427, 38.8, 28.5, "Master Smith Burninate" } },
+        { id = 8241, name = "Restoring Fiery Flux Supplies via Iron", short = "Iron Bars", item = 3575, count = 4, gain = 50, max = 3000, giver = { 1427, 38.8, 28.5, "Master Smith Burninate" } },
+        { id = 8242, name = "Restoring Fiery Flux Supplies via Heavy Leather", short = "Heavy Leather", item = 4234, count = 10, gain = 50, max = 3000, giver = { 1427, 38.8, 28.5, "Master Smith Burninate" } },
+        { id = 6642, name = "Favor Amongst the Brotherhood, Dark Iron Ore", short = "Dark Iron Ore", item = 11370, count = 10, gain = 50, min = 3000 },
+        { id = 6643, name = "Favor Amongst the Brotherhood, Fiery Core", short = "Fiery Core", item = 17010, count = 1, gain = 75, min = 3000 },
+        { id = 6644, name = "Favor Amongst the Brotherhood, Lava Core", short = "Lava Core", item = 17011, count = 1, gain = 75, min = 3000 },
+        { id = 6645, name = "Favor Amongst the Brotherhood, Core Leather", short = "Core Leather", item = 17012, count = 2, gain = 75, min = 3000 },
+        { id = 6646, name = "Favor Amongst the Brotherhood, Blood of the Mountain", short = "Blood", item = 11382, count = 1, gain = 75, min = 3000 },
+    } },
 }
-local SABER_BY_ID = {}
-for _, q in ipairs(wg.SABER) do SABER_BY_ID[q.id] = q end
+wg.SABER_FACTION = 589
+local REP_BY_ID, REP_BY_NAME, FAC_BY_ID = {}, {}, {}
+for _, fac in ipairs(wg.REP) do
+    FAC_BY_ID[fac.faction] = fac
+    for _, q in ipairs(fac.quests) do
+        q.fac = fac
+        REP_BY_ID[q.id], REP_BY_NAME[q.name] = q, q
+    end
+end
+wg.REP_BY_ID = REP_BY_ID
 
 local ACCENT_HEX = root.ACCENT_HEX or "40e0d0"
 local GOLD_HEX, DIM_HEX = "ffd100", "8a8f96"
@@ -105,80 +149,136 @@ local function Remember(id)
     if left then wg.db.week = { id = id, untilTime = time() + left } end
 end
 
-local function Standing()
-    local d = C_Reputation and C_Reputation.GetFactionDataByID and C_Reputation.GetFactionDataByID(wg.SABER_FACTION)
+local function Standing(faction)
+    local d = C_Reputation and C_Reputation.GetFactionDataByID and C_Reputation.GetFactionDataByID(faction or wg.SABER_FACTION)
     if type(d) ~= "table" or type(d.currentStanding) ~= "number" then return nil end
     return d
 end
 
-local function SaberGain(q)
-    local g = wg.db and wg.db.saberGain and wg.db.saberGain[q.id]
+local function Gain(q)
+    local g = wg.db and wg.db.saberGain and wg.db.saberGain[q.id]   -- measured gains, all factions (old name kept)
     return type(g) == "number" and g > 0 and g or q.gain
 end
 
--- pure (tested): { need, next, quests = { { q, times, open, why } } } or nil at Exalted / unknown
-function wg.SaberPlan(d, done, daily)
+local function PerTurnIn(q)
+    local c = wg.db and wg.db.repCount and wg.db.repCount[q.id]
+    return type(c) == "number" and c > 0 and c or q.count or 1
+end
+
+local function SideOK(q)
+    local side = q.side or q.fac.side
+    return not side or side == (UnitFactionGroup and UnitFactionGroup("player"))
+end
+
+local STANDINGS = { [3000] = "Friendly", [9000] = "Honored", [21000] = "Revered", [42000] = "Exalted" }
+local function StandingAt(total) return STANDINGS[total] or ("Neutral " .. total) end
+
+-- pure (tested): { fac, need, nextName, quests = { { q, times, open, why, items, ready } } }
+-- or nil at Exalted / unknown. One row per short name, this side's quest first.
+function wg.RepPlan(fac, d, done, daily)
     if not d or (d.reaction or 0) >= 8 then return nil end
     local cur, nextAt = d.currentStanding, d.nextReactionThreshold
     if type(nextAt) ~= "number" or nextAt <= cur then return nil end
-    local plan = { need = nextAt - cur, nextName = _G["FACTION_STANDING_LABEL" .. ((d.reaction or 4) + 1)] or "next standing", quests = {} }
-    for _, q in ipairs(wg.SABER) do
-        local e = { q = q, times = math.ceil(plan.need / SaberGain(q)), open = true }
-        if q.min and cur < q.min then e.open, e.why = false, q.min >= 9000 and "from Honored" or ("from Neutral " .. q.min)
-        elseif daily[q.id] and done[q.id] then e.open, e.why = false, "done today" end
-        plan.quests[#plan.quests + 1] = e
+    local plan = { fac = fac, need = nextAt - cur, nextName = _G["FACTION_STANDING_LABEL" .. ((d.reaction or 4) + 1)] or "next standing", quests = {} }
+    local seen = {}
+    for _, q in ipairs(fac.quests) do
+        if not seen[q.short] and SideOK(q) then
+            seen[q.short] = true
+            local e = { q = q, times = math.ceil(plan.need / Gain(q)), open = true }
+            if q.min and cur < q.min then e.open, e.why = false, "from " .. StandingAt(q.min)
+            elseif q.max and cur >= q.max then e.open, e.why = false, "only to " .. StandingAt(q.max)
+            elseif daily[q.id] and done[q.id] then e.open, e.why = false, "done today" end
+            if e.open and q.item then
+                local per = PerTurnIn(q)
+                e.items, e.ready = e.times * per, math.floor(Count(q.item) / per)
+            end
+            plan.quests[#plan.quests + 1] = e
+        end
     end
     return plan
 end
 
-local function CurrentPlan()
+-- the old one-faction name, still used by the tests and the daily line
+function wg.SaberPlan(d, done, daily) return wg.RepPlan(FAC_BY_ID[wg.SABER_FACTION], d, done, daily) end
+
+local function CurrentPlan(fac)
     if not wg.db then return nil end
+    fac = fac or FAC_BY_ID[wg.SABER_FACTION]
     local done = {}
-    for _, q in ipairs(wg.SABER) do done[q.id] = Done(q.id) end
-    return wg.SaberPlan(Standing(), done, wg.db.saberDaily)
+    for _, q in ipairs(fac.quests) do done[q.id] = Done(q.id) end
+    return wg.RepPlan(fac, Standing(fac.faction), done, wg.db.saberDaily)
 end
+wg.CurrentPlan = CurrentPlan
 
 -- "23x to Friendly" for one quest, or nil
-function wg.SaberCount(id, plan)
-    plan = plan or CurrentPlan()
+function wg.RepCount(id, plan)
+    local q = REP_BY_ID[id]
+    if not q then return nil end
+    plan = plan or CurrentPlan(q.fac)
     if not plan then return nil end
     for _, e in ipairs(plan.quests) do
-        if e.q.id == id and e.open then return ("%dx to %s"):format(e.times, plan.nextName) end
+        if e.q.short == q.short and e.open then return ("%dx to %s"):format(e.times, plan.nextName) end
+    end
+end
+wg.SaberCount = wg.RepCount
+
+local issecret = issecretvalue or function() return false end
+local function N(v) return BreakUpLargeNumbers and BreakUpLargeNumbers(v) or tostring(v) end
+
+-- the block under a tooltip: rep left, then every quest row; `this` marks one
+local function AddPlan(tip, plan, this)
+    tip:AddLine(" ")
+    tip:AddLine(("%s: %s in %s rep"):format(plan.fac.name, plan.nextName, N(plan.need)), 0.6, 0.82, 1)
+    for _, e in ipairs(plan.quests) do
+        local mark = (this and e.q.short == this.short) and "> " or "  "
+        if e.open then
+            local right = ("%dx"):format(e.times)
+            if wg.db.saberDaily[e.q.id] then right = right .. " (daily)" end
+            if e.items then right = ("%s = %s, %d ready"):format(right, N(e.items), e.ready) end
+            tip:AddDoubleLine(mark .. e.q.short, right, 1, 1, 1, 1, 0.82, 0)
+        else
+            tip:AddDoubleLine(mark .. e.q.short, e.why or "", 0.55, 0.56, 0.59, 0.55, 0.56, 0.59)
+        end
     end
 end
 
--- any tooltip titled with a Wintersaber quest (quest log, tracker, a link):
--- how much rep to the next standing and how often each quest is still needed
-local SABER_BY_NAME = {}
-for _, q in ipairs(wg.SABER) do SABER_BY_NAME[q.name] = q end
-local issecret = issecretvalue or function() return false end
-
-function wg.SaberTooltip(tip, plan)
+-- any tooltip titled with one of the quests (quest log, tracker, a link)
+function wg.RepTooltip(tip, plan)
     if not (wg.db and wg.db.questLog) or tip.mirogaSaber then return false end
     local first = tip.GetName and _G[(tip:GetName() or "") .. "TextLeft1"]
     local title = first and first:GetText()
-    if type(title) ~= "string" or issecret(title) or not SABER_BY_NAME[title] then return false end
-    plan = plan or CurrentPlan()
+    if type(title) ~= "string" or issecret(title) or not REP_BY_NAME[title] then return false end
+    local q = REP_BY_NAME[title]
+    plan = plan or CurrentPlan(q.fac)
     if not plan then return false end
     tip.mirogaSaber = true
-    tip:AddLine(" ")
-    tip:AddLine(("Wintersaber: %s in %s rep"):format(plan.nextName,
-        BreakUpLargeNumbers and BreakUpLargeNumbers(plan.need) or plan.need), 0.6, 0.82, 1)
-    for _, e in ipairs(plan.quests) do
-        local this = e.q.name == title
-        if e.open then
-            tip:AddDoubleLine((this and "> " or "  ") .. e.q.short, ("%dx%s"):format(e.times,
-                wg.db.saberDaily[e.q.id] and " (daily)" or ""), 1, 1, 1, 1, 0.82, 0)
-        else
-            tip:AddDoubleLine((this and "> " or "  ") .. e.q.short, e.why or "", 0.55, 0.56, 0.59, 0.55, 0.56, 0.59)
-        end
-    end
+    AddPlan(tip, plan, q)
+    tip:Show()
+    return true
+end
+wg.SaberTooltip = wg.RepTooltip
+
+-- the reputation bar's tooltip (EllesmereUI's bar, or any bar named "...Rep...")
+-- for the faction you watch. EllesmereUI sets its OnEnter with SetScript when
+-- it builds the bar, which drops earlier HookScripts: so this hangs on the
+-- tooltip itself and checks who owns it.
+function wg.RepBarTooltip(tip, owner, watched)
+    if not (wg.db and wg.db.repTip) or tip.mirogaSaber then return false end
+    owner = owner or (tip.GetOwner and tip:GetOwner())
+    local name = owner and owner.GetName and owner:GetName()
+    if not (name and not issecret(name) and name:lower():find("rep", 1, true)) then return false end
+    watched = watched or (C_Reputation and C_Reputation.GetWatchedFactionData and C_Reputation.GetWatchedFactionData())
+    local fac = type(watched) == "table" and FAC_BY_ID[watched.factionID]
+    local plan = fac and CurrentPlan(fac)
+    if not plan then return false end
+    tip.mirogaSaber = true
+    AddPlan(tip, plan, nil)
     tip:Show()
     return true
 end
 
 -- chat line after a turn-in (tested)
-function wg.SaberChat(plan)
+function wg.RepChat(plan)
     if not plan then return nil end
     local parts = {}
     for _, e in ipairs(plan.quests) do
@@ -188,9 +288,9 @@ function wg.SaberChat(plan)
             parts[#parts + 1] = ("|cff%s%s done today|r"):format(DIM_HEX, e.q.short)
         end
     end
-    return ("|cff9ad0ffWintersaber:|r %s in %s rep - %s"):format(plan.nextName,
-        BreakUpLargeNumbers and BreakUpLargeNumbers(plan.need) or plan.need, table.concat(parts, ", "))
+    return ("|cff9ad0ff%s:|r %s in %s rep - %s"):format(plan.fac.name, plan.nextName, N(plan.need), table.concat(parts, ", "))
 end
+wg.SaberChat = wg.RepChat
 
 -- the lines that should be on screen now: { key, text }
 function wg.Lines()
@@ -255,13 +355,19 @@ end
 
 local holder, rows, hidden = nil, {}, {}
 
+local fontPath
 local function SetFont(fs, size)
-    for _, path in ipairs(FONT_PATHS) do
-        -- a missing font file throws in Forever (EUI dropped Expressway 27.11.)
-        local ok, valid = pcall(fs.SetFont, fs, path, size, "OUTLINE")
-        if ok and valid ~= false then return end
+    if not fontPath then
+        -- a missing font file throws in Forever (EUI dropped Expressway 27.11.), and a failed
+        -- SetFont leaves that FontString blank even after a later good one: probe on a spare
+        fontPath = STANDARD_TEXT_FONT
+        local probe = UIParent:CreateFontString()
+        for _, path in ipairs(FONT_PATHS) do
+            local ok, valid = pcall(probe.SetFont, probe, path, size, "OUTLINE")
+            if ok and valid ~= false then fontPath = path; break end
+        end
     end
-    fs:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE")
+    fs:SetFont(fontPath, size, "OUTLINE")
 end
 
 local function SavePos()
@@ -308,6 +414,7 @@ end
 
 function wg.Refresh()
     if not wg.db then return end
+    wg.RepPin()
     if not holder then
         holder = CreateFrame("Frame", "MirogaWeeklyReminderLines", UIParent)
         holder:SetSize(10, 10)
@@ -441,8 +548,8 @@ local function Annotate()
     elseif GetQuestID then id = GetQuestID() end
     local list = QuestInfoObjectivesFrame and QuestInfoObjectivesFrame.Objectives
     if not (id and list) then return end
-    if SABER_BY_ID[id] then
-        local fs, count = list[1], wg.SaberCount(id)
+    if REP_BY_ID[id] then
+        local fs, count = list[1], wg.RepCount(id)
         local text = fs and fs:IsShown() and fs:GetText()
         if count and text and not text:find("|cff" .. DIM_HEX, 1, true) then
             fs:SetText(("%s  |cff%s- %s|r"):format(text, DIM_HEX, count))
@@ -516,7 +623,9 @@ end
 function wg.HookTooltip()
     if wg.tipHooked or not (GameTooltip and GameTooltip.HookScript) then return end
     wg.tipHooked = true
-    GameTooltip:HookScript("OnShow", function(self) wg.SaberTooltip(self) end)
+    GameTooltip:HookScript("OnShow", function(self)
+        if not wg.RepTooltip(self) then wg.RepBarTooltip(self) end
+    end)
     GameTooltip:HookScript("OnTooltipCleared", function(self) self.mirogaSaber = nil end)
 end
 
@@ -526,33 +635,144 @@ function wg.HookBlizzard()
     wg.blizzHooked = true
 end
 
--- measuring a Wintersaber turn-in's gain, then one chat line
-local saberLast, saberPending
-local function SaberSnapshot()
-    local d = Standing()
-    if d then saberLast = d.currentStanding end
+-- measuring a turn-in's gain, then one chat line
+local repLast, repPending = {}, nil
+local function RepSnapshot()
+    for _, fac in ipairs(wg.REP) do
+        local d = Standing(fac.faction)
+        if d then repLast[fac.faction] = d.currentStanding end
+    end
 end
 
-function wg.SaberTurnIn(id)
-    if not SABER_BY_ID[id] then return end
+function wg.RepTurnIn(id)
+    local q = REP_BY_ID[id]
+    if not q then return end
     if Done(id) then wg.db.saberDaily[id] = true end
-    saberPending = { id = id, at = GetTime() }
-    wg.SaberFaction()   -- the change may already be in
+    repPending = { id = id, faction = q.fac.faction, at = GetTime() }
+    wg.RepFaction()   -- the change may already be in
+    wg.RepPinDone(id)
     C_Timer.After(1, function()
-        local line = wg.db.chat and wg.SaberChat(CurrentPlan())
+        local line = wg.db.chat and wg.RepChat(CurrentPlan(q.fac))
         if line then DEFAULT_CHAT_FRAME:AddMessage(line) end
     end)
 end
+wg.SaberTurnIn = wg.RepTurnIn
 
-function wg.SaberFaction()
-    local d = Standing()
-    if not d then return end
-    if saberPending and saberLast and d.currentStanding > saberLast and GetTime() - saberPending.at <= 5 then
-        local delta = d.currentStanding - saberLast
-        if delta < 1000 then wg.db.saberGain[saberPending.id] = delta end
-        saberPending = nil
+function wg.RepFaction()
+    for _, fac in ipairs(wg.REP) do
+        local d = Standing(fac.faction)
+        local last = repLast[fac.faction]
+        if d then
+            if repPending and repPending.faction == fac.faction and last and d.currentStanding > last
+                and GetTime() - repPending.at <= 5 then
+                local delta = d.currentStanding - last
+                if delta < 1000 then wg.db.saberGain[repPending.id] = delta end
+                repPending = nil
+            end
+            repLast[fac.faction] = d.currentStanding
+        end
     end
-    saberLast = d.currentStanding
+end
+wg.SaberFaction = wg.RepFaction
+
+-- ---------------------------------------------------------------------------
+-- map pin to the quest giver once a logged rep quest is complete; taken away
+-- again after the turn-in (only the pin this module set)
+
+local function Giver(q) return q.giver or q.fac.giver end
+
+function wg.RepPin()
+    if not (wg.db and wg.db.pin and C_Map and C_Map.SetUserWaypoint and UiMapPoint) then return end
+    for id, q in pairs(REP_BY_ID) do
+        local g = Giver(q)
+        if g and InLog(id) and C_QuestLog.IsComplete(id) then
+            if wg.pinFor ~= id then
+                wg.pinFor = id
+                C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(g[1], g[2] / 100, g[3] / 100))
+                if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+                if wg.db.chat then
+                    DEFAULT_CHAT_FRAME:AddMessage(("|cff9ad0ff%s:|r %s complete - pin on |cff%s%s|r"):format(q.fac.name, q.short, ACCENT_HEX, g[4]))
+                end
+            end
+            return
+        end
+    end
+end
+
+function wg.RepPinDone(id)
+    if wg.pinFor and wg.pinFor == id then
+        wg.pinFor = nil
+        if C_Map and C_Map.ClearUserWaypoint then C_Map.ClearUserWaypoint() end
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- rep quests accept and turn in by themselves (hold Shift to do it by hand).
+-- Only the quests in wg.REP; item turn-ins only with enough items in the bags,
+-- and every quest is tried once per open NPC window, so nothing loops.
+
+local tried = {}
+
+local function Auto() return wg.db and wg.db.autoQuest and not (IsShiftKeyDown and IsShiftKeyDown()) end
+
+local function Enough(q)
+    return not q.item or Count(q.item) >= PerTurnIn(q)
+end
+
+function wg.AutoGossip()
+    if not Auto() or not C_GossipInfo then return end
+    for _, info in ipairs(C_GossipInfo.GetActiveQuests and C_GossipInfo.GetActiveQuests() or {}) do
+        local q = REP_BY_ID[info.questID]
+        if q and info.isComplete and not tried[q.id] then
+            tried[q.id] = true
+            return C_GossipInfo.SelectActiveQuest(q.id)
+        end
+    end
+    for _, info in ipairs(C_GossipInfo.GetAvailableQuests and C_GossipInfo.GetAvailableQuests() or {}) do
+        local q = REP_BY_ID[info.questID]
+        if q and SideOK(q) and Enough(q) and not tried[q.id] then
+            tried[q.id] = true
+            return C_GossipInfo.SelectAvailableQuest(q.id)
+        end
+    end
+end
+
+-- older NPCs without gossip: the quest greeting lists titles only
+function wg.AutoGreeting()
+    if not Auto() then return end
+    for i = 1, (GetNumActiveQuests and GetNumActiveQuests() or 0) do
+        local title, complete = GetActiveTitle(i)
+        local q = REP_BY_NAME[title or ""]
+        if q and complete and not tried[q.id] then
+            tried[q.id] = true
+            return SelectActiveQuest(i)
+        end
+    end
+    for i = 1, (GetNumAvailableQuests and GetNumAvailableQuests() or 0) do
+        local q = REP_BY_NAME[GetAvailableTitle(i) or ""]
+        if q and SideOK(q) and Enough(q) and not tried[q.id] then
+            tried[q.id] = true
+            return SelectAvailableQuest(i)
+        end
+    end
+end
+
+function wg.AutoQuestEvent(event)
+    if event == "GOSSIP_CLOSED" or event == "QUEST_FINISHED" then wipe(tried); return end
+    local id = GetQuestID and GetQuestID()
+    local q = id and REP_BY_ID[id]
+    if not q then return end
+    if event == "QUEST_PROGRESS" and q.item and GetNumQuestItems and GetNumQuestItems() > 0 then
+        local _, _, need = GetQuestItemInfo("required", 1)
+        if type(need) == "number" and need > 0 then wg.db.repCount[id] = need end   -- the real count, learned
+    end
+    if not Auto() then return end
+    if event == "QUEST_DETAIL" then AcceptQuest()
+    elseif event == "QUEST_PROGRESS" then if IsQuestCompletable() then CompleteQuest() end
+    elseif event == "QUEST_COMPLETE" then
+        local choices = GetNumQuestChoices and GetNumQuestChoices() or 0
+        if choices <= 1 then GetQuestReward(choices) end
+    end
 end
 
 local events = CreateFrame("Frame")
@@ -574,13 +794,15 @@ events:SetScript("OnEvent", function(self, event, a, b, _, _, e)
         wg.db.winterChars = wg.db.winterChars or {}
         wg.db.saberGain = wg.db.saberGain or {}
         wg.db.saberDaily = wg.db.saberDaily or {}
+        wg.db.repCount = wg.db.repCount or {}
         MirogaUtilitiesDB.wintersaber = nil   -- the old Wintersaber rep module (1.56)
         if GetQuestLogQuestText then hooksecurefunc("GetQuestLogQuestText", QueueEUI) end
         wg.HookBlizzard()
         wg.HookTooltip()
         if wg.blizzHooked then self:UnregisterEvent("ADDON_LOADED") end
         for _, ev in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_TURNED_IN",
-            "QUEST_DETAIL", "PLAYER_LEVEL_UP", "ENCOUNTER_END", "UPDATE_FACTION" }) do
+            "QUEST_DETAIL", "PLAYER_LEVEL_UP", "ENCOUNTER_END", "UPDATE_FACTION",
+            "GOSSIP_SHOW", "GOSSIP_CLOSED", "QUEST_GREETING", "QUEST_PROGRESS", "QUEST_COMPLETE", "QUEST_FINISHED" }) do
             self:RegisterEvent(ev)
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
@@ -596,20 +818,27 @@ events:SetScript("OnEvent", function(self, event, a, b, _, _, e)
             AtReset()
         end
         if pending and not IsInInstance() then wg.ClearLoot() end
-        SaberSnapshot()
+        RepSnapshot()
         Soon()
     elseif event == "ENCOUNTER_END" then
         if e == 1 then wg.BossDied(a, b) end
     elseif event == "BAG_UPDATE_DELAYED" then
         if pending and Count(pending.id) > 0 then wg.ClearLoot() end
     elseif event == "UPDATE_FACTION" then
-        wg.SaberFaction()
+        wg.RepFaction()
+    elseif event == "GOSSIP_SHOW" then
+        wg.AutoGossip()
+    elseif event == "QUEST_GREETING" then
+        wg.AutoGreeting()
+    elseif event == "QUEST_PROGRESS" or event == "QUEST_COMPLETE" or event == "GOSSIP_CLOSED" or event == "QUEST_FINISHED" then
+        wg.AutoQuestEvent(event)
     elseif event == "QUEST_DETAIL" then
         Remember(GetQuestID and GetQuestID())
+        wg.AutoQuestEvent(event)
     elseif event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" then
         local id = event == "QUEST_ACCEPTED" and (b or a) or a
         if id == wg.WINTER_QUEST and wg.charKey then wg.db.winterChars[wg.charKey] = true end
-        if event == "QUEST_TURNED_IN" then wg.SaberTurnIn(id) end
+        if event == "QUEST_TURNED_IN" then wg.RepTurnIn(id) end
         Remember(id)
         Soon()
     else
