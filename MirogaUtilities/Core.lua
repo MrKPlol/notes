@@ -23,6 +23,7 @@ root.MODULES = {
     { key = "AutoMark", label = "Auto mark", desc = "Raid marks on your own group." },
     { key = "RollList", label = "Loot rolls", desc = "Need-style: a line under every Need/Greed window, the full list slides out on mouseover, the window stays after you pick, roll history." },
     { key = "FriendTips", label = "Friend tooltips", desc = "Class, level, faction and zone with icons when you hover a friend." },
+    { key = "PetTips", label = "Pet tooltips", desc = "Hunters: the pet abilities a tameable beast teaches, in its tooltip: new, learned or blocked (data: Pet Abilities Forever)." },
     { key = "WeeklyReminder", label = "Weekly reminder", desc = "Pix Xizzix's weekly: pick-up and turn-in lines, bosses in the quest log, loot alert; Winterspring daily; rep quests (Wintersaber, Timbermaw, Argent Dawn, Cenarion, Thorium): turn-ins to the next standing, rep bar tooltip, auto accept/turn-in, map pin." },
     { key = "PvPWeekly", label = "PvP weeklies", desc = "Field of Honor quests next to the Honor tab (H): what is open, the rank they get you to, the rest to the weekly cap; reminder and map pin." },
     { key = "MailHelper", label = "Mail helper", desc = "Your other character as recipient, and a subject on every mail." },

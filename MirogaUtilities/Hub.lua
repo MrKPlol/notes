@@ -1288,6 +1288,21 @@ local function BuildCombatLogPage(page)
     page:Finish()
 end
 
+local function BuildPetTipsPage(page)
+    local data = root.PetTipsData
+    Section(page, "Beast tooltips")
+    Note(page, "Hover a tameable beast: the pet abilities it teaches when you tame it. Gold = new and teachable now, orange = new but blocked (beast or your level), grey = learned, dim = record not verified. Hunters only, not in combat.")
+    Section(page, "Data")
+    StatusRow(page, "Source", nil, function() return data and data.source or "-" end)
+    StatusRow(page, "Beasts", "Tameable beasts with recorded teaching ranks.", function()
+        local n = 0
+        for _ in pairs(data and data.npcs or {}) do n = n + 1 end
+        return tostring(n)
+    end)
+    StatusRow(page, "Active", nil, function() return root.PetTips and root.PetTips.hooked and "yes" or "no (not a hunter, or off)" end)
+    page:Finish()
+end
+
 local function BuildQuietPage(page)
     local lq = root.LoginQuiet
     local function db() return lq.db or lq.DEFAULTS end
@@ -1995,6 +2010,8 @@ TABS = {
         { key = "pvp", label = "PvP", module = "PvPWeekly", sub = "Field of Honor quests and your rank next to the Honor tab (H).", build = BuildPvPPage },
     } },
     { key = "sparkle", label = "Sparkle", icon = "Interface\\Icons\\INV_Misc_Gem_Pearl_04", module = "Sparkle", sub = "A big glow on the ore, herb, chest or quest object in front of you.", build = BuildSparklePage },
+    { key = "pets", label = "Hunter pets", icon = "Interface\\Icons\\Ability_Hunter_BeastTaming", module = "PetTips",
+        sub = "The pet abilities a beast teaches, in its tooltip.", build = BuildPetTipsPage },
     { key = "angler", label = "Fishing", sub = "Settings for the fishing bar (it opens with a fishing pole).",
         icon = "Interface\\Icons\\Trade_Fishing", module = "Angler", build = BuildAnglerPage },
     { key = "gold", label = "Gold & mail", extra = { "Flips", "AHBridge" }, icon = "Interface\\Icons\\INV_Misc_Coin_04", module = "VendorCoin", subs = {

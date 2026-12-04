@@ -534,7 +534,13 @@ local function ItemButton(parent, size)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    b:SetScript("OnClick", function(self)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", function(self, button)
+        -- right click closes the roll window it sits in
+        if button == "RightButton" then
+            if self.onRight then self.onRight() end
+            return
+        end
         if IsModifiedClick and IsModifiedClick("CHATLINK") and type(self.link) == "string" and ChatEdit_InsertLink then
             ChatEdit_InsertLink(self.link)
         end
@@ -619,6 +625,8 @@ local function NewLine()
     l.text:SetWordWrap(false)
     -- the list slides out of the line; its height grows, the rows are clipped
     local list = CreateFrame("Frame", nil, l)
+    -- above every roll window and copy: an open list may reach over the next item's window
+    list:SetFrameStrata("FULLSCREEN_DIALOG")
     list:SetClipsChildren(true)
     list:SetHeight(1)
     NewBack(list)
@@ -659,12 +667,21 @@ local function Take()
     s.line:EnableMouseWheel(true)
     s.line:SetScript("OnMouseWheel", wheel)
     s.line.list:SetScript("OnMouseWheel", wheel)
+    -- right click closes this drop's copy and line for good
+    local function close()
+        if s.drop then s.drop.closed = true; rl.Refresh() end
+    end
+    s.copy:EnableMouse(true)
+    s.copy:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then close() end end)
+    s.copy.item.onRight, s.line.item.onRight = close, close
     s.line:SetScript("OnClick", function(_, button)
         local d = s.drop
         if not d then return end
         if button == "LeftButton" then
             d.unfolded = not d.unfolded
             rl.Refresh()
+        elseif button == "RightButton" then
+            close()
         end
     end)
     return s
@@ -922,6 +939,7 @@ function rl.Refresh()
             -- the preview always shows what stays, even with Hide
             mode = (d.demo and picked == "hide") and "keep" or picked
         end
+        if d.closed then mode = nil end
         local s = sets[d]
         if mode == nil or mode == "hide" then
             if s then Give(s); sets[d] = nil end
@@ -944,9 +962,15 @@ function rl.Refresh()
                     if d.px and not d.demo then
                         local es = s.copy:GetEffectiveScale()
                         s.copy:ClearAllPoints()
-                        s.copy:SetPoint("CENTER", UIParent, "BOTTOMLEFT", d.px / es, d.py / es)
+                        -- one full width right of where the window was, so the next roll window stays free
+                        s.copy:SetPoint("CENTER", UIParent, "BOTTOMLEFT", d.px / es + (d.w or WIN_W), d.py / es)
                     else
                         SlotPoint(s.copy, d.slot, d.demo)
+                        if not d.demo then
+                            local p, rel, rp, x, y = s.copy:GetPoint(1)
+                            s.copy:ClearAllPoints()
+                            s.copy:SetPoint(p, rel, rp, x + (d.w or WIN_W), y)
+                        end
                     end
                     FillCopy(s, d)
                     s.copy:Show()
