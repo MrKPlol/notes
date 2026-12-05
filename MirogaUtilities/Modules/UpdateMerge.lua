@@ -370,11 +370,10 @@ local function Decoded(which, src)
 end
 function um.ClearCache() cache = {} end
 
--- EllesmereUI saves no default values: a missing one was never touched by you,
--- frame anchors excepted (missing means someone detached it)
-local function Untouched(src, keys, old, mine)
-    if Same(mine, old) then return true end
-    return src.id == "eui" and mine == nil and old ~= nil and type(old) ~= "table" and keys[2] ~= "unlockLayout"
+-- yours = a value you set that differs from Naowh's old one. Nothing set
+-- (EllesmereUI saves no defaults, a block you never had) is not yours: NEW.
+local function Untouched(old, mine)
+    return mine == nil or Same(mine, old)
 end
 
 -- rows: your settings the update changes; auto: everything else it changes
@@ -397,7 +396,7 @@ function um.Review(name)
                         -- cooldown spells of a spec or bar you do not have: not half-created
                     elseif Same(m, n) or (o == nil and Covers(m, n)) then
                         s.same = s.same + 1
-                    elseif Untouched(src, keys, o, m) then
+                    elseif Untouched(o, m) then
                         s.auto[#s.auto + 1] = { keys = keys, new = Copy(n) }
                     else
                         s.rows[#s.rows + 1] = { path = um.PathKey(keys), keys = keys, mine = Copy(m), new = Copy(n), keep = true }
@@ -562,7 +561,10 @@ function um.LegacyReview(name)
             out.name = s.name
             local rows = {}
             for _, r in ipairs(s.rows) do
-                rows[#rows + 1] = { path = r.path, keys = r.keys, mine = Copy(r.old), new = Copy(r.new), keep = r.pick ~= "new" }
+                -- nothing of yours there: it stays NEW, as it already is
+                if r.old ~= nil then
+                    rows[#rows + 1] = { path = r.path, keys = r.keys, mine = Copy(r.old), new = Copy(r.new), keep = r.pick ~= "new" }
+                end
             end
             out.sources[#out.sources + 1] = { id = src.id, label = src.label, rows = rows, auto = {}, same = 0 }
         end
