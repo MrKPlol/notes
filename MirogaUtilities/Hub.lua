@@ -1750,6 +1750,8 @@ local function BuildMergePage(page)
     Rebuild = function() Build(); page:Refresh() end
     page.Rebuild = Rebuild
     page:SetScript("OnShow", function() Rebuild() end)
+    -- the decoded packages are a few MB: dropped when the window closes, your ticks stay
+    page:SetScript("OnHide", function() if um.ClearCache then um.ClearCache() end end)
     Rebuild()
 end
 

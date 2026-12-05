@@ -623,7 +623,7 @@ function um.Group(keys)
 end
 
 function um.Value(v)
-    if v == nil then return "|cff777777none|r" end
+    if v == nil then return "|cff777777not set|r" end
     if v == true then return "On" end
     if v == false then return "Off" end
     if type(v) == "number" then
