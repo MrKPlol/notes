@@ -1693,16 +1693,29 @@ local function BuildMergePage(page)
             })
         end
 
+        local p = um.Pending()
+        picked = picked or um.DefaultProfile()
+        local names = {}
+        for _, n in ipairs(um.ProfileNames()) do
+            names[#names + 1] = { value = n, text = n .. (p and p.applied[n] and "  ·  done" or "") }
+        end
+        MenuRow(page, "Profile", "The update is written into this profile.", names,
+            function() return picked end, function(v) picked = v; Rebuild() end)
+
         local legacy = um.LegacyReview()
         if legacy then
-            Note(page, "Left over from the last update: these are already NEW in profile " .. tostring(legacy.name) ..
-                ". Ticked rows get your old value back.")
-            Lines(legacy, um.ApplyLegacy)
+            if legacy.name == picked then
+                Note(page, "Left over from the last update: these are already NEW in this profile. " ..
+                    "Ticked rows get your old value back.")
+                Lines(legacy, um.ApplyLegacy)
+            else
+                Note(page, "Left over from the last update, for profile " .. tostring(legacy.name) ..
+                    " only. Nothing to do for " .. tostring(picked) .. ".")
+            end
             page:Finish()
             return
         end
 
-        local p = um.Pending()
         StatusRow(page, "NaowhUI", "Installed add-on  /  the version your profiles are on.", function()
             local base = um.db and um.db.base
             return ("%s  /  %s"):format(tostring(um.InstalledVersion() or "-"), tostring(base and base.version or "-"))
@@ -1713,14 +1726,6 @@ local function BuildMergePage(page)
             page:Finish()
             return
         end
-
-        picked = picked or um.DefaultProfile()
-        local names = {}
-        for _, n in ipairs(um.ProfileNames()) do
-            names[#names + 1] = { value = n, text = n .. (p.applied[n] and "  ·  done" or "") }
-        end
-        MenuRow(page, "Profile", "The update is written into this profile.", names,
-            function() return picked end, function(v) picked = v; Rebuild() end)
 
         local others = um.ChangedOthers()
         if #others > 0 then
