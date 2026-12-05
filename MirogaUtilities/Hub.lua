@@ -1564,200 +1564,190 @@ local function BuildNaowhPage(page)
 end
 
 -- ---------------------------------------------------------------------------
--- update merge: every row the same, OLD left, NEW right, the lit one counts
+-- update merge: per profile, only your own settings the update touches.
+-- Each row: tick (keep mine) | setting | MINE | NEW. Everything else gets NEW.
 
-local PICK_W = 150
-local KIND_TITLE = {
-    yours = "You kept these on OLD last time",
-    update = "Changed by the update",
-}
-local KIND_NOTE = {
-    yours = "Your own settings from the last merge. They start on OLD.",
-    update = "Not on your list. They start on NEW.",
-}
+local VALUE_W = 140
 
-local function PickButton(parent, onClick)
+local function Tick(parent, get, set)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    b:SetSize(PICK_W, 26)
+    b:SetSize(18, 18)
     b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    local label = Text(b, 12)
-    label:SetPoint("LEFT", 8, 0)
-    label:SetPoint("RIGHT", -8, 0)
-    label:SetJustifyH("CENTER")
-    label:SetWordWrap(false)
-    b.label = label
-    local hover, on = false, false
+    local mark = b:CreateTexture(nil, "OVERLAY")
+    mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    mark:SetPoint("CENTER")
+    mark:SetSize(22, 22)
     local function paint()
-        if on then
-            b:SetBackdropColor(ACCENT[1], ACCENT[2], ACCENT[3], hover and 0.50 or 0.38)
-            b:SetBackdropBorderColor(ACCENT[1], ACCENT[2], ACCENT[3], 1)
-            label:SetTextColor(1, 1, 1, 1)
-        else
-            b:SetBackdropColor(0.089, 0.080, 0.072, hover and 0.75 or 0.6)
-            b:SetBackdropBorderColor(1, 1, 1, hover and 0.35 or 0.15)
-            label:SetTextColor(1, 1, 1, hover and 0.75 or 0.45)
-        end
+        local on = get()
+        b:SetBackdropColor(ACCENT[1], ACCENT[2], ACCENT[3], on and 0.35 or 0)
+        b:SetBackdropBorderColor(ACCENT[1], ACCENT[2], ACCENT[3], on and 1 or 0.45)
+        mark:SetShown(on and true or false)
     end
-    function b:SetOn(v) on = v and true or false; paint() end
-    b:SetScript("OnEnter", function(self)
-        hover = true; paint()
-        if self.details then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(self.head or "", 1, 1, 1)
-            for _, line in ipairs(self.details) do GameTooltip:AddLine(line, 0.8, 0.8, 0.8) end
-            GameTooltip:Show()
-        end
-    end)
-    b:SetScript("OnLeave", function() hover = false; paint(); GameTooltip:Hide() end)
-    b:SetScript("OnClick", onClick)
+    b:SetScript("OnClick", function() set(not get()); paint() end)
+    b.Refresh = paint
     paint()
     return b
+end
+
+local function ValueCell(parent, value, head, details)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(VALUE_W, 26)
+    local t = Text(f, 12)
+    t:SetAllPoints()
+    t:SetJustifyH("CENTER")
+    t:SetWordWrap(false)
+    t:SetText(value)
+    f.text = t
+    if details then
+        f:EnableMouse(true)
+        f:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(head, 1, 1, 1)
+            for _, line in ipairs(details) do GameTooltip:AddLine(line, 0.8, 0.8, 0.8) end
+            GameTooltip:Show()
+        end)
+        f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    return f
 end
 
 local function BuildMergePage(page)
     local um = root.UpdateMerge
     local realBody = page.body
     local holder
+    local picked, reviews = nil, {}
+    local Rebuild
 
-    local function Rebuild()
+    local function Build()
         if holder then holder:Hide() end
         holder = CreateFrame("Frame", nil, realBody)
         holder:SetPoint("TOPLEFT")
         holder:SetSize(realBody:GetWidth(), 1)
         page.body, page.y, page.refreshers = holder, -12, {}
 
-        local phase = um.Phase()
-        if phase == "review" then
-            for _, src in ipairs(um.SOURCES) do
-                local s = um.Rows(src.id)
-                if s then
-                    Section(page, ("%s  ·  Naowh %s  ·  %d settings"):format(src.label, tostring(s.version or "?"), #s.rows))
+        local function Lines(review, apply)
+            for _, s in ipairs(review.sources) do
+                local auto = #s.auto
+                Section(page, ("%s  ·  %d of yours  ·  %d from Naowh"):format(s.label, #s.rows, auto))
+                if #s.rows == 0 then
+                    Note(page, auto > 0 and "You changed nothing the update touches: all of it simply takes the new values."
+                        or "Nothing changes here.")
+                else
+                    local ticks = {}
                     local head = CreateFrame("Frame", nil, holder)
                     head:SetPoint("TOPLEFT", PAD, page.y)
                     head:SetPoint("TOPRIGHT", -PAD, page.y)
                     head:SetHeight(20)
                     local newHead = Text(head, 12, ACCENT)
                     newHead:SetPoint("RIGHT", -12, 0)
-                    newHead:SetWidth(PICK_W)
+                    newHead:SetWidth(VALUE_W)
                     newHead:SetJustifyH("CENTER")
-                    newHead:SetText("NEW  ·  after")
+                    newHead:SetText("NEW  ·  Naowh")
                     local oldHead = Text(head, 12, ACCENT)
                     oldHead:SetPoint("RIGHT", newHead, "LEFT", -8, 0)
-                    oldHead:SetWidth(PICK_W)
+                    oldHead:SetWidth(VALUE_W)
                     oldHead:SetJustifyH("CENTER")
-                    oldHead:SetText("OLD  ·  before")
+                    oldHead:SetText("MINE  ·  yours")
+                    local all = FlatButton(head, "Tick all", 80, function()
+                        for _, r in ipairs(s.rows) do r.keep = true end
+                        for _, f in ipairs(ticks) do f() end
+                    end)
+                    all:SetHeight(18)
+                    all:SetPoint("LEFT", 0, 0)
+                    local none = FlatButton(head, "Tick none", 80, function()
+                        for _, r in ipairs(s.rows) do r.keep = false end
+                        for _, f in ipairs(ticks) do f() end
+                    end)
+                    none:SetHeight(18)
+                    none:SetPoint("LEFT", all, "RIGHT", 6, 0)
                     page.y = page.y - 24
 
-                    for _, kind in ipairs({ "yours", "update" }) do
-                        local list = {}
-                        for i, r in ipairs(s.rows) do if r.kind == kind then list[#list + 1] = i end end
-                        if #list > 0 then
-                            local sec = Section(page, KIND_TITLE[kind] .. "  (" .. #list .. ")")
-                            sec:SetTextColor(1, 1, 1, 0.7)
-                            local paints = {}
-                            local bar = CreateFrame("Frame", nil, holder)
-                            bar:SetPoint("TOPLEFT", PAD, page.y + 18)
-                            bar:SetPoint("TOPRIGHT", -PAD, page.y + 18)
-                            bar:SetHeight(18)
-                            local allNew = FlatButton(bar, "All NEW", PICK_W, function()
-                                um.SetAll(src.id, kind, "new"); for _, f in ipairs(paints) do f() end
-                            end)
-                            allNew:SetHeight(18)
-                            allNew:SetPoint("RIGHT", -12, 0)
-                            local allOld = FlatButton(bar, "All OLD", PICK_W, function()
-                                um.SetAll(src.id, kind, "old"); for _, f in ipairs(paints) do f() end
-                            end)
-                            allOld:SetHeight(18)
-                            allOld:SetPoint("RIGHT", allNew, "LEFT", -8, 0)
-                            local note = Text(holder, 11, T.muted)
-                            note:SetPoint("TOPLEFT", PAD + 2, page.y)
-                            note:SetText(KIND_NOTE[kind])
-                            page.y = page.y - 18
-
-                            local lastGroup
-                            for _, i in ipairs(list) do
-                                local r = s.rows[i]
-                                local group = um.Group(r.keys)
-                                local row = Row(page, um.Label(r.keys), group ~= lastGroup and group or " ", 40)
-                                lastGroup = group
-                                row.name:SetPoint("RIGHT", row, "RIGHT", -(2 * PICK_W + 32), 0)
-                                row.name:SetWordWrap(false)
-                                local spells = r.keys[1] == "spells"
-                                local newB, oldB
-                                local function paint()
-                                    oldB:SetOn(r.pick == "old")
-                                    newB:SetOn(r.pick == "new")
-                                end
-                                newB = PickButton(row, function() um.SetPick(src.id, i, "new"); paint() end)
-                                newB:SetPoint("RIGHT", -12, 0)
-                                oldB = PickButton(row, function() um.SetPick(src.id, i, "old"); paint() end)
-                                oldB:SetPoint("RIGHT", newB, "LEFT", -8, 0)
-                                oldB.label:SetText(um.Value(r.old))
-                                newB.label:SetText(um.Value(r.new))
-                                oldB.head, newB.head = "OLD: " .. um.Label(r.keys), "NEW: " .. um.Label(r.keys)
-                                oldB.details, newB.details = um.Details(r.old, spells), um.Details(r.new, spells)
-                                if row.desc then row.desc:SetPoint("RIGHT", oldB, "LEFT", -12, 0) end
-                                paint()
-                                paints[#paints + 1] = paint
-                            end
-                        end
+                    local lastGroup
+                    for _, r in ipairs(s.rows) do
+                        local group = um.Group(r.keys)
+                        local row = Row(page, um.Label(r.keys), group ~= lastGroup and group or " ", 40)
+                        lastGroup = group
+                        local tick = Tick(row, function() return r.keep end, function(v) r.keep = v end)
+                        tick:SetPoint("LEFT", 10, 0)
+                        ticks[#ticks + 1] = tick.Refresh
+                        row.name:ClearAllPoints()
+                        row.name:SetPoint("TOPLEFT", 38, -8)
+                        row.name:SetPoint("RIGHT", row, "RIGHT", -(2 * VALUE_W + 32), 0)
+                        row.name:SetWordWrap(false)
+                        local spells = r.keys[1] == "spells"
+                        local newC = ValueCell(row, um.Value(r.new), "NEW: " .. um.Label(r.keys), um.Details(r.new, spells))
+                        newC:SetPoint("RIGHT", -12, 0)
+                        local oldC = ValueCell(row, um.Value(r.mine), "MINE: " .. um.Label(r.keys), um.Details(r.mine, spells))
+                        oldC:SetPoint("RIGHT", newC, "LEFT", -8, 0)
+                        if row.desc then row.desc:SetPoint("RIGHT", oldC, "LEFT", -12, 0) end
                     end
                 end
             end
             ButtonBar(page, {
-                { "Apply and reload", 170, function()
+                { "Apply to " .. tostring(review.name) .. " and reload", 260, function()
                     if InCombatLockdown() then Say("Not in combat."); return end
-                    local ok, result = um.Apply()
-                    if not ok then Say(result); return end
-                    Say(("%d settings back to OLD, everything else stays NEW. Reloading."):format(result))
+                    local written, kept = apply(review)
+                    Say(("%s: %d settings from the update, %d of yours kept. Reloading."):format(review.name, written, kept))
                     ReloadUI()
                 end, true },
-                { "Keep all NEW", 140, function()
-                    um.Cancel()
-                    Say("Everything stays as the update set it.")
-                    Rebuild()
-                end },
             })
-        else
-            Section(page, "Status")
-            local installed, imported = um.InstalledVersion(), um.ImportedVersion()
-            local row = Row(page, "NaowhUI", "Installed add-on and the version in your profiles.")
-            local v = Text(row, 12, ACCENT, MONO ~= nil)
-            v:SetPoint("RIGHT", -14, 0)
-            v:SetJustifyH("RIGHT")
-            v:SetText(("%s  /  %s"):format(tostring(installed or "-"), tostring(imported or "-")))
-            local state = Row(page, "Update", nil)
-            local st = Text(state, 12, ACCENT, MONO ~= nil)
-            st:SetPoint("RIGHT", -14, 0)
-            st:SetJustifyH("RIGHT")
-            if phase == "snapped" then
-                local done, total = um.Status()
-                st:SetText(("snapshot saved, %d of %d profiles imported"):format(done or 0, total or 0))
-                ButtonBar(page, {
-                    { "Open NaowhUI", 140, function() um.Watch(); if NaowhUI_AddonCompartmentFunc then NaowhUI_AddonCompartmentFunc() end end, true },
-                    { "Cancel merge", 140, function() um.Cancel(); Say("Merge cancelled, snapshot deleted."); Rebuild() end },
-                })
-            elseif um.UpdateWaiting() then
-                st:SetText("|cffffcc00new version waiting|r")
-                ButtonBar(page, {
-                    { "Snapshot + NaowhUI", 170, function() um.SnapAndInstall(); Rebuild() end, true },
-                })
-            else
-                st:SetText("up to date")
-            end
-            local kept = 0
-            for _, list in pairs(um.db and um.db.keep or {}) do for _ in pairs(list) do kept = kept + 1 end end
-            local k = Row(page, "Your kept settings", "Start on OLD at the next update.")
-            local kt = Text(k, 12, ACCENT, MONO ~= nil)
-            kt:SetPoint("RIGHT", -14, 0)
-            kt:SetJustifyH("RIGHT")
-            kt:SetText(tostring(kept))
-            Note(page, "Nothing runs until NaowhUI is newer than your profiles. Then: snapshot, import in NaowhUI, reload, " ..
-                "and here every changed setting with OLD (before) left and NEW (after) right.")
         end
+
+        local legacy = um.LegacyReview()
+        if legacy then
+            Note(page, "Left over from the last update: these are already NEW in profile " .. tostring(legacy.name) ..
+                ". Ticked rows get your old value back.")
+            Lines(legacy, um.ApplyLegacy)
+            page:Finish()
+            return
+        end
+
+        local p = um.Pending()
+        StatusRow(page, "NaowhUI", "Installed add-on  /  the version your profiles are on.", function()
+            local base = um.db and um.db.base
+            return ("%s  /  %s"):format(tostring(um.InstalledVersion() or "-"), tostring(base and base.version or "-"))
+        end)
+        if not p then
+            Note(page, "Up to date. Put a new NaowhUI into the AddOns folder and log in: this page opens by itself " ..
+                "and shows only what you changed yourself.")
+            page:Finish()
+            return
+        end
+
+        picked = picked or um.DefaultProfile()
+        local names = {}
+        for _, n in ipairs(um.ProfileNames()) do
+            names[#names + 1] = { value = n, text = n .. (p.applied[n] and "  ·  done" or "") }
+        end
+        MenuRow(page, "Profile", "The update is written into this profile.", names,
+            function() return picked end, function(v) picked = v; Rebuild() end)
+
+        local others = um.ChangedOthers()
+        if #others > 0 then
+            ButtonRow(page, "Also changed: " .. table.concat(others, ", "),
+                "No single settings there: NaowhUI's step replaces them whole.", "Open NaowhUI", function()
+                    if not um.OpenInstaller() then Say("Open NaowhUI yourself: /nui") end
+                end)
+        end
+
+        reviews[picked] = reviews[picked] or um.Review(picked)
+        local review = reviews[picked]
+        for _, e in ipairs(review.errors) do Note(page, "|cffff5050" .. e .. "|r") end
+        if #review.errors == 0 then Lines(review, um.Apply) end
+
+        Section(page, "Done with every profile?")
+        ButtonRow(page, "Finish update", "NaowhUI " .. tostring(p.version) ..
+            " becomes the base for the next update. Profiles not applied keep their settings.", "Finish", function()
+                local ok, err = um.Finish()
+                if not ok then Say("|cffff5050" .. tostring(err) .. "|r"); return end
+                Say("NaowhUI " .. tostring(p.version) .. " is now your base.")
+                reviews = {}
+                Rebuild()
+            end, true)
         page:Finish()
     end
 
+    Rebuild = function() Build(); page:Refresh() end
     page.Rebuild = Rebuild
     page:SetScript("OnShow", function() Rebuild() end)
     Rebuild()
@@ -2022,7 +2012,7 @@ TABS = {
     { group = "OTHER ADDONS" },
     { key = "naowhgroup", label = "Naowh", extra = { "NaowhProfiles" }, icon = "Interface\\Icons\\INV_Scroll_03", subs = {
         { key = "naowh", label = "Tweaks", module = "NaowhTweaks", sub = "Small changes to Naowh Forever, without touching its files.", build = BuildNaowhPage },
-        { key = "merge", label = "Update merge", module = "UpdateMerge", sub = "After a Naowh update: OLD or NEW for every setting that changed.", build = BuildMergePage },
+        { key = "merge", label = "Update merge", module = "UpdateMerge", sub = "After a Naowh update: your own settings, MINE or NEW. The rest takes NEW.", build = BuildMergePage },
     } },
     { key = "layer", label = "LayerSwap", icon = "Interface\\Icons\\Spell_Arcane_PortalIronForge", module = "LayerHost",
         sub = "Host off by default, on only when you turn it on.", build = BuildLayerPage },

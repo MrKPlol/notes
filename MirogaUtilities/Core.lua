@@ -30,7 +30,7 @@ root.MODULES = {
     { key = "VendorCoin", label = "Vendor coin & stockpile", desc = "Red coin when the vendor pays more than the AH; hold raid materials, cheap hints, snipes." },
     { key = "NaowhTweaks", label = "Naowh tweaks", desc = "Scrolls and buff drinks only in dungeons and raids." },
     { key = "NaowhProfiles", label = "Naowh installer profiles", desc = "The NaowhUI installer imports into a profile you pick per character (gear in the installer), not always into \"Naowh\"; other characters keep theirs." },
-    { key = "UpdateMerge", label = "Update merge", desc = "After a NaowhUI update: OLD or NEW for every changed setting." },
+    { key = "UpdateMerge", label = "Update merge", desc = "New NaowhUI in the folder: your own settings kept, the rest updated." },
     { key = "LayerHost", label = "LayerSwap host", desc = "LayerSwap's Host off after login, unless you turned it on yourself." },
     { key = "Flips", label = "AH flips", desc = "Flips tab in the auction house: items that dipped today and what they should sell for tomorrow (Auctionator prices)." },
     { key = "AHBridge", label = "AH bridge", desc = "One Auctionator scan for all: Naowh reads and keeps Auctionator's prices." },
