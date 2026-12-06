@@ -46,7 +46,7 @@ local function ReadFishing()
         local index = select(i, GetProfessions())
         if index then
             local name, icon, skill, max, abilities, offset, line, bonus = GetProfessionInfo(index)
-            if line == FISHING_LINE or (ns.ProfEN and ns.ProfEN(name, line) == "Fishing") then
+            if line == FISHING_LINE or name == "Fishing" then
                 info.skill, info.max, info.bonus, info.icon, info.name = skill or 0, max or 0, bonus or 0, icon, name
                 -- the Fishing spell on its spellbook page; else the spell of the same name as the profession
                 if offset and C_SpellBook and C_SpellBook.GetSpellBookItemInfo and Enum and Enum.SpellBookSpellBank then
@@ -1218,37 +1218,18 @@ end
 local Build -- (below)
 local ApplyKeys -- (below, after the bar)
 local wantShown, manual, dismissed = false, false, false
-local barOpen = false -- the bar open: on your screen, or out of sight by choice (Fishing > Fishing bar)
+local barOpen = false -- the bar open on your screen
 local Second -- (below, with the bar: what the open bar looks at every second)
--- out of sight, the bar's own looks go on here: the fishing key follows a mount, a swim, the pole coming off
-local hiddenWatch = CreateFrame("Frame")
-local hiddenKeys, hiddenSecond, hiddenTold = 0, 0, false
-local function HiddenTick(_, dt)
-    hiddenKeys = hiddenKeys + (dt or 0)
-    if hiddenKeys >= 0.1 then hiddenKeys = 0; ApplyKeys() end
-    hiddenSecond = hiddenSecond + (dt or 0)
-    if hiddenSecond >= 1 then hiddenSecond = 0; Second() end
-end
 
 local function ApplyShown()
     if not bar and not wantShown then return end
     if Combat() then return Later("shown", ApplyShown) end
-    local hidden = Setting("fishBarHidden")
     if wantShown then
         local opening = not barOpen
         barOpen = true
         bar = bar or Build()
-        if hidden then
-            bar:Hide()
-            -- (once a session: where it went)
-            if not hiddenTold then
-                hiddenTold = true
-                ns.Print(ns.ChatText("The fishing bar is out of sight - your fishing key still fishes. /mu > Angler brings it back."))
-            end
-        else
-            bar:Show()
-            bar:Refresh()
-        end
+        bar:Show()
+        bar:Refresh()
         -- (Fishing > General) your fishing gear on as it opens
         if opening and Setting("fishGearAuto") then GearOn() end
     elseif bar then
@@ -1262,7 +1243,6 @@ local function ApplyShown()
             if fishing then LootFlow.offAtLineIn = true else ModeOff() end
         end
     end
-    hiddenWatch:SetScript("OnUpdate", (barOpen and hidden) and HiddenTick or nil)
     ApplyKeys()
 end
 
@@ -1338,7 +1318,7 @@ function ns.FishCatchKey() return KeyOf("fishCatchKey", "") end --
 function ns.IsPadKey(k) return type(k) == "string" and (k:match("([^%-]+)$") or ""):match("^PAD") ~= nil end
 local function HeldKey(k) return k ~= nil and Held(k:match("([^%-]+)$") or k) end
 local function BarUp()
-    return On() and wantShown and bar ~= nil and (bar:IsShown() or (barOpen and Setting("fishBarHidden"))) and not Combat()
+    return On() and wantShown and bar ~= nil and bar:IsShown() and not Combat()
         and not (IsMounted and IsMounted()) and not (IsSwimming and IsSwimming())
         and not (UnitOnTaxi and UnitOnTaxi("player")) and not (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player"))
 end
@@ -1470,27 +1450,17 @@ function EV.List(list)
 end
 ns.FishEventList = EV.List -- (for the tests)
 
--- A square action button of the bar: the WoW style's framed slot, or a rounded tile; a label under it
+-- A square action button of the bar: a dark tile, a label under it
 local function ActionSquare(f, name, secure, size)
-    local wow = ns.IsWow()
     local b = CreateFrame("Button", name, f, secure and "SecureActionButtonTemplate" or nil)
     b:SetSize(size, size)
     if secure then b:RegisterForClicks("AnyUp", "AnyDown") end
-    if wow then
-        b.slot = ns.UI.CreateItemSlot(b, size)
-        b.slot:SetAllPoints()
-        b.slot:EnableMouse(false)
-        b.icon = b.slot.icon
-        b.deco = ns.UI.DecorateIcon(b.icon, { size = size, always = true })
-        if b.deco then b.deco:SetShown(true) end
-    else
-        b.bg = ns.Fill(b, 7)
-        b.bg:SetColor(C.panel2)
-        b.icon = b:CreateTexture(nil, "ARTWORK")
-        b.icon:SetPoint("TOPLEFT", 4, -4)
-        b.icon:SetPoint("BOTTOMRIGHT", -4, 4)
-        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    end
+    b.bg = ns.Fill(b)
+    b.bg:SetColor(C.panel2)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 4, -4)
+    b.icon:SetPoint("BOTTOMRIGHT", -4, 4)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     b.count = ns.RawText(b, 11, { 1, 1, 1 }, "OUTLINE")
     b.count:SetPoint("BOTTOMRIGHT", -3, 3)
     b.count:SetJustifyH("RIGHT")
@@ -1541,12 +1511,7 @@ Second = function()
 end
 
 Build = function()
-    local wow = ns.IsWow()
-    local UI = ns.UI
-    local W = wow and 320 or 270
-    local PAD = wow and 18 or 10
-    local ROW_H = wow and 26 or 22
-    local SQ = wow and 38 or 34
+    local W, PAD, ROW_H, SQ = 270, 10, 22, 34
     local CW = W - PAD * 2
     local f = CreateFrame("Frame", "MirogaUtilitiesFishBar", UIParent, ns.BACKDROP)
     f:SetSize(W, 200)
@@ -1574,43 +1539,19 @@ Build = function()
         if Combat() then Later("scale", Apply) else Apply() end
     end)
     ns.Style(f, C.bg)
-    ns.Shadow(f)
-    local accent = ns.TopAccent(f)
-    if not wow then
-        accent:SetColorTexture(unpack(C.accent))
-        accent:SetHeight(2)
-    end
+    ns.TopAccent(f)
 
     -- title: the fishing icon, "Fishing", the time; fold, settings and close on the right
-    local close, y
-    if wow then
-        local slot = UI.CreateItemSlot(f, 24)
-        slot:SetPoint("TOPLEFT", PAD, -15)
-        slot.icon:SetTexture("Interface\\Icons\\Trade_Fishing")
-        f.title = ns.Text(f, 15, UI.TITLE)
-        f.title:SetFont(ns.TITLE_FONT, 15, "")
-        f.title:SetTextColor(unpack(UI.TITLE))
-        UI.TextShadow(f.title, true)
-        f.title:SetPoint("LEFT", slot, "RIGHT", 8, 0)
-        close = UI.CreateCloseButton(f, 20, function() ns.HideFishingBar(true) end)
-        close:SetPoint("TOPRIGHT", -(PAD - 6), -17)
-        local line = UI.Texture(f, "divider-h", "ARTWORK", 1)
-        line:SetHeight(12 * UI.K)
-        line:SetPoint("TOPLEFT", PAD - 4, -45)
-        line:SetPoint("TOPRIGHT", -(PAD - 4), -45)
-        y = -56
-    else
-        local icon = f:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(16, 16)
-        icon:SetPoint("TOPLEFT", PAD, -9)
-        icon:SetTexture("Interface\\Icons\\Trade_Fishing")
-        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        f.title = ns.Text(f, 12, C.gold)
-        f.title:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-        close = ns.IconButton(f, "close", 20, function() ns.HideFishingBar(true) end, nil, 0.4)
-        close:SetPoint("TOPRIGHT", -4, -6)
-        y = -34
-    end
+    local icon = f:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(16, 16)
+    icon:SetPoint("TOPLEFT", PAD, -9)
+    icon:SetTexture("Interface\\Icons\\Trade_Fishing")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    f.title = ns.Text(f, 12, C.gold)
+    f.title:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+    local close = ns.IconButton(f, "close", 20, function() ns.HideFishingBar(true) end, nil, 0.4)
+    close:SetPoint("TOPRIGHT", -4, -6)
+    local y = -34
     close:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Close")
@@ -1624,7 +1565,7 @@ Build = function()
         ns.Click()
         if ns.ToggleFishWindow then ns.ToggleFishWindow() end
     end, nil, 0.6)
-    book:SetPoint("RIGHT", close, "LEFT", wow and -4 or -2, 0)
+    book:SetPoint("RIGHT", close, "LEFT", -2, 0)
     book:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Angler")
@@ -1870,28 +1811,28 @@ Build = function()
 
     -- the session: catches / value / per hour, then the catch
     local strip = CreateFrame("Frame", nil, f, ns.BACKDROP)
-    strip:SetSize(CW, wow and 48 or 42)
+    strip:SetSize(CW, 42)
     strip:SetPoint("TOPLEFT", PAD, y - 4)
     f.stripY = y - 4
-    if wow then UI.SkinPanel(strip, "inset") else ns.Style(strip, C.panel2) end
+    ns.Style(strip, C.panel2)
     f.strip = strip
     local sw = CW / 3
     f.stats, f.statLabels = {}, {}
     for i, label in ipairs(EV.stat) do
         local cx = (i - 0.5) * sw
         local l = ns.Text(strip, 10, ns.HeadColor())
-        l:SetPoint("TOP", strip, "TOPLEFT", cx, wow and -8 or -7)
+        l:SetPoint("TOP", strip, "TOPLEFT", cx, -7)
         l:SetJustifyH("CENTER")
         l:SetText(label)
         f.statLabels[i] = l
         local v = ns.Text(strip, i == 2 and 14 or 13, i == 2 and C.gold or C.text)
-        v:SetPoint("TOP", strip, "TOPLEFT", cx, wow and -24 or -21)
+        v:SetPoint("TOP", strip, "TOPLEFT", cx, -21)
         v:SetJustifyH("CENTER")
         v.maxSize, v.room = i == 2 and 14 or 13, sw - 8
         f.stats[i] = v
         if i > 1 then
             local sep = strip:CreateTexture(nil, "ARTWORK")
-            sep:SetColorTexture(1, 0.85, 0.5, wow and 0.12 or 0.08)
+            sep:SetColorTexture(1, 0.85, 0.5, 0.08)
             sep:SetWidth(1)
             sep:SetPoint("TOP", strip, "TOPLEFT", (i - 1) * sw, -8)
             sep:SetPoint("BOTTOM", strip, "BOTTOMLEFT", (i - 1) * sw, 8)
@@ -1901,7 +1842,7 @@ Build = function()
     local head = ns.TableHead(f, CW, 20)
     head:SetPoint("TOPLEFT", PAD, y)
     f.headY = y
-    local NAME_X = wow and 34 or 28
+    local NAME_X = 28
     head:Label("Catch", NAME_X)
     head:Label("Worth", CW - 8, "RIGHT")
     f.head = head
@@ -1913,20 +1854,14 @@ Build = function()
         r:SetSize(CW, ROW_H)
         r:SetPoint("TOPLEFT", PAD, y - (i - 1) * ROW_H)
         ns.TableRow(r, i)
-        if wow then
-            r.slot = UI.CreateItemSlot(r, 20)
-            r.slot:SetPoint("LEFT", 7, 0)
-            r.icon = r.slot.icon
-        else
-            r.icon = r:CreateTexture(nil, "ARTWORK")
-            r.icon:SetSize(16, 16)
-            r.icon:SetPoint("LEFT", 6, 0)
-            r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        end
+        r.icon = r:CreateTexture(nil, "ARTWORK")
+        r.icon:SetSize(16, 16)
+        r.icon:SetPoint("LEFT", 6, 0)
+        r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         r.worth = ns.Text(r, 11, C.text)
         r.worth:SetPoint("RIGHT", -8, 0)
         r.worth:SetJustifyH("RIGHT")
-        r.text = ns.Text(r, wow and 12 or 11)
+        r.text = ns.Text(r, 11)
         r.text:SetPoint("LEFT", NAME_X, 0)
         r.text:SetPoint("RIGHT", r.worth, "LEFT", -8, 0)
         r.text:SetWordWrap(true) -- a long catch name on two lines (FitName), never cut
@@ -1999,7 +1934,7 @@ Build = function()
     f.endBtn = endBtn
 
     -- a catch's name: one size smaller first, then two lines (never below 9, never cut)
-    local NAME_SIZE = wow and 12 or 11
+    local NAME_SIZE = 11
     local function FitName(r)
         local fs = r.text
         local path, _, flags = fs:GetFont()
@@ -2679,7 +2614,6 @@ end
 local recap
 local RECAP_ROW, RECAP_TOP, RECAP_SLOT = 34, 36, 28
 local function Slot(parent)
-    if ns.IsWow() then return ns.UI.CreateItemSlot(parent, RECAP_SLOT) end
     local s = CreateFrame("Frame", nil, parent, ns.BACKDROP)
     s:SetSize(RECAP_SLOT, RECAP_SLOT)
     ns.Style(s, C.panel2, C.border)
@@ -2697,22 +2631,19 @@ local function QualityRGB(id)
     if qc then return qc.r, qc.g, qc.b end
 end
 local function MakeRecap()
-    local wow = ns.IsWow()
     local f = CreateFrame("Frame", "MirogaUtilitiesFishRecap", UIParent, ns.BACKDROP)
     f:SetSize(260, 80)
     f:SetFrameStrata("HIGH")
     f:SetClampedToScreen(true)
     f:EnableMouse(false)
     ns.Style(f, C.bg)
-    if not wow then ns.Shadow(f) end
     -- a coloured bar down the left: the quality of the first catch
     f.bar = f:CreateTexture(nil, "ARTWORK")
     f.bar:SetWidth(3)
-    f.bar:SetPoint("TOPLEFT", wow and 9 or 6, -(wow and 9 or 7))
-    f.bar:SetPoint("BOTTOMLEFT", wow and 9 or 6, wow and 9 or 7)
+    f.bar:SetPoint("TOPLEFT", 6, -7)
+    f.bar:SetPoint("BOTTOMLEFT", 6, 7)
     -- the heading
-    f.title = ns.Text(f, 11, wow and ns.UI.GOLD or C.gold)
-    if wow then f.title:SetFont(ns.TITLE_FONT, 12, ""); ns.UI.TextShadow(f.title, true) end
+    f.title = ns.Text(f, 11, C.gold)
     f.title:SetPoint("TOPLEFT", 20, -11)
     f.count = ns.Text(f, 10, C.muted)
     f.count:SetPoint("TOPRIGHT", -14, -12)
@@ -2721,11 +2652,7 @@ local function MakeRecap()
     f.line:SetHeight(1)
     f.line:SetPoint("TOPLEFT", 20, -RECAP_TOP + 6)
     f.line:SetPoint("TOPRIGHT", -14, -RECAP_TOP + 6)
-    if wow then
-        f.line:SetColorTexture(1, 0.82, 0.35, 0.22)
-    else
-        f.line:SetColorTexture(C.border[1], C.border[2], C.border[3], 1)
-    end
+    f.line:SetColorTexture(C.border[1], C.border[2], C.border[3], 1)
     f.rows = {}
     for i = 1, 4 do
         local r = CreateFrame("Frame", nil, f)
@@ -2743,7 +2670,6 @@ local function MakeRecap()
         r.n = ns.Text(r, 12, C.text)
         r.n:SetPoint("RIGHT", 0, 0)
         r.n:SetJustifyH("RIGHT")
-        if wow then ns.UI.TextShadow(r.text); ns.UI.TextShadow(r.n) end
         f.rows[i] = r
     end
     f:SetScript("OnUpdate", function(self)
@@ -2772,7 +2698,6 @@ end
 function ns.FishRecap(got)
     recap = recap or MakeRecap()
     local f = recap
-    local wow = ns.IsWow()
     -- (a card still in sight just changes what it says: it doesn't slide in again)
     local again = f:IsShown() and f.landed
     f:SetScale(BarScale())
@@ -2792,7 +2717,7 @@ function ns.FishRecap(got)
             r.icon:SetTexture(ns.ItemIcon(e.id))
             local cr, cg, cb = QualityRGB(e.id)
             if i == 1 then
-                local a = wow and ns.UI.GOLD or C.accent
+                local a = C.accent
                 f.bar:SetColorTexture(cr or a[1], cg or a[2], cb or a[3], 0.95)
             end
             r.text:SetWidth(0)
@@ -2890,7 +2815,7 @@ local function VeilWanted()
     if Combat() or (UnitAffectingCombat and UnitAffectingCombat("player"))
         or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) or PanelOpen() then return false end
     if mode == "line" then return fishing or (lastCastEnd > 0 and GetTime() - lastCastEnd < LINE_GRACE) end
-    return wantShown and bar ~= nil and (bar:IsShown() or (barOpen and Setting("fishBarHidden"))) and PoleOn()
+    return wantShown and bar ~= nil and bar:IsShown() and PoleOn()
 end
 local function Keepers()
     -- (the bobber's mark too: it hangs on the screen, not on the bobber's nameplate)
@@ -2982,6 +2907,6 @@ ns.FishTest = {
     Recap = function() return recap end, Reminded = function() return reminded end,
     Mark = function() return markFrame end,
     Keys = function() return keysOn, keysJump, keysLure, keysGear end,
-    VeilWanted = VeilWanted, HiddenWatching = function() return hiddenWatch:GetScript("OnUpdate") ~= nil end,
+    VeilWanted = VeilWanted,
     VeilWatching = function() return veilWatch:GetScript("OnUpdate") ~= nil end, Second = function() return Second() end,
 }

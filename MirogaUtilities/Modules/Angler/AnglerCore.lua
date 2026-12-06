@@ -7,20 +7,18 @@ local ns = {}
 root.Angler = ns
 
 ns.MEDIA = "Interface\\AddOns\\MirogaUtilities\\Modules\\Angler\\media\\"
-ns.UI = {}
 
 ns.DEFAULTS = {
-    theme = "classic",   -- flat, our colors (Widgets.lua)
     fishing = true,
     fishBarAuto = true, fishEasyCast = true, fishSound = true, fishAutoLoot = true, fishInteract = true,
     fishMarker = true, fishFolded = false,
     fishKey = "SPACE", fishJumpKey = "SHIFT-SPACE", fishLureKey = "", fishGearKey = "", fishCatchKey = "",
     fishGearAuto = false, fishGearBack = false, fishAutoLure = false, fishLure = 0,
     fishCombatGear = true, fishAfterFight = true, fishRecap = true, fishBarSkill = true, fishBarZone = true,
-    fishBarHidden = false, fishHideUI = "never", fishHideChat = "show", fishKeepMinimap = false,
+    fishHideUI = "never", fishHideChat = "show", fishKeepMinimap = false,
     fishSoundBG = true, fishBoost = 0, fishFood = 0, fishVolMaster = 1, fishVolSFX = 1, fishVolMusic = 0, fishVolAmbience = 0,
     fishSndCatch = false, fishSndEscape = false, fishSndRemind = false, fishSndEvent = false,
-    fishRemindAfter = 15, fishBarScale = 1, fishWindowScale = 1, fishBarLock = false,
+    fishRemindAfter = 15, fishBarScale = 1, fishBarLock = false,
 }
 
 -- ---------------------------------------------------------------------------
@@ -29,8 +27,7 @@ ns.DEFAULTS = {
 function ns.L(s) return s end
 ns.ChatText = ns.L
 function ns.Upper(s) return type(s) == "string" and s:upper() or s end
-function ns.SetUpper(fs, text) fs.muUpper = text; fs:SetText(ns.Upper(text)) end
-function ns.LocalizeFontString(fs) return fs end
+function ns.SetUpper(fs, text) fs:SetText(ns.Upper(text)) end
 ns.Tooltip = GameTooltip
 
 function ns.Print(msg)
@@ -44,8 +41,6 @@ function ns.AnySecret(...)
     end
     return false
 end
-
-function ns.ProfEN(name) return name end
 
 -- ---------------------------------------------------------------------------
 -- events: ns.On for the game's, ns.Listen / ns.Fire for our own; one error never stops the others
@@ -412,8 +407,7 @@ local function Init()
     if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
     MirogaUtilitiesDB.angler = MirogaUtilitiesDB.angler or {}
     ns.settings = MirogaUtilitiesDB.angler
-    ns.settings.theme = "classic"
-    ns.settings.fishBarHidden = false
+    ns.settings.theme, ns.settings.fishBarHidden, ns.settings.fishWindowScale = nil, nil, nil -- (gone since 1.70.1)
     for k, v in pairs(ns.DEFAULTS) do
         if ns.settings[k] == nil then ns.settings[k] = v end
     end
