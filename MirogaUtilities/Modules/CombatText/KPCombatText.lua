@@ -272,8 +272,9 @@ local DEFAULTS = {
     schoolIcons = true,   -- small school icon in front of damage taken
     blizzSelf = false,    -- Blizzard's own self combat text next to ours
     worldFont = true,     -- our font for Blizzard's damage numbers over enemies too
+    fdAlert = true,       -- hunters: Feign Death resisted -> Alerts box (FeignWatch.lua)
 }
-local FLAGS = { "critPop", "fades", "schoolColors", "schoolIcons", "blizzSelf", "worldFont" }
+local FLAGS = { "critPop", "fades", "schoolColors", "schoolIcons", "blizzSelf", "worldFont", "fdAlert" }
 local LIMITS = {
     scale = { 0.5, 2.5 }, lifetime = { 0.5, 5 }, distance = { 0, 400 }, window = { 0, 2 },
 }
@@ -414,12 +415,12 @@ local function saveAnchor(stream)
     end
 end
 
-local function createStream(name, x, label)
+local function createStream(name, x, label, y)
     local anchor = CreateFrame("Frame", "KPCombatText" .. label .. "Anchor", UIParent)
-    local stream = { name = name, anchor = anchor, defaultX = x, direction = "up" }
+    local stream = { name = name, anchor = anchor, defaultX = x, defaultY = y or 120, direction = "up" }
     streams[name] = stream
     anchor:SetSize(160, 40)
-    anchor:SetPoint("CENTER", UIParent, "CENTER", x, 120)
+    anchor:SetPoint("CENTER", UIParent, "CENTER", x, stream.defaultY)
     anchor:SetMovable(true)
     anchor:EnableMouse(false)
     anchor:SetClampedToScreen(true)
@@ -441,6 +442,7 @@ end
 
 createStream("incoming", -180, "Incoming")
 createStream("gains", 180, "Gains")
+createStream("alerts", 0, "Alerts", 230) -- warnings only (ns.Alert), above the character
 
 local function restoreAnchor()
     local saved = savedStreams()
@@ -448,7 +450,7 @@ local function restoreAnchor()
         local s = saved[name]
         -- Preserve the old shared anchor's placement as two initial positions.
         local old = KPCombatTextDB.anchor
-        if not validPosition(s) and validPosition(old) then
+        if not validPosition(s) and validPosition(old) and name ~= "alerts" then
             -- Old boxes were 260px wide; the new 160px boxes need a 50px
             -- correction to preserve their centers at edge/corner attachments.
             local correction = old.point:find("LEFT", 1, true) and 50 or (old.point:find("RIGHT", 1, true) and -50 or 0)
@@ -460,7 +462,7 @@ local function restoreAnchor()
         if validPosition(s) then
             anchor:SetPoint(s.point, UIParent, s.relPoint, s.x, s.y)
         else
-            anchor:SetPoint("CENTER", UIParent, "CENTER", stream.defaultX, 120)
+            anchor:SetPoint("CENTER", UIParent, "CENTER", stream.defaultX, stream.defaultY)
         end
         stream.direction = type(s) == "table" and DIRECTIONS[s.direction] and s.direction or "up"
     end
@@ -505,7 +507,7 @@ render = function(now, mtype, text, opts)
     -- Secret events cannot consolidate. Bound burst allocation and per-frame work.
     if #active >= MAX_ACTIVE then return nil end
     opts = opts or TYPES[mtype] or DEFAULT
-    local stream = streams[INCOMING[mtype] and "incoming" or "gains"]
+    local stream = streams[opts.stream or (INCOMING[mtype] and "incoming" or "gains")]
     if savedOptions().streamOff[stream.name] then return nil end
     local fs = acquire()
     if not fs then return nil end -- guard: stub layer may fail under injection
@@ -1050,8 +1052,21 @@ function ns.StreamPosition(name)
     return math.floor((x or 0) + 0.5), math.floor((y or 0) + 0.5)
 end
 
+-- A warning in the Alerts box: large, popping, with the raid-warning sound. For other modules (FeignWatch, ...);
+-- false when the Alerts box is switched off or full.
+local ALERT_OPTS = { color = { 1, 0.25, 0.25 }, size = 26, crit = true, stream = "alerts" }
+function ns.Alert(text, color, quiet)
+    local opts = ALERT_OPTS
+    if color then opts = { color = color, size = ALERT_OPTS.size, crit = true, stream = "alerts" } end
+    if not render(GetTime(), "ALERT", text, opts) then return false end
+    if not quiet then PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master") end
+    return true
+end
+
 function ns.Sample(name)
-    if name == "incoming" then
+    if name == "alerts" then
+        ns.Alert("Warning", nil, true)
+    elseif name == "incoming" then
         render(GetTime(), "DAMAGE", "-1,234")
     else
         render(GetTime(), "HEAL", "+1,234")

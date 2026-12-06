@@ -566,8 +566,15 @@ local function BuildTextPage(page)
     ToggleRow(page, "Heals, buffs & gains", "Right box.",
         function() return not o().streamOff.gains end,
         function(v) o().streamOff.gains = not v or nil end)
+    ToggleRow(page, "Warnings", "Box above the character, warnings only (with sound).",
+        function() return not o().streamOff.alerts end,
+        function(v) o().streamOff.alerts = not v or nil end)
     PositionRow(page, ct, "incoming", "Damage taken box")
     PositionRow(page, ct, "gains", "Heals & buffs box")
+    PositionRow(page, ct, "alerts", "Warnings box")
+    ToggleRow(page, "Feign Death resisted", "Hunters: a mob kept you on its threat list after Feign Death.",
+        function() return o().fdAlert ~= false end,
+        function(v) o().fdAlert = v and true or false end)
 
     Section(page, "Text")
     MenuRow(page, "Font", nil, FontChoices,
