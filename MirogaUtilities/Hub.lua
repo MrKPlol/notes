@@ -572,12 +572,6 @@ local function BuildTextPage(page)
     PositionRow(page, ct, "incoming", "Damage taken box")
     PositionRow(page, ct, "gains", "Heals & buffs box")
     PositionRow(page, ct, "alerts", "Warnings box")
-    ToggleRow(page, "Feign Death resisted", "Hunters: a mob kept you on its threat list after Feign Death.",
-        function() return o().fdAlert ~= false end,
-        function(v) o().fdAlert = v and true or false end)
-    MenuRow(page, "Feign Death sound", nil, ct.ALERT_SOUNDS,
-        function() return ct.AlertSound("fd") end,
-        function(v) ct.SetAlertSound("fd", v); ct.PlayAlertSound(v) end)
 
     Section(page, "Text")
     MenuRow(page, "Font", nil, FontChoices,
@@ -659,6 +653,14 @@ local function BuildEventsPage(page)
         t:SetPoint("RIGHT", -8, 0)
         page.refreshers[#page.refreshers + 1] = t.Refresh
     end)
+
+    Section(page, "Event warnings")
+    ToggleRow(page, "Feign Death resisted", "Hunters: a mob kept you on its threat list after Feign Death.",
+        function() return o().fdAlert ~= false end,
+        function(v) o().fdAlert = v and true or false end)
+    MenuRow(page, "Feign Death sound", "Shown in the warnings box (Text page).", ct.ALERT_SOUNDS,
+        function() return ct.AlertSound("fd") end,
+        function(v) ct.SetAlertSound("fd", v); ct.PlayAlertSound(v) end)
 
     Section(page, "Colors")
     local slots = ct.COLOR_SLOTS
