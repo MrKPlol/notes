@@ -1420,6 +1420,9 @@ function ns.FishZoneName(id)
     return (C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(id)) or (z and z[1]) or "?"
 end
 
+-- (Fishing.lua is at Lua's 200-locals limit: the Extravaganza view keeps its parts in one table)
+local EV = { stat = { "CATCHES", "VALUE", "PER HOUR" }, event = { "WINNERS", "VALUE", "TIME LEFT" } }
+
 local function Totals()
     local value, list = 0, {}
     if not session then return 0, list end
@@ -1437,6 +1440,35 @@ local function Totals()
     end)
     return value, list
 end
+
+-- The Extravaganza at the water (event on, you in Stranglethorn, pole on): your Tastyfish first, then the rare fish
+-- in your bags with the prize each brings, then the rest of the session. A rare whose prize you already have
+-- (bags, bank, worn) counts toward the 40: "Tip the Scales" trades it for Tastyfish.
+function EV.Owned(id)
+    local f = (C_Item and C_Item.GetItemCount) or GetItemCount
+    return f and (f(id, true) or 0) > 0 or false
+end
+function EV.List(list)
+    local E = ns.FISH.EXTRAVAGANZA
+    local out, skip, bonus = { false }, { [E.tastyfish] = true }, 0
+    for _, p in ipairs(E.prizes) do
+        if p.kind == "rare" then
+            skip[p.from] = true
+            local n = ItemCount(p.from)
+            if n > 0 then
+                local tip = E.tip and E.tip[p.from] and EV.Owned(p.item)
+                if tip then bonus = bonus + n * (E.tipGives or 3) end
+                out[#out + 1] = { id = p.from, n = n, prize = p.item, tip = tip }
+            end
+        end
+    end
+    out[1] = { id = E.tastyfish, n = ItemCount(E.tastyfish), need = E.need, bonus = bonus }
+    for _, e in ipairs(list) do
+        if not skip[e.id] then out[#out + 1] = e end
+    end
+    return out
+end
+ns.FishEventList = EV.List -- (for the tests)
 
 -- A square action button of the bar: the WoW style's framed slot, or a rounded tile; a label under it
 local function ActionSquare(f, name, secure, size)
@@ -1844,13 +1876,14 @@ Build = function()
     if wow then UI.SkinPanel(strip, "inset") else ns.Style(strip, C.panel2) end
     f.strip = strip
     local sw = CW / 3
-    f.stats = {}
-    for i, label in ipairs({ "CATCHES", "VALUE", "PER HOUR" }) do
+    f.stats, f.statLabels = {}, {}
+    for i, label in ipairs(EV.stat) do
         local cx = (i - 0.5) * sw
         local l = ns.Text(strip, 10, ns.HeadColor())
         l:SetPoint("TOP", strip, "TOPLEFT", cx, wow and -8 or -7)
         l:SetJustifyH("CENTER")
         l:SetText(label)
+        f.statLabels[i] = l
         local v = ns.Text(strip, i == 2 and 14 or 13, i == 2 and C.gold or C.text)
         v:SetPoint("TOP", strip, "TOPLEFT", cx, wow and -24 or -21)
         v:SetJustifyH("CENTER")
@@ -1875,7 +1908,7 @@ Build = function()
     y = y - 20
     f.listTop = y
     f.rows = {}
-    for i = 1, 4 do
+    for i = 1, 5 do -- (the fifth only in the Extravaganza view)
         local r = CreateFrame("Frame", nil, f)
         r:SetSize(CW, ROW_H)
         r:SetPoint("TOPLEFT", PAD, y - (i - 1) * ROW_H)
@@ -1902,9 +1935,21 @@ Build = function()
         r:SetScript("OnEnter", function(self)
             self:Paint(true)
             if self.itemID then
-                _G.GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                _G.GameTooltip:SetItemByID(self.itemID)
-                _G.GameTooltip:Show()
+                local tt = _G.GameTooltip
+                tt:SetOwner(self, "ANCHOR_RIGHT")
+                -- a rare fish: what it brings, and what you do with it
+                tt:SetItemByID(self.prizeID or self.itemID)
+                if self.prizeID then
+                    local fish = ns.ItemName(self.itemID) or ("#" .. self.itemID)
+                    tt:AddLine(" ")
+                    if self.tip then
+                        tt:AddLine(("You have this already: \"Tip the Scales\" at Flipfin (Booty Bay) trades %s for %d Speckled Tastyfish.")
+                            :format(fish, ns.FISH.EXTRAVAGANZA.tipGives or 3), 0.24, 0.78, 0.45, true)
+                    else
+                        tt:AddLine(("%s brings this - turn it in at Booty Bay."):format(fish), C.accent[1], C.accent[2], C.accent[3], true)
+                    end
+                end
+                tt:Show()
             end
         end)
         r:SetScript("OnLeave", function(self) self:Paint(false); GameTooltip:Hide() end)
@@ -2134,24 +2179,47 @@ Build = function()
         -- the session
         local value, list = Totals()
         local secs = session and math.max(time() - session.start, 60) or 0
-        Fit(self.stats[1], tostring(session and session.catches or 0))
+        -- the Extravaganza view: winners heard and the time left in the strip, Tastyfish on top of the list
+        local event, mins = false, nil
+        if PoleOn() and ns.ExtravaganzaHere then event, mins = ns.ExtravaganzaHere() end
+        if event then list = EV.List(list) end
+        if event ~= self.event then
+            self.event = event
+            for i, l in ipairs(self.statLabels) do l:SetText((event and EV.event or EV.stat)[i]) end
+        end
+        if event then
+            Fit(self.stats[1], tostring(ns.ExtravaganzaWinners()))
+            Fit(self.stats[3], ns.Duration(math.max(1, mins or 0) * 60))
+        else
+            Fit(self.stats[1], tostring(session and session.catches or 0))
+            Fit(self.stats[3], session and ns.Money(math.floor(value * 3600 / secs)) or ns.Money(0))
+        end
         Fit(self.stats[2], ns.Money(value))
-        Fit(self.stats[3], session and ns.Money(math.floor(value * 3600 / secs)) or ns.Money(0))
         self.strip:SetShown(not folded)
         self.head:SetShown(not folded and #list > 0)
         local shown = 0
         for i, r in ipairs(self.rows) do
-            local e = not folded and list[i]
+            local e = not folded and (i <= 4 or event) and list[i]
             if e then
                 shown = i
-                r.itemID = e.id
+                r.itemID, r.prizeID, r.tip = e.id, e.prize, e.tip
                 r.icon:SetTexture(ns.ItemIcon(e.id))
-                r.text:SetText(("%dx %s"):format(e.n, ns.ItemName(e.id) or "..."))
-                r.worth:SetText(e.value > 0 and ns.Money(e.value) or "-")
+                if e.need then -- Tastyfish: in your bags / 40, (+ what your rare fish trade for)
+                    r.text:SetText(ns.ItemName(e.id) or "...")
+                    r.worth:SetText(("|cff%s%d/%d|r"):format(e.n + e.bonus >= e.need and "3dc773" or "40e0d0", e.n, e.need)
+                        .. (e.bonus > 0 and (" |cff3dc773(+%d)|r"):format(e.bonus) or ""))
+                else
+                    r.text:SetText(("%dx %s"):format(e.n, ns.ItemName(e.id) or "..."))
+                    if e.prize then
+                        r.worth:SetText(("|T%s:18:18|t"):format(tostring(ns.ItemIcon(e.prize))))
+                    else
+                        r.worth:SetText(e.value > 0 and ns.Money(e.value) or "-")
+                    end
+                end
                 FitName(r)
                 r:Show()
             else
-                r.itemID = nil
+                r.itemID, r.prizeID, r.tip = nil, nil, nil
                 r:Hide()
             end
         end
@@ -2176,7 +2244,7 @@ Build = function()
             h = -(self.listTop + shift) + 20 + (self.empty:GetStringHeight() or 14) + PAD - 10
         end
         -- Miroga footer: Extravaganza line, End session
-        local extra = not folded and ns.ExtravaganzaText and ns.ExtravaganzaText()
+        local extra = not folded and ns.ExtravaganzaText and ns.ExtravaganzaText(event)
         self.extra:SetShown(extra and true or false)
         self.extraBtn:SetShown(extra and true or false)
         self.endBtn:SetShown(not folded and session ~= nil)
@@ -2244,6 +2312,12 @@ ns.On("UNIT_SPELLCAST_CHANNEL_START", function(unit, _, spellID)
     Beat()
     local z = ZoneStat()
     z.casts = z.casts + 1
+    -- bags (almost) full: a catch with nowhere to go is lost - said at the cast, once a minute
+    local free = FreeSlots()
+    if free <= 2 and GetTime() - (EV.bagWarn or -60) >= 60 and UIErrorsFrame then
+        EV.bagWarn = GetTime()
+        UIErrorsFrame:AddMessage(free == 0 and "Bags full - your catch has nowhere to go." or ("Bags: %d free slot%s."):format(free, free == 1 and "" or "s"), 1, 0.6, 0.25)
+    end
     Disarm()
     LootFlow.offAtLineIn = false --
     ModeOn()

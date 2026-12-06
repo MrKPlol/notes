@@ -189,7 +189,7 @@ function ns.ExtravaganzaState()
 end
 
 -- one line for the bar: "Extravaganza: on, 1h 20m left" / "Extravaganza in 2d 3h" (within a week)
-function ns.ExtravaganzaText()
+function ns.ExtravaganzaText(noWinners) -- (the event view shows the winners in its strip)
     local state, mins = ns.ExtravaganzaState()
     if not state or not mins then return nil end
     local function Left(m)
@@ -200,7 +200,7 @@ function ns.ExtravaganzaText()
         return ("%dm"):format(mm)
     end
     local w = ns.ExtravaganzaWinners()
-    local tail = (state == "on" or w > 0) and (" - winners: |cff40e0d0" .. w .. "|r") or ""
+    local tail = not noWinners and (state == "on" or w > 0) and (" - winners: |cff40e0d0" .. w .. "|r") or ""
     local line
     if state == "on" then
         line = "|cff40e0d0Extravaganza is on|r - " .. Left(mins) .. " left, Stranglethorn" .. tail
@@ -275,8 +275,24 @@ function ns.ExtravaganzaCall(event, text, sender)
     local t = GetTime and GetTime() or 0
     if #s.calls < 50 then s.calls[#s.calls + 1] = date("%H:%M:%S") .. " " .. event .. " " .. tostring(sender) .. ": " .. text end
     if not riggle or not (low:find("winner", 1, true) or low:find("master angler", 1, true)) then return end
-    if s.lastText == text and t - (s.lastAt or 0) < 3 then return end -- one call seen twice (yell + emote)
+    -- "We have a winner! Fishy is one of our Master Anglers this week!" (29.11.): each name once, however often it
+    -- is heard (yell + emote); a call without a name falls back to "same text within 3 s"
+    local who = text:match("[Ww]inner!%s*([^%s!,.]+)")
+    s.names = s.names or {}
+    if who then
+        if s.names[who] then return end
+        s.names[who] = #s.names + 1
+        s.names[#s.names + 1] = who
+    elseif s.lastText == text and t - (s.lastAt or 0) < 3 then
+        return
+    end
     s.lastText, s.lastAt, s.n = text, t, s.n + 1
+end
+
+-- the winners heard today, in order (names only where Riggle said one)
+function ns.ExtravaganzaWinnerNames()
+    local s = ns.db and ns.db.extraWin
+    return (s and s.day == date("%Y-%m-%d") and s.names) or {}
 end
 
 -- Tastyfish route: only while the Extravaganza is on and you are in Stranglethorn, Blizzard's waypoint arrow leads
@@ -297,6 +313,15 @@ end
 
 local function Yards(E, x, y, p)
     return math.sqrt(((x - p[1]) * E.size[1] / 100) ^ 2 + ((y - p[2]) * E.size[2] / 100) ^ 2)
+end
+
+-- the event as it matters at the water: on, and you in Stranglethorn Vale (the map the route uses)
+function ns.ExtravaganzaHere()
+    local E = ns.FISH and ns.FISH.EXTRAVAGANZA
+    if not E then return false end
+    local state, mins = ns.ExtravaganzaState()
+    if state ~= "on" then return false end
+    return Here(E) ~= nil, mins
 end
 
 local function Point(E, p)

@@ -176,6 +176,9 @@ F.EXTRAVAGANZA = {
         { item = 19971, from = 19806, kind = "rare" },
         { item = 19969, from = 19803, kind = "rare" },
     },
+    -- a rare fish whose prize you already have: "Tip the Scales" at "Flipfin" (npc 267806, next to Riggle) gives
+    -- 3 Tastyfish for it instead (quests 97065-97067, reward from FindAnUpgrade's catalog)
+    tip = { [19805] = 97065, [19803] = 97066, [19806] = 97067 }, tipGives = 3,
 }
 
 -- where they stand on Forever (Booty Bay, Stranglethorn Vale) - for the waypoint pin
