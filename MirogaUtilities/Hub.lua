@@ -575,6 +575,9 @@ local function BuildTextPage(page)
     ToggleRow(page, "Feign Death resisted", "Hunters: a mob kept you on its threat list after Feign Death.",
         function() return o().fdAlert ~= false end,
         function(v) o().fdAlert = v and true or false end)
+    MenuRow(page, "Warning sound", "Plays with every warning in the warnings box.", ct.ALERT_SOUNDS,
+        function() return o().alertSound end,
+        function(v) o().alertSound = v; ct.PlayAlertSound(v) end)
 
     Section(page, "Text")
     MenuRow(page, "Font", nil, FontChoices,

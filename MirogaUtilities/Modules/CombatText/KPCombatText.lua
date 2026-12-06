@@ -309,6 +309,7 @@ local function savedOptions()
     if type(o.show) ~= "table" then o.show = {} end
     if type(o.colors) ~= "table" then o.colors = {} end
     if type(o.streamOff) ~= "table" then o.streamOff = {} end
+    if type(o.alertSound) ~= "string" then o.alertSound = "raid" end
     return o
 end
 
@@ -1055,11 +1056,24 @@ end
 -- A warning in the Alerts box: large, popping, with the raid-warning sound. For other modules (FeignWatch, ...);
 -- false when the Alerts box is switched off or full.
 local ALERT_OPTS = { color = { 1, 0.25, 0.25 }, size = 26, crit = true, stream = "alerts" }
+ns.ALERT_SOUNDS = {
+    { value = "raid", text = "Raid warning", id = SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959 },
+    { value = "ready", text = "Ready check", id = SOUNDKIT and SOUNDKIT.READY_CHECK or 8960 },
+    { value = "alarm", text = "Alarm clock", id = SOUNDKIT and SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12889 },
+    { value = "pvp", text = "PvP warning", id = SOUNDKIT and SOUNDKIT.UI_PVP_HONOR_PRESTIGE_OPEN_WINDOW or 12867 },
+    { value = "none", text = "No sound" },
+}
+function ns.PlayAlertSound(key)
+    key = key or savedOptions().alertSound
+    for _, s in ipairs(ns.ALERT_SOUNDS) do
+        if s.value == key and s.id then pcall(PlaySound, s.id, "Master") end
+    end
+end
 function ns.Alert(text, color, quiet)
     local opts = ALERT_OPTS
     if color then opts = { color = color, size = ALERT_OPTS.size, crit = true, stream = "alerts" } end
     if not render(GetTime(), "ALERT", text, opts) then return false end
-    if not quiet then PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master") end
+    if not quiet then ns.PlayAlertSound() end
     return true
 end
 
