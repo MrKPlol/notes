@@ -239,6 +239,45 @@ local function HookMenus()
 end
 
 -------------------------------------------------------------------------------
+--  Built-in lists: whole guilds, added once each (a name you removed stays removed)
+--  "geil gezockt" (Horde PvP, Forever EU): Armory roster, 62 members, read 06.12.2026
+-------------------------------------------------------------------------------
+ns.GUILDS = {
+    { id = "geil-gezockt-2026-12-06", guild = "geil gezockt", names = {
+        "Mokra Grosh", "Hd Kampfknochen", "Hd Prachtprügel", "Yuma Gorgon", "Flikz Gg", "Quarz Gg", "Crime Gg",
+        "Leftyy Qt", "Mojo Naise", "Domaniac Soulreaper", "Prime Gg", "Gerd Gitarre", "Zerberrus Benz",
+        "Mojo Ghurt", "Yumaa Gorgon", "Hage Buttene", "Ozuka Shinsei", "Dark Color", "Henker Souix", "Fúsch Weidel",
+        "Ganktrain Sunderclap", "Skuxwar Loko", "Mîntos Aravelis", "Gaben Gaben", "Faro Goat",
+        "Frikadello Pilschen", "Fred Xd", "Tinba Bluthuf", "Papi Pablo", "Sasse Lock", "Lila Laune",
+        "Klötnclopa Carlos", "Bigbaba Skippbro", "Drerwin Schrödinger", "Skippy Dagoat", "Ragar Duros",
+        "Vialell Priest", "Frog Ferdinand", "Jeremypascal Bierchen", "Skuxdruid Jokkel", "Healia Taanin",
+        "Anne Kaffekanne", "Banjo Kazu", "Klötnklaus Carlos", "Stumpen Baumsson", "Herjan Herjansson",
+        "Raskar Raskarsson", "Kimendra Lunathiel", "Bluecat Matsumoto", "Malachor Blackvein", "Hattrick Swayze",
+        "Envii Gg", "Gandolf Merlîn", "Akuzo Shinsei", "Tilden Thunderhorn", "Dumme Sau", "Mojo Maltine",
+        "Hd Zornprügel", "Sasse Pray", "Rival Son", "Ano Rizzma", "Hd Mithrilspore",
+    } },
+}
+
+function ns.ImportGuilds()
+    if type(ns.db.imported) ~= "table" then ns.db.imported = {} end
+    local added = 0
+    for _, g in ipairs(ns.GUILDS) do
+        if not ns.db.imported[g.id] then
+            ns.db.imported[g.id] = time()
+            for _, full in ipairs(g.names) do
+                local first, last = ns.ParseName(full)
+                local k = Key(first, last)
+                if not ns.db.entries[k] then
+                    ns.db.entries[k] = { first = first, last = last, added = time(), guild = g.guild }
+                    added = added + 1
+                end
+            end
+        end
+    end
+    return added
+end
+
+-------------------------------------------------------------------------------
 --  Boot
 -------------------------------------------------------------------------------
 local boot = CreateFrame("Frame")
@@ -248,6 +287,8 @@ boot:SetScript("OnEvent", function(self, event, name)
     self:UnregisterEvent("ADDON_LOADED")
     if root and root.Off and root.Off("FlagPlates", self) then return end
     ns.InitDB()
+    local added = ns.ImportGuilds()
+    if added > 0 then C_Timer.After(5, function() ns.Print("%d players of a guild list added.", added) end) end
     HookMenus()
     if ns.InitEncounters then ns.InitEncounters() end
     if ns.OnInit then ns.OnInit() end
