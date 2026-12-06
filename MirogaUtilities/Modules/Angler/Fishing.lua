@@ -2,7 +2,7 @@
 -- Fishing: the fishing bar (cast with one click or a double right-click, the best lure on your pole, your
 -- fishing gear on and your weapons back, a louder splash), the session and what the catch is worth, and
 -- every fish you have caught. What bites where is in FishData.lua (Wowhead Forever).
--- Settings > Angler turns all of it off - for players who use another fishing addon.
+-- /mu > Fishing turns all of it off - for players who use another fishing addon.
 local _, root = ...
 local ns = root.Angler
 local C = ns.C
@@ -98,7 +98,7 @@ local function LureInfo(id)
     for _, l in ipairs(ns.FISH and ns.FISH.LURES or {}) do if l[1] == id then return l end end
 end
 ns.FishLureInfo = LureInfo
--- your lure (Angler > Your gear, or a click on it in Gear; 0: none chosen)
+-- your lure (/mu > Fishing, or a click on it in Gear; 0: none chosen)
 local function MyLure() return LureInfo(tonumber(ns.settings.fishLure) or 0) end
 ns.FishMyLure = MyLure
 -- the lure that goes on: yours while your bags have it and your skill allows it, else the strongest in your bags
@@ -217,7 +217,7 @@ end
 local modeOn = false
 local LootFlow = { offPending = false, offAtLineIn = false, lootOpen = false, lootTold = false } -- one local (the file is at the 200-locals limit): a ModeOff a fight put off, the bar closed with the line out, the loot window
 local barKey -- your fishing key on the bar ("SPACE") while it's on (below, with the bar)
--- a volume of Fishing > Sounds as the game wants it: "0" to "1"
+-- a volume of /mu > Fishing as the game wants it: "0" to "1"
 local function Vol(key, default)
     local v = tonumber(ns.settings and ns.settings[key])
     if not v then v = default end
@@ -227,7 +227,7 @@ end
 local function Wanted()
     local want = {}
     if Setting("fishSound") then
-        -- the splash loud: all sound on, the game's volume and its effects as Fishing > Sounds has them (at full
+        -- the splash loud: all sound on, the game's volume and its effects as /mu > Fishing has them (at full
         -- at first); the music and ambience at theirs (off at first), voices and the "I can't do that" speech quiet
         want.Sound_EnableAllSound = "1"
         want.Sound_EnableSFX = "1"
@@ -319,7 +319,7 @@ local function ModeOff()
     else LootFlow.offPending = true end -- refused in a fight: back the moment it ends (PLAYER_REGEN_ENABLED)
 end
 ns.FishModeOff = ModeOff
--- (Fishing > Sounds: a slider moved while you fish - the new mix now)
+-- (/mu > Fishing: a slider moved while you fish - the new mix now)
 function ns.FishModeAgain() if modeOn then ModeOn() end end
 
 ---------------------------------------------------------------------------
@@ -337,7 +337,7 @@ local function UpdateCast()
     -- "/cast Fishing" by the profession's own name (in the game's language): on Forever the spell on the
     -- profession's spellbook page opens the Fishing window instead of casting
     local text = (On() and info.name) and ("/cast " .. info.name) or nil
-    -- (Fishing > General) a pole without a lure: the lure goes on first, the next press casts
+    -- (/mu > Fishing) a pole without a lure: the lure goes on first, the next press casts
     if text and Setting("fishAutoLure") and PoleOn() and not LureLeft() then
         local l = BestLure()
         if l then text = ("/use item:%d\n/use %d"):format(l[1], MAIN) end
@@ -473,7 +473,7 @@ function ns.FishFoodMenu(owner)
     end)
 end
 
--- the Loud button's right-click menu: how much louder (0: the Fishing > Sounds sliders); picking turns Loud on
+-- the Loud button's right-click menu: how much louder (0: the /mu > Fishing sliders); picking turns Loud on
 function ns.FishBoostMenu(owner)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
     local function Is(p) return (tonumber(ns.settings.fishBoost) or 0) == p end
@@ -488,7 +488,7 @@ function ns.FishBoostMenu(owner)
         for _, p in ipairs({ 25, 50, 75, 100 }) do
             menu:CreateRadio("+" .. p .. " %", function() return Is(p) end, function() Pick(p) end)
         end
-        menu:CreateRadio("Sliders (Fishing > Sounds)", function() return Is(0) end, function() Pick(0) end)
+        menu:CreateRadio("No extra (full volume)", function() return Is(0) end, function() Pick(0) end)
     end)
 end
 
@@ -500,7 +500,7 @@ function ns.SetFishLure(id)
     ns.Fire("FISHING_SETTINGS")
 end
 
--- your fishing key (Settings > Angler) clicks this button while the bar is open, and so does a double
+-- your fishing key (/mu > Fishing) clicks this button while the bar is open, and so does a double
 -- right-click. It is there even with the bar closed: one pixel, unseen, never in the way of the mouse.
 local MakeCast -- (below, with the double right-click it serves)
 
@@ -514,7 +514,7 @@ local interactOwner = CreateFrame("Frame")
 local armed, armToken, pressed = false, nil, false
 local fishing, lastCastEnd, lastLoot = false, 0, 0
 function ns.FishCasting() return fishing end
-local reminded = 0 -- the cast reminders since your line came in (Fishing > Sounds)
+local reminded = 0 -- the cast reminders since your line came in (/mu > Fishing)
 -- a second right-click held longer than this is turning the camera, not a double-click
 local HOLD = 0.25
 local looked, lookToken, holdToken, disarmWait = false, nil, nil, false
@@ -770,7 +770,7 @@ local function InteractOn()
     wipe(interactKeys)
     -- your fishing key catches whenever the line is out - the bar open or not (a jump would only break the cast)
     local fk = barKey or (ns.FishKey and ns.FishKey())
-    -- and the controller's catch key (Fishing > Keys): it catches, never casts
+    -- and the controller's catch key (/mu > Fishing): it catches, never casts
     local ck = ns.FishCatchKey and ns.FishCatchKey()
     for _, k in ipairs({ k1 or false, k2 or false, fk or false, ck or false }) do
         local seen = false
@@ -984,7 +984,7 @@ end
 
 local function IDOf(link) return link and tonumber(tostring(link):match("item:(%d+)")) end
 
--- Your own sets (Angler > Your gear): what you wear to fish, and what you wear to fight - your weapons, head, hands
+-- Your own sets (/mu > Fishing): what you wear to fish, and what you wear to fight - your weapons, head, hands
 -- and feet (what fishing changes). { [slot] = link, or false: nothing there }, for each character.
 local SET_SLOTS = { MAIN, OFF, 1, 10, 8 }
 ns.FISH_SET_SLOTS = SET_SLOTS
@@ -1200,7 +1200,7 @@ end
 ns.FishGearOn, ns.FishGearBack = GearOn, function() return GearBack() end
 ns.FishGearPlan, ns.FishSwap = GearPlan, Swap
 
--- (Angler > Your gear) something attacks you while you hold your pole: your combat weapons at once - in a fight
+-- (/mu > Fishing) something attacks you while you hold your pole: your combat weapons at once - in a fight
 -- the game lets only weapons change. When it ends, your fishing gear goes back on (PLAYER_REGEN_ENABLED, below).
 ns.On("PLAYER_REGEN_DISABLED", function()
     if not (On() and Setting("fishCombatGear") and PoleOn()) then return end
@@ -1230,13 +1230,13 @@ local function ApplyShown()
         bar = bar or Build()
         bar:Show()
         bar:Refresh()
-        -- (Fishing > General) your fishing gear on as it opens
+        -- (/mu > Fishing) your fishing gear on as it opens
         if opening and Setting("fishGearAuto") then GearOn() end
     elseif bar then
         local closing = barOpen
         barOpen = false
         bar:Hide()
-        -- (Fishing > General) and your own gear back as it closes
+        -- (/mu > Fishing) and your own gear back as it closes
         if closing and Setting("fishGearBack") and InFishingGear() then GearBack() end
         -- the bar closed: fishing's over - your sounds back now (with the line still out: as it comes in)
         if closing and modeOn then
@@ -1271,7 +1271,7 @@ local function AutoShow()
     end
 end
 
--- its size: the base size, times Fishing > Bar's
+-- its size: the base size, times /mu > Fishing's
 local function BarScale()
     return (ns.settings.windowScale or 1.12) * math.max(0.5, math.min(2, tonumber(ns.settings.fishBarScale) or 1))
 end
@@ -1296,14 +1296,14 @@ end
 ns.RefreshFishingBar = RefreshBar
 
 ---------------------------------------------------------------------------
--- Your fishing key on the bar (Settings > Angler; Space at first): it casts and catches only while the bar
+-- Your fishing key on the bar (/mu > Fishing; Space at first): it casts and catches only while the bar
 -- is open and your pole is in your hands - never on a mount, swimming, in a fight. The game's own Key
 -- Bindings never change, so the key is yours again the moment the bar closes. When it's your jump key,
 -- Shift+Space jumps meanwhile (without it, Shift+Space would fall back to Space and cast).
 ---------------------------------------------------------------------------
 local keysOwner = CreateFrame("Frame")
 local keysOn, keysJump, keysRetry, keysTold = nil, nil, false, false
-local keysLure, keysGear -- (Fishing > Keys) the lure and gear buttons' own keys, while the bar is open
+local keysLure, keysGear -- (/mu > Fishing) the lure and gear buttons' own keys, while the bar is open
 local function KeyOf(k, default)
     local v = ns.settings and ns.settings[k]
     if v == nil then v = default end
@@ -1361,9 +1361,9 @@ ApplyKeys = function()
     if fish and not keysTold then
         keysTold = true
         if jump then
-            ns.Print(ns.ChatText(("|cffffd140%s|r casts and catches while the fishing bar is open; |cffffd140%s|r jumps meanwhile. Settings > Angler changes it."):format(KeyText(fish), KeyText(jump))))
+            ns.Print(ns.ChatText(("|cffffd140%s|r casts and catches while the fishing bar is open; |cffffd140%s|r jumps meanwhile. /mu > Fishing changes it."):format(KeyText(fish), KeyText(jump))))
         else
-            ns.Print(ns.ChatText(("|cffffd140%s|r casts and catches while the fishing bar is open. Settings > Angler changes it."):format(KeyText(fish))))
+            ns.Print(ns.ChatText(("|cffffd140%s|r casts and catches while the fishing bar is open. /mu > Fishing changes it."):format(KeyText(fish))))
         end
     end
     if fishing then InteractOn() end
@@ -1491,7 +1491,7 @@ local function ActionSquare(f, name, secure, size)
 end
 
 -- what the open bar looks at every second (also out of sight): the skill and its bonus now and then (a lure
--- running out: the cast puts on a new one first), and the cast reminder (Fishing > Sounds)
+-- running out: the cast puts on a new one first), and the cast reminder (/mu > Fishing)
 local reread = 0
 Second = function()
     reread = reread + 1
@@ -1526,7 +1526,7 @@ Build = function()
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
-    -- (it holds the game's cast buttons: the game won't let it move in combat; Fishing > Bar can lock it)
+    -- (it holds the game's cast buttons: the game won't let it move in combat; /mu > Fishing can lock it)
     f:SetScript("OnDragStart", function(self) if not Combat() and not ns.settings.fishBarLock then self:StartMoving() end end)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
@@ -1555,7 +1555,7 @@ Build = function()
     close:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Close")
-        GameTooltip:AddLine("It opens again the next time you take out a fishing pole. /angler > Settings turns it off.", 1, 1, 1, true)
+        GameTooltip:AddLine("It opens again the next time you take out a fishing pole. /mu > Fishing turns that off.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     close:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1616,7 +1616,7 @@ Build = function()
             GameTooltip:AddLine(("Your fishing key: %s - it also catches when the bobber splashes."):format(KeyText(k)), 1, 1, 1, true)
             if keysJump then GameTooltip:AddLine(("%s jumps while the bar is open."):format(KeyText(keysJump)), 0.6, 0.63, 0.7, true) end
         else
-            GameTooltip:AddLine("Give it a key: Settings > Angler.", 0.6, 0.63, 0.7, true)
+            GameTooltip:AddLine("Give it a key: /mu > Fishing.", 0.6, 0.63, 0.7, true)
         end
         if not info.spell then GameTooltip:AddLine("Learn Fishing from a Fishing trainer first.", 1, 0.82, 0.25, true) end
     end
@@ -1682,7 +1682,7 @@ Build = function()
     autoLure:SetScript("OnClick", function(self)
         ns.Click()
         ns.settings.fishAutoLure = not Setting("fishAutoLure")
-        -- as Fishing > General does: the cast button again (after a fight if in one), the bar, the General page
+        -- as /mu > Fishing does: the cast button again (after a fight if in one), the bar, the General page
         ns.Fire("FISHING_SETTINGS")
         self:Paint()
         if GameTooltip:IsOwned(self) then self:GetScript("OnEnter")(self) end
@@ -1694,7 +1694,7 @@ Build = function()
         GameTooltip:AddLine(Setting("fishAutoLure") and "Auto lure: |cff3dc773on|r" or "Auto lure: off")
         GameTooltip:AddLine("When your pole has no lure, your fishing key (and Cast) puts one on first; the next press casts.", 1, 1, 1, true)
         if Combat() then GameTooltip:AddLine("In combat: your fishing key follows after the fight.", 1, 0.82, 0.25, true) end
-        GameTooltip:AddLine("Click to switch it. Also in Fishing > General.", 0.6, 0.63, 0.7, true)
+        GameTooltip:AddLine("Click to switch it. Also in /mu > Fishing.", 0.6, 0.63, 0.7, true)
         GameTooltip:Show()
     end)
     autoLure:SetScript("OnLeave", function(self)
@@ -1759,7 +1759,7 @@ Build = function()
             GameTooltip:AddLine("Fishing gear")
             GameTooltip:AddLine("No fishing pole in your bags. Fishing suppliers and trade suppliers sell them.", 1, 1, 1, true)
         end
-        GameTooltip:AddLine("Right-click: pick a pole, hat or boots. Your sets: Angler > Your gear.", 0.6, 0.63, 0.7, true)
+        GameTooltip:AddLine("Right-click: pick a pole, hat or boots.", 0.6, 0.63, 0.7, true)
     end
 
     f.sound = ActionSquare(f, nil, false, SQ)
@@ -1782,7 +1782,7 @@ Build = function()
     end
     y = y - SQ - 20
 
-    -- your skill: a bar, and this session's skill-ups (Fishing > View can hide them: what's below moves up)
+    -- your skill: a bar, and this session's skill-ups (/mu > Fishing can hide them: what's below moves up)
     local SKILL_H = 26
     f.skillText = ns.Text(f, 11, C.text)
     f.skillText:SetPoint("TOPLEFT", PAD, y)
@@ -1844,7 +1844,7 @@ Build = function()
     f.headY = y
     local NAME_X = 28
     head:Label("Catch", NAME_X)
-    head:Label("Worth", CW - 8, "RIGHT")
+    f.headWorth = head:Label("Worth", CW - 8, "RIGHT") -- (hidden in the Extravaganza view: counts and prizes there)
     f.head = head
     y = y - 20
     f.listTop = y
@@ -2121,6 +2121,7 @@ Build = function()
         if event ~= self.event then
             self.event = event
             for i, l in ipairs(self.statLabels) do l:SetText((event and EV.event or EV.stat)[i]) end
+            self.headWorth:SetShown(not event)
         end
         if event then
             Fit(self.stats[1], tostring(ns.ExtravaganzaWinners()))
@@ -2427,7 +2428,7 @@ ns.On("PLAYER_EQUIPMENT_CHANGED", function(slot)
         elseif not pole and slot == MAIN and next(swap) then
             -- the pole came off: fishing's over - your other fishing gear comes off too (out of combat)
             swap[MAIN], swap[OFF] = nil, nil
-            -- (a fight that came while you fished: only weapons now - Angler > Your gear)
+            -- (a fight that came while you fished: only weapons now - /mu > Fishing)
             if next(swap) then GearBack(fought) end
         end
         if not pole then
@@ -2460,7 +2461,7 @@ end)
 ns.On("PLAYER_REGEN_ENABLED", function()
     local todo = afterCombat
     afterCombat = {}
-    -- (Angler > Your gear) a fight that came while you fished is over: your fishing gear back on, to keep fishing -
+    -- (/mu > Fishing) a fight that came while you fished is over: your fishing gear back on, to keep fishing -
     -- the rest of your combat gear needn't go on now
     local wasFight = fought
     fought = false
@@ -2514,7 +2515,7 @@ ns.Listen("FISHING_SETTINGS", function()
     RefreshBar()
 end)
 
--- One fishing key, the one Settings > Angler shows: the game's Key Bindings no longer list one of ours, so a key
+-- One fishing key, the one /mu > Fishing shows: the game's Key Bindings no longer list one of ours, so a key
 -- left bound there from before (it would still cast, unseen) is let go - only that key, nothing else of yours.
 local function ForgetGameBinding()
     if not (GetBindingKey and SetBinding) then return end
@@ -2571,7 +2572,7 @@ function ns.FishRank(max)
 end
 
 ---------------------------------------------------------------------------
--- Alert sounds (Fishing > Sounds): the game's own sounds, through its main volume
+-- Alert sounds (/mu > Fishing): the game's own sounds, through its main volume
 ---------------------------------------------------------------------------
 local ALERTS = {
     catch = { "fishSndCatch", "IG_QUEST_LIST_COMPLETE", 878 },
@@ -2586,7 +2587,7 @@ function ns.FishAlert(kind, test)
     if PlaySound and id then pcall(PlaySound, id, "Master") end
 end
 
--- the Fishing Extravaganza: ten minutes before, and as it starts - once each, with the sound (Fishing > Sounds)
+-- the Fishing Extravaganza: ten minutes before, and as it starts - once each, with the sound (/mu > Fishing)
 function ns.FishEventAlert()
     if not (On() and ns.settings.fishSndEvent == true and ns.ExtravaganzaState) then return end
     local ok, state, mins = pcall(ns.ExtravaganzaState)
@@ -2606,7 +2607,7 @@ function ns.FishEventAlert()
 end
 
 ---------------------------------------------------------------------------
--- What you caught: a card for a moment (Angler > View) - above the fishing bar when it's open, else high in
+-- What you caught: a card for a moment (/mu > Fishing) - above the fishing bar when it's open, else high in
 -- the middle of your screen. A heading (YOUR CATCH, and how many this session), then each catch: its icon in a
 -- slot, its name in its quality's colour, how many, and below it "First catch!" or what it's worth. It slides in,
 -- stays a few seconds and fades. Just a picture: the mouse goes through it.
@@ -2781,7 +2782,7 @@ function ns.FishRecap(got)
 end
 
 ---------------------------------------------------------------------------
--- The game's interface out of sight while you fish (Fishing > View): the water, the fishing bar, and what you
+-- The game's interface out of sight while you fish (/mu > Fishing): the water, the fishing bar, and what you
 -- keep (the chat, the minimap). Only how it looks - nothing moves. It's back for a fight, a menu, your bags,
 -- the map or any window you open, and once you stop.
 ---------------------------------------------------------------------------
@@ -2872,7 +2873,7 @@ function ns.FishVeil(want)
         for fr in pairs(kept) do Keep(fr, false) end
     end
 end
--- a look five times a second, only while it's turned on in Fishing > View (or still hiding)
+-- a look five times a second, only while it's turned on in /mu > Fishing (or still hiding)
 local veilWatch = CreateFrame("Frame")
 local veilWait = 0
 local function VeilTick(_, dt)
@@ -2892,7 +2893,7 @@ function ns.FishVeilWatch()
 end
 -- a fight: everything back at once (this comes just before the game locks its frames)
 ns.On("PLAYER_REGEN_DISABLED", function() ns.FishVeil(false) end)
--- (Fishing > View: the chat hidden until someone whispers - then it shows for half a minute)
+-- (/mu > Fishing: the chat hidden until someone whispers - then it shows for half a minute)
 local function Whispered() chatUntil = GetTime() + 30 end
 ns.On("CHAT_MSG_WHISPER", Whispered)
 ns.On("CHAT_MSG_BN_WHISPER", Whispered)
