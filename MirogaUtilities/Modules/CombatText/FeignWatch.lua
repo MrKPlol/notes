@@ -52,7 +52,7 @@ local function Warn(n, of)
     local icon = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(FEIGN)
     local text = (icon and not Secret(icon) and ("|T" .. icon .. ":0|t ") or "") .. "FEIGN DEATH RESISTED"
     if n and of and of > 1 then text = text .. (" (%d/%d)"):format(n, of) end
-    ns.Alert(text)
+    ns.Alert(text, nil, "fd")
 end
 
 -- shortcut: plate tokens are re-checked by name only; a plate that left and another that took its token in those

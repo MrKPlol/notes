@@ -309,7 +309,7 @@ local function savedOptions()
     if type(o.show) ~= "table" then o.show = {} end
     if type(o.colors) ~= "table" then o.colors = {} end
     if type(o.streamOff) ~= "table" then o.streamOff = {} end
-    if type(o.alertSound) ~= "string" then o.alertSound = "raid" end
+    if type(o.alertSounds) ~= "table" then o.alertSounds = {} end -- warning key -> ALERT_SOUNDS value
     return o
 end
 
@@ -1053,7 +1053,7 @@ function ns.StreamPosition(name)
     return math.floor((x or 0) + 0.5), math.floor((y or 0) + 0.5)
 end
 
--- A warning in the Alerts box: large, popping, with the raid-warning sound. For other modules (FeignWatch, ...);
+-- A warning in the Alerts box: large, popping; warning = its key ("fd", ...) for the sound chosen per warning in the hub,
 -- false when the Alerts box is switched off or full.
 local ALERT_OPTS = { color = { 1, 0.25, 0.25 }, size = 26, crit = true, stream = "alerts" }
 ns.ALERT_SOUNDS = {
@@ -1063,23 +1063,29 @@ ns.ALERT_SOUNDS = {
     { value = "pvp", text = "PvP warning", id = SOUNDKIT and SOUNDKIT.UI_PVP_HONOR_PRESTIGE_OPEN_WINDOW or 12867 },
     { value = "none", text = "No sound" },
 }
+-- the sound chosen for one kind of warning ("fd", ...); 1.71.2's single choice is the default
+function ns.AlertSound(warning)
+    local o = savedOptions()
+    return o.alertSounds[warning] or o.alertSound or "raid"
+end
+function ns.SetAlertSound(warning, value) savedOptions().alertSounds[warning] = value end
+
 function ns.PlayAlertSound(key)
-    key = key or savedOptions().alertSound
     for _, s in ipairs(ns.ALERT_SOUNDS) do
         if s.value == key and s.id then pcall(PlaySound, s.id, "Master") end
     end
 end
-function ns.Alert(text, color, quiet)
+function ns.Alert(text, color, warning)
     local opts = ALERT_OPTS
     if color then opts = { color = color, size = ALERT_OPTS.size, crit = true, stream = "alerts" } end
     if not render(GetTime(), "ALERT", text, opts) then return false end
-    if not quiet then ns.PlayAlertSound() end
+    if warning then ns.PlayAlertSound(ns.AlertSound(warning)) end
     return true
 end
 
 function ns.Sample(name)
     if name == "alerts" then
-        ns.Alert("Warning", nil, true)
+        ns.Alert("Warning")
     elseif name == "incoming" then
         render(GetTime(), "DAMAGE", "-1,234")
     else
