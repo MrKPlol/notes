@@ -148,12 +148,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
         if arg1 ~= "MirogaUtilities" then return end
         self:UnregisterEvent("ADDON_LOADED")
         if root.Off("LayerHost", self) then return end
-        if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-        MirogaUtilitiesDB.layerHost = MirogaUtilitiesDB.layerHost or {}
-        local db = MirogaUtilitiesDB.layerHost
-        for key, value in pairs(lh.DEFAULTS) do
-            if db[key] == nil then db[key] = value end
-        end
+        local db = root.DB("MirogaUtilitiesDB", "layerHost", lh.DEFAULTS)
         lh.db = db
         lh.GuardLock()
         self:RegisterEvent("PLAYER_ENTERING_WORLD")

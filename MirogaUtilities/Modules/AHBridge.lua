@@ -12,15 +12,20 @@ local function Profile()
     local key = (UnitName("player") or "") .. "-" .. (GetRealmName() or "")
     local name = type(db.charActive) == "table" and db.charActive[key] or db.defaultProfile or "Default"
     local p = db.profiles[name]
-    if type(p) ~= "table" then return end
+    if type(p) ~= "table" or (p.qol ~= nil and type(p.qol) ~= "table") then return end
     p.qol = p.qol or {}
     return p.qol
 end
 
 function ab.Apply()
-    if not C_AddOns.IsAddOnLoaded("Auctionator") then return end
+    if not C_AddOns.IsAddOnLoaded("Auctionator") then ab.note = "Auctionator not loaded"; return end
     local q = Profile()
-    if not q then return end
+    if not q then
+        -- the profile key is built here; a Naowh change shows up instead of nothing happening
+        ab.note = type(_G.NaowhForeverDB) == "table" and "Naowh profile not found" or "Naowh Forever not loaded"
+        return
+    end
+    ab.note = nil
     q.ahAuctionator = true
     q.ahCapture = true
     ab.applied = true

@@ -512,11 +512,7 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(self, event, addon)
     if event == "ADDON_LOADED" and addon == "MirogaUtilities" then
         if root.Off("VendorCoin", self) then return end
-        if type(MirogaVendorDB) ~= "table" then MirogaVendorDB = {} end
-        local db = MirogaVendorDB
-        for key, value in pairs(vc.DEFAULTS) do
-            if db[key] == nil then db[key] = type(value) == "table" and {} or value end
-        end
+        local db = root.DB("MirogaVendorDB", nil, vc.DEFAULTS)
         vc.db = db
     elseif event == "PLAYER_LOGIN" then
         RegisterBaganator()

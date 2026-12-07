@@ -33,11 +33,40 @@ local function Copy(e)
     return { e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8] }
 end
 
+-- Naowh's lists, only while they look like the format above. A Naowh update
+-- that changes them makes te.broken say why, and nothing is written.
+local function EntryOK(e)
+    return type(e) == "table" and type(e[1]) == "number" and type(e[2]) == "number"
+        and type(e[3]) == "string" and (e[4] == nil or type(e[4]) == "string")
+end
+
+local function ListsOK(lists)
+    for _, list in pairs(lists) do
+        if type(list) ~= "table" then return false end
+        if list[1] ~= nil then return EntryOK(list[1]) end
+    end
+    return true
+end
+
+function te.Lists()
+    local nf = _G.NaowhForever
+    if type(nf) ~= "table" then return end
+    local mail, npcs = nf.TownMailboxes, nf.TownNPCs
+    if (mail ~= nil and (type(mail) ~= "table" or not ListsOK(mail)))
+        or (npcs ~= nil and (type(npcs) ~= "table" or not ListsOK(npcs))) then
+        te.broken = "Naowh's town lists changed format, nothing added"
+        return
+    end
+    te.broken = nil
+    return mail, npcs
+end
+
 function te.Inject()
     if te.done then return end
-    local nf = _G.NaowhForever
+    local mailLists, npcLists = te.Lists()
     local data = root.TownExtrasData
-    if type(nf) ~= "table" or type(data) ~= "table" then return end
+    if not (mailLists or npcLists) or type(data) ~= "table" then return end
+    local nf = { TownMailboxes = mailLists, TownNPCs = npcLists }
     local maps = {}
     if type(nf.TownMailboxes) == "table" then
         for map, spots in pairs(data.mail or {}) do
@@ -107,8 +136,7 @@ local function Here()
 end
 
 local function LearnDB()
-    if type(MirogaTownLearnDB) ~= "table" then MirogaTownLearnDB = {} end
-    local db = MirogaTownLearnDB
+    local db = root.DB("MirogaTownLearnDB")
     db.mail = db.mail or {}
     db.npcs = db.npcs or {}
     return db
@@ -122,8 +150,9 @@ end
 
 -- learned spots go into Naowh's lists like the Wowhead ones
 local function AddLearned()
-    local nf = _G.NaowhForever
-    if type(nf) ~= "table" then return end
+    local mailLists, npcLists = te.Lists()
+    if not (mailLists or npcLists) then return end
+    local nf = { TownMailboxes = mailLists, TownNPCs = npcLists }
     local db = LearnDB()
     if type(nf.TownMailboxes) == "table" then
         for map, spots in pairs(db.mail) do
@@ -150,9 +179,9 @@ end
 te.learned = 0
 
 function te.LearnMail()
-    local nf = _G.NaowhForever
+    local nf = { TownMailboxes = (te.Lists()) }
     local map, x, y = Here()
-    if not map or type(nf) ~= "table" or type(nf.TownMailboxes) ~= "table" then return end
+    if not map or type(nf.TownMailboxes) ~= "table" then return end
     nf.TownMailboxes[map] = nf.TownMailboxes[map] or {}
     local list = nf.TownMailboxes[map]
     if NearOne(list, x, y) then return end
@@ -166,9 +195,9 @@ function te.LearnMail()
 end
 
 function te.LearnNPC(kind, title)
-    local nf = _G.NaowhForever
+    local nf = { TownNPCs = select(2, te.Lists()) }
     local map, x, y = Here()
-    if not map or type(nf) ~= "table" or type(nf.TownNPCs) ~= "table" then return end
+    if not map or type(nf.TownNPCs) ~= "table" then return end
     local name = UnitName("npc")
     if not Plain(name) or not name or name == "" then return end
     nf.TownNPCs[map] = nf.TownNPCs[map] or {}

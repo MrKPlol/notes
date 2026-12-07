@@ -785,12 +785,7 @@ events:SetScript("OnEvent", function(self, event, a, b, _, _, e)
             return
         end
         if root.Off("WeeklyReminder", self) then return end
-        if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-        MirogaUtilitiesDB.weeklyReminder = MirogaUtilitiesDB.weeklyReminder or {}
-        wg.db = MirogaUtilitiesDB.weeklyReminder
-        for key, value in pairs(wg.DEFAULTS) do
-            if wg.db[key] == nil then wg.db[key] = value end
-        end
+        wg.db = root.DB("MirogaUtilitiesDB", "weeklyReminder", wg.DEFAULTS)
         wg.db.winterChars = wg.db.winterChars or {}
         wg.db.saberGain = wg.db.saberGain or {}
         wg.db.saberDaily = wg.db.saberDaily or {}

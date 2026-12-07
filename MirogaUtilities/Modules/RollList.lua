@@ -1019,19 +1019,73 @@ function rl.Refresh()
             list.content:SetHeight(math.max(1, list.full))
         end
     end
+    rl.Wake()
     rl.Drive()
 end
 
+-- no polling: one timer for the next moment a drop changes by itself (roll
+-- time over, linger over, stale, the game's window late); the rest is events,
+-- the roll windows' OnShow/OnHide and the mouse entering or leaving a line
+local wakeGen, wakeAt = 0, nil
+function rl.Wake()
+    local now, soon = Now(), nil
+    local function At(t) if t and t > now and (not soon or t < soon) then soon = t end end
+    for _, d in ipairs(drops) do
+        if d.demo then At(d.demoEnd)
+        elseif d.done then At((d.doneAt or now) + Get("linger"))
+        else
+            if not d.open then At((d.rollEnds or (d.born + 60)) + GRACE) end
+            if d.open and not d.seen then At((d.openedAt or now) + 2) end
+            At(d.born + STALE)
+        end
+    end
+    if not soon or soon == wakeAt then return end
+    wakeGen, wakeAt = wakeGen + 1, soon
+    local gen = wakeGen
+    C_Timer.After(soon - now + 0.05, function()
+        if gen ~= wakeGen then return end
+        wakeAt = nil
+        rl.Refresh()
+    end)
+end
+
+-- several changes in one frame: one Refresh, the next frame (the game lays
+-- its roll windows out after OnShow/OnHide)
+local soonQueued = false
+function rl.Soon()
+    if soonQueued then return end
+    soonQueued = true
+    C_Timer.After(0, function() soonQueued = false; rl.Refresh() end)
+end
+
+local hookedWindows = false
+local function HookWindows()
+    if hookedWindows then return end
+    hookedWindows = true
+    for i = 1, 4 do
+        local f = _G["GroupLootFrame" .. i]
+        if f and f.HookScript then
+            f:HookScript("OnShow", rl.Soon)
+            f:HookScript("OnHide", rl.Soon)
+        end
+    end
+end
+rl.HookWindows = HookWindows
+
 -- every frame while anything shows: unfold and fold the lists, run the clock
 local driver = CreateFrame("Frame")
-local tick = 0
 local function OnUpdate(_, elapsed)
-    tick = tick + elapsed
     local any = false
     local details = Get("details")
     for d, s in pairs(sets) do
         any = true
+        local was = s.hovered
         s.hovered = Hovered(s, s.host)
+        if s.hovered ~= was then
+            -- the linger time starts over once the mouse leaves
+            if not s.hovered and d.done then d.doneAt = Now() end
+            rl.Soon()
+        end
         local want
         if details == "always" then want = true
         elseif details == "click" then want = d.unfolded == true
@@ -1053,16 +1107,11 @@ local function OnUpdate(_, elapsed)
             s.copy.bar:SetValue(math.max(0, d.rollEnds - Now()))
         end
     end
-    if tick >= 0.25 then
-        tick = 0
-        rl.Refresh()
-        return
-    end
-    if not any and #drops == 0 then driver:SetScript("OnUpdate", nil) end
+    if not any then driver:SetScript("OnUpdate", nil) end
 end
 
 function rl.Drive()
-    if (#drops > 0 or next(sets)) and not driver:GetScript("OnUpdate") then
+    if next(sets) and not driver:GetScript("OnUpdate") then
         driver:SetScript("OnUpdate", OnUpdate)
     end
 end
@@ -1310,13 +1359,12 @@ events:SetScript("OnEvent", function(self, event, a, b)
         if a ~= "MirogaUtilities" then return end
         self:UnregisterEvent("ADDON_LOADED")
         if root.Off("RollList", self) then return end
-        if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-        MirogaUtilitiesDB.rollList = MirogaUtilitiesDB.rollList or {}
-        rl.db = MirogaUtilitiesDB.rollList
+        rl.db = root.DB("MirogaUtilitiesDB", "rollList")
         rl.db.trace = nil   -- the 1.66.4 debug trace
         rl.Prune()
         if rl.db.on == nil then rl.db.on = true end
         if not C_LootHistory then return end
+        HookWindows()
         self:RegisterEvent("START_LOOT_ROLL")
         self:RegisterEvent("CANCEL_LOOT_ROLL")
         self:RegisterEvent("CANCEL_ALL_LOOT_ROLLS")

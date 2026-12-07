@@ -342,10 +342,7 @@ ev:SetScript("OnEvent", function(self, event, a, b)
         if a ~= "MirogaUtilities" then return end
         self:UnregisterEvent("ADDON_LOADED")
         if root.Off("PvPWeekly", self) then return end
-        if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-        MirogaUtilitiesDB.pvp = MirogaUtilitiesDB.pvp or {}
-        pv.db = MirogaUtilitiesDB.pvp
-        for k, v in pairs(pv.DEFAULTS) do if pv.db[k] == nil then pv.db[k] = v end end
+        pv.db = root.DB("MirogaUtilitiesDB", "pvp", pv.DEFAULTS)
         pv.db.ids, pv.db.rp, pv.db.done = pv.db.ids or {}, pv.db.rp or {}, pv.db.done or {}
         HookPanel()
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_DATA_LOAD_RESULT", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED",

@@ -28,26 +28,9 @@ ns.DEFAULTS = {
     tooltip   = true,    -- flag + statistics lines in the unit tooltip
 }
 
-local function CopyDefaults(dst, src)
-    for k, v in pairs(src) do
-        if dst[k] == nil then
-            if type(v) == "table" then
-                dst[k] = {}
-                CopyDefaults(dst[k], v)
-            else
-                dst[k] = v
-            end
-        elseif type(v) == "table" and type(dst[k]) == "table" then
-            CopyDefaults(dst[k], v)
-        end
-    end
-end
-
 function ns.InitDB()
-    if type(KPFlagPlatesDB) ~= "table" then KPFlagPlatesDB = {} end
-    local db = KPFlagPlatesDB
+    local db = root.DB("KPFlagPlatesDB", nil, ns.DEFAULTS)
     if type(db.entries) ~= "table" then db.entries = {} end
-    CopyDefaults(db, ns.DEFAULTS)
     ns.db = db
 end
 

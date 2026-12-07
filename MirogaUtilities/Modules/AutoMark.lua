@@ -46,8 +46,7 @@ end
 -- saved settings
 
 local function InitDB()
-    if type(MirogaAutoMarkDB) ~= "table" then MirogaAutoMarkDB = {} end
-    local db = MirogaAutoMarkDB
+    local db = root.DB("MirogaAutoMarkDB")
     if db.enabled == nil then db.enabled = true end
     if type(db.self) ~= "number" then db.self = 0 end
     if type(db.slots) ~= "table" then db.slots = {} end

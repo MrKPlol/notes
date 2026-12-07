@@ -271,14 +271,8 @@ events:SetScript("OnEvent", function(self, event, name)
     end
     if name == "MirogaUtilities" then
         if root.Off("MailHelper", self) then return end
-        if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-        MirogaUtilitiesDB.mail = MirogaUtilitiesDB.mail or {}
-        mh.db = MirogaUtilitiesDB.mail
-        for key, value in pairs(mh.DEFAULTS) do
-            if mh.db[key] == nil then mh.db[key] = value end
-        end
-        MirogaUtilitiesDB.mailChars = MirogaUtilitiesDB.mailChars or {}
-        mh.chars = MirogaUtilitiesDB.mailChars
+        mh.db = root.DB("MirogaUtilitiesDB", "mail", mh.DEFAULTS)
+        mh.chars = root.DB("MirogaUtilitiesDB", "mailChars")
         events:RegisterEvent("PLAYER_LOGIN")
         events:RegisterEvent("SKILL_LINES_CHANGED")
     end

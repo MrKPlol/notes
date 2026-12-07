@@ -2,7 +2,7 @@
 ## Title: Miroga Utilities
 ## Notes: Personal WoW Forever toolbox: combat, group, gold, world and Naowh helpers in one window (/mu). Every module can be switched off.
 ## Author: MrKPlol
-## Version: 1.74.0
+## Version: 1.75.0
 ## Category: Miroga
 ## IconTexture: Interface\Icons\Ability_Druid_CatForm
 ## AddonCompartmentFunc: MirogaUtilities_OnCompartmentClick
@@ -11,6 +11,7 @@
 ## SavedVariablesPerCharacter: MirogaCharDB
 
 # Core
+DB.lua
 Core.lua
 Modules/LoginQuiet.lua
 
@@ -33,8 +34,6 @@ Modules/FlagPlates/Plates.lua
 Modules/FlagPlates/Encounters.lua
 Modules/AutoMark.lua
 Modules/FriendTips.lua
-Modules/PetTipsData.lua
-Modules/PetTips.lua
 Modules/RollList.lua
 
 # World
@@ -42,12 +41,8 @@ Modules/Weather.lua
 Modules/TownExtrasData.lua
 Modules/TownExtras.lua
 
-# Auction house (Flips)
+# Auction house
 Modules/AHBridge.lua
-Modules/Flips/Model.lua
-Modules/Flips/Core.lua
-Modules/Flips/Live.lua
-Modules/Flips/UI.lua
 
 # Quiet & fixes
 Modules/Graphics.lua

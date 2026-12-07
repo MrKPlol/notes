@@ -452,15 +452,10 @@ end
 -- load: settings, saved data
 
 local function Init()
-    if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-    MirogaUtilitiesDB.angler = MirogaUtilitiesDB.angler or {}
-    ns.settings = MirogaUtilitiesDB.angler
+    ns.settings = root.DB("MirogaUtilitiesDB", "angler")
     ns.settings.theme, ns.settings.fishBarHidden, ns.settings.fishWindowScale = nil, nil, nil -- (gone since 1.70.1)
-    for k, v in pairs(ns.DEFAULTS) do
-        if ns.settings[k] == nil then ns.settings[k] = v end
-    end
-    if type(MirogaAnglerDB) ~= "table" then MirogaAnglerDB = {} end
-    ns.db = MirogaAnglerDB
+    root.DB("MirogaUtilitiesDB", "angler", ns.DEFAULTS)
+    ns.db = root.DB("MirogaAnglerDB")
     ns.db.chars = ns.db.chars or {}
     Remember()
     ns.Fire("DB_READY")

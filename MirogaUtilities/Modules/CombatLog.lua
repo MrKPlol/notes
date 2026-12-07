@@ -224,12 +224,7 @@ events:SetScript("OnEvent", function(self, event, addon)
     if event == "ADDON_LOADED" then
         if addon ~= "MirogaUtilities" then return end
         self:UnregisterEvent("ADDON_LOADED")
-        if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-        MirogaUtilitiesDB.combatLog = MirogaUtilitiesDB.combatLog or {}
-        local db = MirogaUtilitiesDB.combatLog
-        for key, value in pairs(cl.DEFAULTS) do
-            if db[key] == nil then db[key] = value end
-        end
+        local db = root.DB("MirogaUtilitiesDB", "combatLog", cl.DEFAULTS)
         cl.db = db
         if root.IsOff("CombatLog") then
             root.Off("CombatLog")

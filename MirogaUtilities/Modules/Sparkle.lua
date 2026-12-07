@@ -53,9 +53,7 @@ local function ApplyCVars()
     sp.pending = nil
     -- kept in the saved variables (account-wide, like the CVars): a crash without logout keeps your values
     if not saved then
-        if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-        if type(MirogaUtilitiesDB.sparkleCVars) ~= "table" then MirogaUtilitiesDB.sparkleCVars = {} end
-        saved = MirogaUtilitiesDB.sparkleCVars
+        saved = root.DB("MirogaUtilitiesDB", "sparkleCVars")
     end
     for name, value in pairs(CVARS) do SetCVar(name, value) end
     SetCVar("SoftTargetInteractRange", db().range)
@@ -286,12 +284,7 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(self, event)
     if event == "PLAYER_LOGIN" then
         if root.Off("Sparkle", self) then return end
-        if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-        local d = MirogaUtilitiesDB.sparkle or {}
-        MirogaUtilitiesDB.sparkle = d
-        for k, v in pairs(sp.DEFAULTS) do
-            if d[k] == nil then d[k] = type(v) == "table" and root.DeepCopy(v) or v end
-        end
+        local d = root.DB("MirogaUtilitiesDB", "sparkle", sp.DEFAULTS)
         d.color = nil -- 1.47: one color for all
         sp.db = d
         QuietGlimmer()

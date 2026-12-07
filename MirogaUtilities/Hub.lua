@@ -76,7 +76,7 @@ local function FlatButton(parent, text, width, onClick, primary)
     paint(false)
     b:SetScript("OnEnter", function() if b:IsEnabled() then paint(true) end end)
     b:SetScript("OnLeave", function() paint(false) end)
-    -- greyed while disabled (Flips' Buy)
+    -- greyed while disabled
     b:SetScript("OnDisable", function() paint(false); label:SetTextColor(1, 1, 1, 0.3) end)
     b:SetScript("OnEnable", function() paint(false) end)
     if onClick then b:SetScript("OnClick", onClick) end
@@ -1359,21 +1359,6 @@ local function BuildCombatLogPage(page)
     page:Finish()
 end
 
-local function BuildPetTipsPage(page)
-    local data = root.PetTipsData
-    Section(page, "Beast tooltips")
-    Note(page, "Hover a tameable beast: the pet abilities it teaches when you tame it. Gold = new and teachable now, orange = new but blocked (beast or your level), grey = learned, dim = record not verified. Hunters only, not in combat.")
-    Section(page, "Data")
-    StatusRow(page, "Source", nil, function() return data and data.source or "-" end)
-    StatusRow(page, "Beasts", "Tameable beasts with recorded teaching ranks.", function()
-        local n = 0
-        for _ in pairs(data and data.npcs or {}) do n = n + 1 end
-        return tostring(n)
-    end)
-    StatusRow(page, "Active", nil, function() return root.PetTips and root.PetTips.hooked and "yes" or "no (not a hunter, or off)" end)
-    page:Finish()
-end
-
 local function BuildQuietPage(page)
     local lq = root.LoginQuiet
     local function db() return lq.db or lq.DEFAULTS end
@@ -1460,6 +1445,13 @@ local function BuildVendorPage(page)
         end
     end
     Note(page, "The item tooltip shows the numbers. Baganator shows them as corner widgets 'Miroga: ...' under Icons; the corner set here wins.")
+    Section(page, "AH bridge")
+    StatusRow(page, "Naowh reads Auctionator", "Naowh's \"Auctionator Prices\" and \"Capture Other Addons' Scans\", set at login and logout.", function()
+        local ab = root.AHBridge
+        if root.IsOff("AHBridge") then return "off" end
+        if ab and ab.note then return "|cffff9030" .. ab.note .. "|r" end
+        return ab and ab.applied and "on" or "-"
+    end)
     page:Finish()
 end
 
@@ -1631,6 +1623,13 @@ local function BuildNaowhPage(page)
         status:SetText(nt.HasNaowh() and "found" or "|cffff5050not loaded|r")
     end
     Note(page, "Takes effect at the next refresh of Naowh's row (moving, buffing or a zone change).")
+    Section(page, "Installer profiles")
+    StatusRow(page, "NaowhUI installer", "The profile choice in the installer's settings (module Naowh installer profiles).", function()
+        local np = root.NaowhProfiles
+        if root.IsOff("NaowhProfiles") then return "off" end
+        if np and np.broken then return "|cffff9030" .. np.broken .. "|r" end
+        return np and np.hooked and "hooked" or "NaowhUI not loaded"
+    end)
     page:Finish()
 end
 
@@ -1879,7 +1878,8 @@ local function BuildTownsPage(page)
     local te = root.TownExtras
     Section(page, "Added to Naowh's town map")
     StatusRow(page, "Naowh Forever", "The pins are drawn by Naowh's town map (world map, minimap, search).", function()
-        return type(_G.NaowhForever) == "table" and "found" or "|cffff5050not loaded|r"
+        if type(_G.NaowhForever) ~= "table" then return "|cffff5050not loaded|r" end
+        return te.broken and ("|cffff9030" .. te.broken .. "|r") or "found"
     end)
     StatusRow(page, "Mailboxes", "Mailboxes Naowh does not have (near ones are skipped).", function()
         local mail = te.Counts()
@@ -2094,11 +2094,9 @@ TABS = {
         { key = "pvp", label = "PvP", module = "PvPWeekly", sub = "Field of Honor quests and your rank next to the Honor tab (H).", build = BuildPvPPage },
     } },
     { key = "sparkle", label = "Sparkle", icon = "Interface\\Icons\\INV_Misc_Gem_Pearl_04", module = "Sparkle", sub = "A big glow on the ore, herb, chest or quest object in front of you.", build = BuildSparklePage },
-    { key = "pets", label = "Hunter pets", icon = "Interface\\Icons\\Ability_Hunter_BeastTaming", module = "PetTips",
-        sub = "The pet abilities a beast teaches, in its tooltip.", build = BuildPetTipsPage },
     { key = "angler", label = "Fishing", sub = "Settings for the fishing bar (it opens with a fishing pole).",
         icon = "Interface\\Icons\\Trade_Fishing", module = "Angler", build = BuildAnglerPage },
-    { key = "gold", label = "Gold & mail", extra = { "Flips", "AHBridge" }, icon = "Interface\\Icons\\INV_Misc_Coin_04", module = "VendorCoin", subs = {
+    { key = "gold", label = "Gold & mail", extra = { "AHBridge" }, icon = "Interface\\Icons\\INV_Misc_Coin_04", module = "VendorCoin", subs = {
         { key = "vendor", label = "Vendor coin", sub = "Red coin on items the vendor pays more for than the AH.", build = BuildVendorPage },
         { key = "stockpile", label = "Stockpile", sub = "Keep raid materials for later, see cheap prices, snipe them.", build = BuildStockpilePage },
         { key = "mail", label = "Mail", module = "MailHelper", sub = "Your other character as recipient, a subject on every mail.", build = BuildMailPage },
@@ -2160,16 +2158,29 @@ function root.RefreshSideStates()
     end
 end
 
+-- pages are built the first time they are opened (search builds them all)
+local lazy = {}   -- [key] = function that builds the page
+local function Known(key) return pages[key] ~= nil or lazy[key] ~= nil end
+local function Build(key)
+    local make = lazy[key]
+    if make then lazy[key] = nil; make() end
+end
+local function BuildAll()
+    for key in pairs(lazy) do Build(key) end
+end
+root.HubBuildAll = BuildAll
+
 local function SelectTab(key)
-    if not pages[key] then
+    if not Known(key) then
         key = lastSub[key] or key
-        if not pages[key] then
+        if not Known(key) then
             for _, tab in ipairs(TABS) do
                 if tab.key == key and tab.subs then key = tab.subs[1].key end
             end
         end
-        if not pages[key] then key = "home" end
+        if not Known(key) then key = "home" end
     end
+    Build(key)
     current = key
     local parent = parentOf[key]
     lastSub[parent] = key
@@ -2384,6 +2395,7 @@ local function BuildHub()
             if current == "search" then SelectTab(lastPage) end
             return
         end
+        BuildAll()   -- the index fills while pages build
         if current ~= "search" then lastPage = current or "home" end
         local found = {}
         for _, rec in ipairs(SEARCH) do
@@ -2473,7 +2485,10 @@ local function BuildHub()
             b.label:SetPoint("RIGHT", b.off, "LEFT", -4, 0)
             b.label:SetWordWrap(false)
             b.tab = tab
-            for _, spec in ipairs(tab.subs or { tab }) do BuildPage(content, tab, spec, tab.key) end
+            for _, spec in ipairs(tab.subs or { tab }) do
+                parentOf[spec.key] = tab.key
+                lazy[spec.key] = function() BuildPage(content, tab, spec, tab.key) end
+            end
             b:SetScript("OnClick", function() SelectTab(tab.key) end)
         end
     end

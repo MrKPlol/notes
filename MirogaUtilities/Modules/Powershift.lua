@@ -124,9 +124,7 @@ local function UpdateBearSpell()
     UpdateTravelDriver()
 end
 function ps.SetCancel(on)
-    if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-    MirogaUtilitiesDB.powershift = MirogaUtilitiesDB.powershift or {}
-    MirogaUtilitiesDB.powershift.noCancel = (not on) or nil
+    root.DB("MirogaUtilitiesDB", "powershift").noCancel = (not on) or nil
     UpdateBearSpell() -- waits for combat end if needed
 end
 function ps.CancelOn() return not NoCancel() end

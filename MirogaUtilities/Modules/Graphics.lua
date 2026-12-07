@@ -139,11 +139,7 @@ events:SetScript("OnEvent", function(self, event, addon)
         if addon ~= "MirogaUtilities" then return end
         self:UnregisterEvent("ADDON_LOADED")
         if root.Off("Graphics", self) then return end
-        if type(MirogaGraphicsDB) ~= "table" then MirogaGraphicsDB = {} end
-        local db = MirogaGraphicsDB
-        for key, value in pairs(gx.DEFAULTS) do
-            if db[key] == nil then db[key] = type(value) == "table" and {} or value end
-        end
+        local db = root.DB("MirogaGraphicsDB", nil, gx.DEFAULTS)
         gx.db = db
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         return

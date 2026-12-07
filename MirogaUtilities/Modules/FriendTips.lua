@@ -286,12 +286,7 @@ events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, name)
     if name == "MirogaUtilities" then
         if root.Off("FriendTips", self) then return end
-        if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-        MirogaUtilitiesDB.friendTips = MirogaUtilitiesDB.friendTips or {}
-        ft.db = MirogaUtilitiesDB.friendTips
-        for key, value in pairs(ft.DEFAULTS) do
-            if ft.db[key] == nil then ft.db[key] = value end
-        end
+        ft.db = root.DB("MirogaUtilitiesDB", "friendTips", ft.DEFAULTS)
     end
     if ft.db and ft.Hook() then self:UnregisterEvent("ADDON_LOADED") end
 end)

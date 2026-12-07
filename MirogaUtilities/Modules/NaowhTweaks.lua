@@ -397,15 +397,15 @@ end
 --
 -- Naowh has no reputation bar: EllesmereUI's own one (EllesmereEAB_RepBar)
 -- fades together with it, over either both show. EUI sets its alpha on every
--- update, so a SetAlpha hook puts ours back. The mouse is checked ten times a
--- second while the bars are hidden (EUI's bar may not take the mouse, so no
--- OnEnter), every frame while they fade or show.
+-- update, so a SetAlpha hook puts ours back. No polling while hidden: OnEnter
+-- of either bar wakes the fade (EUI's bar gets mouse motion only, clicks still
+-- go through it); while shown or fading the mouse is checked every frame, and
+-- the watch stops once both are hidden again.
 nt.XP_FADE = 0.15
 
 local xpHooked, xpWatch, xpAlpha = false, nil, 1
-local alphaHooked = {}
+local alphaHooked, enterHooked = {}, {}
 local settingAlpha = false
-local IDLE_CHECK = 0.1
 
 local function XPBar() return _G.NaowhForeverXPBar end
 
@@ -445,18 +445,24 @@ local function KeepAlpha(self)
     settingAlpha = false
 end
 
-local idle = 0
 local function Step(_, elapsed)
-    if xpAlpha == 0 then
-        idle = idle + elapsed
-        if idle < IDLE_CHECK then return end
-    end
-    idle = 0
     local want = (not On() or MouseOverAny()) and 1 or 0
     local a = xpAlpha
     if a < want then a = math.min(want, a + elapsed / nt.XP_FADE)
     elseif a > want then a = math.max(want, a - elapsed / nt.XP_FADE) end
     if a ~= xpAlpha then Apply(a) end
+    if a == 0 and want == 0 then xpWatch:SetScript("OnUpdate", nil) end
+end
+
+local function Wake()
+    if On() and xpWatch then xpWatch:SetScript("OnUpdate", Step) end
+end
+nt.WakeXPBar = Wake
+
+local function HookEnter(f)
+    if enterHooked[f] or not f.HookScript then return end
+    enterHooked[f] = true
+    f:HookScript("OnEnter", Wake)
 end
 
 function nt.SyncXPBar()
@@ -471,9 +477,14 @@ function nt.SyncXPBar()
         alphaHooked[rep] = true
         hooksecurefunc(rep, "SetAlpha", KeepAlpha)
     end
+    if bar then HookEnter(bar) end
+    if rep then
+        -- EUI's bar may not take the mouse: motion only, so OnEnter fires
+        if rep.SetMouseMotionEnabled then pcall(rep.SetMouseMotionEnabled, rep, true) end
+        HookEnter(rep)
+    end
     if On() then
-        if not MouseOverAny() then Apply(0) end
-        xpWatch:SetScript("OnUpdate", Step)
+        if MouseOverAny() then Wake() else Apply(0); xpWatch:SetScript("OnUpdate", nil) end
     else
         xpWatch:SetScript("OnUpdate", nil)
         Apply(1)

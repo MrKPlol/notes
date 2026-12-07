@@ -105,12 +105,7 @@ events:SetScript("OnEvent", function(self, event, arg1, arg2)
         if arg1 ~= "MirogaUtilities" then return end
         self:UnregisterEvent("ADDON_LOADED")
         if root.Off("LoginQuiet", self) then return end
-        if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-        MirogaUtilitiesDB.loginQuiet = MirogaUtilitiesDB.loginQuiet or {}
-        local db = MirogaUtilitiesDB.loginQuiet
-        for key, value in pairs(lq.DEFAULTS) do
-            if db[key] == nil then db[key] = value end
-        end
+        local db = root.DB("MirogaUtilitiesDB", "loginQuiet", lq.DEFAULTS)
         lq.db = db
         -- addons that load after this one print during the rest of loading
         Start()

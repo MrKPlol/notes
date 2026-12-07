@@ -414,11 +414,7 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(self, event, addon)
     if event == "ADDON_LOADED" and addon == "MirogaUtilities" then
         if root.Off("VendorCoin", self) then return end -- one switch with the vendor coin, which draws the hourglass
-        if type(MirogaStockpileDB) ~= "table" then MirogaStockpileDB = {} end
-        local db = MirogaStockpileDB
-        for key, value in pairs(sp.DEFAULTS) do
-            if db[key] == nil then db[key] = type(value) == "table" and {} or value end
-        end
+        local db = root.DB("MirogaStockpileDB", nil, sp.DEFAULTS)
         sp.db = db
     elseif event == "PLAYER_LOGIN" then
         HookTooltips()

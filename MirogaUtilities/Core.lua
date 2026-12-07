@@ -23,7 +23,6 @@ root.MODULES = {
     { key = "AutoMark", label = "Auto mark", desc = "Raid marks on your own group." },
     { key = "RollList", label = "Loot rolls", desc = "Need-style: a line under every Need/Greed window, the full list slides out on mouseover, the window stays after you pick, roll history." },
     { key = "FriendTips", label = "Friend tooltips", desc = "Class, level, faction and zone with icons when you hover a friend." },
-    { key = "PetTips", label = "Pet tooltips", desc = "Hunters: the pet abilities a tameable beast teaches, in its tooltip: new, learned or blocked (data: Pet Abilities Forever)." },
     { key = "WeeklyReminder", label = "Weekly reminder", desc = "Pix Xizzix's weekly: pick-up and turn-in lines, bosses in the quest log, loot alert; Winterspring daily; rep quests (Wintersaber, Timbermaw, Argent Dawn, Cenarion, Thorium): turn-ins to the next standing, rep bar tooltip, auto accept/turn-in, map pin." },
     { key = "PvPWeekly", label = "PvP weeklies", desc = "Field of Honor quests next to the Honor tab (H): what is open, the rank they get you to, the rest to the weekly cap; reminder and map pin." },
     { key = "MailHelper", label = "Mail helper", desc = "Your other character as recipient, and a subject on every mail." },
@@ -32,7 +31,6 @@ root.MODULES = {
     { key = "NaowhProfiles", label = "Naowh installer profiles", desc = "The NaowhUI installer imports into a profile you pick per character (gear in the installer), not always into \"Naowh\"; other characters keep theirs." },
     { key = "UpdateMerge", label = "Update merge", desc = "New NaowhUI in the folder: your own settings kept, the rest updated." },
     { key = "LayerHost", label = "LayerSwap host", desc = "LayerSwap's Host off after login, unless you turned it on yourself." },
-    { key = "Flips", label = "AH flips", desc = "Flips tab in the auction house: items that dipped today and what they should sell for tomorrow (Auctionator prices)." },
     { key = "AHBridge", label = "AH bridge", desc = "One Auctionator scan for all: Naowh reads and keeps Auctionator's prices." },
     { key = "TownExtras", label = "Town map extras", desc = "Mailboxes, auction houses, banks and trainers Naowh's town map is missing (Wowhead Forever data)." },
     { key = "Sparkle", label = "Sparkle", desc = "Big glow on the ore, herb, chest or quest object your Interact key would use (Lueur-style). Turns Naowh Glimmer off." },
@@ -63,8 +61,7 @@ end
 function root.Stopped(key) return root.offNow and root.offNow[key] or false end
 
 function root.SetModule(key, on)
-    if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-    MirogaUtilitiesDB.off = MirogaUtilitiesDB.off or {}
+    root.DB("MirogaUtilitiesDB", "off")
     MirogaUtilitiesDB.off[key] = (not on) or nil
 end
 
@@ -91,13 +88,7 @@ root.CHAR_SHARED = { KPFlagPlatesDB = { "entries" }, MirogaVendorDB = { "rates",
     MirogaUtilitiesDB = { "mailChars", "sparkleCVars" },
     MirogaWeatherDB = { "saved", "low", "byAuto" }, MirogaGraphicsDB = { "saved" } }
 
-local function DeepCopy(t)
-    if type(t) ~= "table" then return t end
-    local c = {}
-    for k, v in pairs(t) do c[k] = DeepCopy(v) end
-    return c
-end
-root.DeepCopy = DeepCopy
+local DeepCopy = root.DeepCopy   -- DB.lua
 
 local swap = CreateFrame("Frame")
 swap:RegisterEvent("ADDON_LOADED")

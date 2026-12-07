@@ -37,8 +37,7 @@ end
 
 function np.SetTarget(name)
     name = Trim(name)
-    if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-    MirogaUtilitiesDB.naowhProfile = name ~= "" and name or nil
+    root.DB("MirogaUtilitiesDB").naowhProfile = name ~= "" and name or nil
     local I = np.I
     if I and I.Catalog then I.Catalog.ProfileName = np.Target() end
 end
@@ -262,13 +261,37 @@ end
 
 -- ---------------------------------------------------------------------------
 
+-- everything the hooks above call or replace; a NaowhUI update that renames
+-- one of them turns the module off with a note instead of an error
+function np.Missing(I, SE)
+    local function F(t, k) return type(t) == "table" and type(t[k]) == "function" end
+    local A, K, T = I.Actions, I.Kit, I.Theme
+    local need = {
+        { "Setup.CompleteSetup", F(SE, "CompleteSetup") }, { "Setup.FailSetup", F(SE, "FailSetup") },
+        { "Setup.BigWigs", F(SE, "BigWigs") },
+        { "Installer.Actions", F(A, "LoadState") and F(A, "Load") and F(A, "Record") },
+        { "Installer.Catalog", type(I.Catalog) == "table" },
+        { "Installer settings", F(I, "BuildSettings") and F(I, "RenderSettings") },
+        { "Installer.Kit", F(K, "Caption") and F(K, "TextButton") and F(K, "Label") and F(K, "Panel") and F(K, "Border") and F(K, "Color") },
+        { "Installer.Theme", type(T) == "table" and type(T.Colors) == "table" and type(T.Fonts) == "table" },
+        { "NaowhUI locale", type(NaowhUI[2]) == "table" },
+    }
+    for _, n in ipairs(need) do if not n[2] then return n[1] end end
+end
+
 function np.Hook()
     if np.hooked then return true end
+    if np.broken then return false end
     local nui = NUI()
     if not (nui and nui.GetModule) then return false end
     local okI, I = pcall(nui.GetModule, nui, "Installer")
     local okS, SE = pcall(nui.GetModule, nui, "Setup")
-    if not (okI and okS and I and SE and I.Actions and I.Catalog and I.BuildSettings) then return false end
+    if not (okI and okS and type(I) == "table" and type(SE) == "table") then return false end
+    local missing = np.Missing(I, SE)
+    if missing then
+        np.broken = "NaowhUI changed (" .. missing .. "), installer left alone"
+        return false
+    end
     np.I, np.hooked = I, true
     Steps(nui, SE, I)
     Switching(I)

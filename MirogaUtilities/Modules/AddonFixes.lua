@@ -225,12 +225,7 @@ events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, name)
     if event == "ADDON_LOADED" and name == "MirogaUtilities" then
         if root.Off("AddonFixes", self) then return end
-        if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-        MirogaUtilitiesDB.addonFixes = MirogaUtilitiesDB.addonFixes or {}
-        af.db = MirogaUtilitiesDB.addonFixes
-        for key, value in pairs(af.DEFAULTS) do
-            if af.db[key] == nil then af.db[key] = value end
-        end
+        af.db = root.DB("MirogaUtilitiesDB", "addonFixes", af.DEFAULTS)
         -- switches of fixes that were dropped (wim, happycamper, naowh ...)
         for key in pairs(af.db) do
             if af.DEFAULTS[key] == nil then af.db[key] = nil end

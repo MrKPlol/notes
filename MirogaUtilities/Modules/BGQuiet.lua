@@ -139,12 +139,7 @@ events:SetScript("OnEvent", function(self, event, addon)
         if addon ~= "MirogaUtilities" then return end
         self:UnregisterEvent("ADDON_LOADED")
         if root.Off("BGQuiet", self) then return end
-        if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
-        MirogaUtilitiesDB.bgQuiet = MirogaUtilitiesDB.bgQuiet or {}
-        local db = MirogaUtilitiesDB.bgQuiet
-        for key, value in pairs(bq.DEFAULTS) do
-            if db[key] == nil then db[key] = value end
-        end
+        local db = root.DB("MirogaUtilitiesDB", "bgQuiet", bq.DEFAULTS)
         db.diag = nil -- 1.63: the join diagnosis is gone
         bq.db = db
         if AddFilter then
