@@ -23,15 +23,22 @@ local issecret = issecretvalue or function() return false end
 function nt.OtherDruid()
     local n = GetNumGroupMembers() or 0
     if n <= 1 then return false end
-    local raid = IsInRaid()
-    for i = 1, raid and n or n - 1 do
-        local unit = (raid and "raid" or "party") .. i
-        if not UnitIsUnit(unit, "player") then
-            local _, class = UnitClass(unit)
+    -- no unit comparison (UnitIsUnit can be secret): party1-4 never include
+    -- you, and the raid roster's class token is plain, so druids are counted
+    if not IsInRaid() then
+        for i = 1, n - 1 do
+            local _, class = UnitClass("party" .. i)
             if class and not issecret(class) and class == "DRUID" then return true end
         end
+        return false
     end
-    return false
+    local _, mine = UnitClass("player")
+    local druids = 0
+    for i = 1, n do
+        local _, _, _, _, _, class = GetRaidRosterInfo(i)
+        if class and not issecret(class) and class == "DRUID" then druids = druids + 1 end
+    end
+    return druids > (mine == "DRUID" and 1 or 0)
 end
 
 function nt.PlayerHas(spells)

@@ -661,6 +661,12 @@ local function BuildEventsPage(page)
     MenuRow(page, "Feign Death sound", "Shown in the warnings box (Text page).", ct.ALERT_SOUNDS,
         function() return ct.AlertSound("fd") end,
         function(v) ct.SetAlertSound("fd", v); ct.PlayAlertSound(v) end)
+    ToggleRow(page, "Feign Death worked", "Hunters: green note once every mob dropped you after Feign Death.",
+        function() return o().fdOk ~= false end,
+        function(v) o().fdOk = v and true or false end)
+    MenuRow(page, "Feign Death OK sound", "Shown in the warnings box (Text page).", ct.ALERT_SOUNDS,
+        function() return ct.AlertSound("fdok") end,
+        function(v) ct.SetAlertSound("fdok", v); ct.PlayAlertSound(v) end)
 
     Section(page, "Colors")
     local slots = ct.COLOR_SLOTS
@@ -702,6 +708,17 @@ end
 
 -- ---------------------------------------------------------------------------
 -- flagged players: the list
+
+StaticPopupDialogs["MIROGA_FINISH_UPDATE"] = {
+    text = "Finish the NaowhUI %s update?%s",
+    button1 = YES,
+    button2 = NO,
+    OnAccept = function(_, fn) fn() end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
 
 StaticPopupDialogs["MIROGA_CLEAR_FLAGS"] = {
     text = "Remove ALL flagged players from the list?",
@@ -967,8 +984,18 @@ local function BuildWeatherPage(page)
     SliderRow(page, "Low level", "0 = no weather, 3 = full storm. Changes apply at once while low is on.",
         0, 3, 1, function() return db().level end, function(v) wx.SetLevel(v) end,
         function(v) return tostring(v) end)
+    ToggleRow(page, "Clear view", "Also off while low: Forever's storm particles and screen veil, and the volumetric fog. " ..
+        "Low level 0 + Clear view = no weather at all.",
+        function() return db().clearView ~= false end, function(v) wx.SetClearView(v) end)
 
     Section(page, "Automatic")
+    ToggleRow(page, "In heavy weather", "Low while the weather is at least as strong as set below, anywhere; back when it calms.",
+        function() return db().autoWeather ~= false end, function(v) wx.SetAuto("autoWeather", v) end)
+    for _, t in ipairs({ 1, 2, 3, 4 }) do
+        SliderRow(page, wx.TYPES[t] .. " from", "0.05 = every " .. strlower(wx.TYPES[t]) .. ", 1 = only the strongest.",
+            0.05, 1, 0.05, function() return (db().thresholds or wx.DEFAULTS.thresholds)[t] end,
+            function(v) wx.SetThreshold(t, v) end, function(v) return ("%.2f"):format(v) end)
+    end
     ToggleRow(page, "In storm zones", "Low while you are in a zone on the list, back when you leave.",
         function() return db().autoZones end, function(v) wx.SetAuto("autoZones", v) end)
     ToggleRow(page, "In battlegrounds", "Low inside every battleground, back when you leave.",
@@ -988,15 +1015,47 @@ local function BuildWeatherPage(page)
     ButtonBar(page, { { "Add current zone", 150, function() wx.AddCurrentZone() end } })
     Note(page, "Zone names as the game shows them, split by commas. Switch it off by hand inside a zone and it stays off until you leave.")
 
+    Section(page, "Storms seen")
+    local logRow = Row(page, "Strongest weather per zone", nil, 120)
+    local logText = Text(logRow, 12)
+    logText:SetPoint("TOPLEFT", 14, -30)
+    logText:SetPoint("RIGHT", -14, 0)
+    logText:SetJustifyH("LEFT")
+    logText:SetJustifyV("TOP")
+    page.refreshers[#page.refreshers + 1] = function()
+        local lines = {}
+        for zone, types in pairs(db().log or {}) do
+            local best, bt = 0, nil
+            for t, i in pairs(types) do if i > best then best, bt = i, t end end
+            if bt then lines[#lines + 1] = { zone = zone, t = bt, i = best } end
+        end
+        table.sort(lines, function(a, b) return a.i > b.i end)
+        local out = {}
+        for n = 1, math.min(#lines, 8) do
+            local l = lines[n]
+            out[#out + 1] = ("%s  |cff888888%s %.2f|r"):format(l.zone, wx.TYPES[l.t] or "?", l.i)
+        end
+        logText:SetText(#out > 0 and table.concat(out, "\n") or "|cff888888Nothing yet: the log fills as you travel.|r")
+    end
+    ButtonBar(page, {
+        { "Add heavy zones", 150, function()
+            if wx.AddHeavyZones() == 0 then Say("No new zone above the thresholds.") end
+            page:Refresh()
+        end },
+        { "Clear log", 100, function() wx.db.log = {}; page:Refresh() end },
+    })
+
     Section(page, "Status")
-    local row = Row(page, "Now in the game", "weatherDensity right now, and the value \"off\" brings back.")
+    local row = Row(page, "Now in the game", "Weather here, weatherDensity, and the value \"off\" brings back.")
     local status = Text(row, 13, ACCENT, MONO ~= nil)
     status:SetPoint("RIGHT", -14, 0)
     status:SetJustifyH("RIGHT")
     page.refreshers[#page.refreshers + 1] = function()
         local now = wx.Current()
         local back = db().saved and db().saved.weatherDensity
-        status:SetText((now and tostring(now) or "?") .. (wx.IsLow() and back and ("|cff888888  (back: " .. back .. ")|r") or ""))
+        local t, i = wx.CurrentWeather()
+        local here = wx.TYPES[t] and ("%s %.2f  ·  "):format(wx.TYPES[t], i) or "Clear  ·  "
+        status:SetText(here .. (now and tostring(now) or "?") .. (wx.IsLow() and back and ("|cff888888  (back: " .. back .. ")|r") or ""))
     end
 
     ButtonBar(page, {
@@ -1007,7 +1066,7 @@ local function BuildWeatherPage(page)
             if not ok then Say("Game Menu > Options > Keybindings > AddOns.") end
         end },
     })
-    Note(page, "Key: Keybindings > AddOns > |cff" .. ACCENT_HEX .. "Weather: low / back|r. Fog from the zone's lighting may stay; particles go.")
+    Note(page, "Key: Keybindings > AddOns > |cff" .. ACCENT_HEX .. "Weather: low / back|r. Clear view takes particles, veil and volumetric fog; plain distance fog from the zone's lighting stays.")
     page:Finish()
 end
 
@@ -1735,6 +1794,15 @@ local function BuildMergePage(page)
         if not p then
             Note(page, "Up to date. Put a new NaowhUI into the AddOns folder and log in: this page opens by itself " ..
                 "and shows only what you changed yourself.")
+            local u = um.db and um.db.undo
+            if u and u.base then
+                ButtonRow(page, "Undo finish", "Back to NaowhUI " .. tostring(u.base.version) ..
+                    " as base: merge the profiles you skipped, then Finish again.", "Undo", function()
+                        if um.Undo() then Say("Update open again.") end
+                        reviews = {}
+                        Rebuild()
+                    end)
+            end
             page:Finish()
             return
         end
@@ -1753,13 +1821,20 @@ local function BuildMergePage(page)
         if #review.errors == 0 then Lines(review, um.Apply) end
 
         Section(page, "Done with every profile?")
+        local open = {}
+        for _, n in ipairs(um.ProfileNames()) do if not p.applied[n] then open[#open + 1] = n end end
+        local function finish()
+            local ok, err = um.Finish()
+            if not ok then Say("|cffff5050" .. tostring(err) .. "|r"); return end
+            Say("NaowhUI " .. tostring(p.version) .. " is now your base.")
+            reviews = {}
+            Rebuild()
+        end
         ButtonRow(page, "Finish update", "NaowhUI " .. tostring(p.version) ..
-            " becomes the base for the next update. Profiles not applied keep their settings.", "Finish", function()
-                local ok, err = um.Finish()
-                if not ok then Say("|cffff5050" .. tostring(err) .. "|r"); return end
-                Say("NaowhUI " .. tostring(p.version) .. " is now your base.")
-                reviews = {}
-                Rebuild()
+            " becomes the base for the next update. " .. (#open > 0 and ("|cffff9030Not applied yet: " ..
+            table.concat(open, ", ") .. "|r") or "Every profile is done."), "Finish", function()
+                local warn = #open > 0 and ("\n\n|cffff9030Not applied yet: " .. table.concat(open, ", ") .. "|r") or ""
+                StaticPopup_Show("MIROGA_FINISH_UPDATE", tostring(p.version), warn, finish)
             end, true)
         page:Finish()
     end

@@ -133,20 +133,17 @@ local function CalendarScan(E)
     if not (C_Calendar and C_Calendar.GetNumDayEvents and C_Calendar.GetDayEvent and C_Calendar.GetMonthInfo
         and C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime) then return nil end
     local t = GetTime and GetTime() or 0
-    -- the game loads the calendar only when asked; ask again now and then until the event shows up
-    if C_Calendar.OpenCalendar and (not askedAt or t - askedAt > 60) then askedAt = t; C_Calendar.OpenCalendar() end
+    -- the game loads the calendar only when asked: once, and again at most every 5 min while the event is not
+    -- found
+    if C_Calendar.OpenCalendar and (not askedAt or t - askedAt > 300) then askedAt = t; C_Calendar.OpenCalendar() end
     local now = C_DateAndTime.GetCurrentCalendarTime()
     if not now then return nil end
-    -- point the calendar at this month (offsets count from the month it is set to, which is
-    -- undefined until the calendar window was opened once); left alone while that window is open
-    local base = 0
-    if C_Calendar.SetAbsMonth and not (CalendarFrame and CalendarFrame:IsShown()) then
-        C_Calendar.SetAbsMonth(now.month, now.year)
-    else
-        local shown = C_Calendar.GetMonthInfo(0)
-        if not shown then return nil end
-        base = (now.year - shown.year) * 12 + (now.month - shown.month)
-    end
+    -- offsets count from the month the calendar is set to. Never SetAbsMonth: it changes that shared state
+    -- for every addon and fires CALENDAR_UPDATE_EVENT_LIST synchronously (other addons' handlers, and ours,
+    -- ran inside it: C stack overflow with HappyCamper + Attune). Measure the shown month instead.
+    local shown = C_Calendar.GetMonthInfo(0)
+    if not shown then return nil end
+    local base = (now.year - shown.year) * 12 + (now.month - shown.month)
     for m = 0, 1 do
         local info = C_Calendar.GetMonthInfo(base + m)
         local from = m == 0 and math.max(1, now.monthDay - 1) or 1
@@ -162,16 +159,16 @@ local function CalendarScan(E)
     end
 end
 
--- the bar asks every second: scan at most once a minute (every 10 s while nothing is found)
+-- the bar asks every second: a found event is kept until it is over (or the calendar changes), a miss is
+-- scanned again after a minute
 local function CalendarNext(E)
     local t = GetTime and GetTime() or 0
-    if cachedAt and t - cachedAt < (cached and 60 or 10) then
-        if cached then return cached[1], cached[2], cached[3] end
-        return nil
-    end
+    if cached and Minute(C_DateAndTime.GetCurrentCalendarTime()) < cached[2] then return cached[1], cached[2], cached[3] end
+    if not cached and cachedAt and t - cachedAt < 60 then return nil end
     cached, cachedAt = CalendarScan(E), t
     if cached then return cached[1], cached[2], cached[3] end
 end
+function ns.CalendarChanged() cached, cachedAt = nil, nil end
 
 function ns.ExtravaganzaState()
     local E = ns.FISH and ns.FISH.EXTRAVAGANZA
@@ -204,7 +201,8 @@ function ns.ExtravaganzaText(noWinners) -- (the event view shows the winners in 
     else
         return nil
     end
-    local route, water = ns.RouteText(), ns.WaterText()
+    -- water walking matters at the water: from an hour before the start (an aura scan, every second)
+    local route, water = ns.RouteText(), (state == "on" or mins <= 60) and ns.WaterText() or nil
     return line .. (route and ("\n" .. route) or "") .. (water and ("\n" .. water) or "")
 end
 
@@ -344,6 +342,7 @@ function ns.RouteToggle()
         Point(E, E.route[1])
     end
     ns.RouteTick()
+    if ns.EventSchedule then ns.EventSchedule() end
 end
 
 function ns.RouteTick()
@@ -391,13 +390,62 @@ function ns.RouteText()
     return ("Route: school %d/%d, %d yd - click: off"):format(rt.idx, #R, math.floor(rt.dist))
 end
 
-ns.Listen("CHAR_READY", function()
-    if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, function() pcall(ns.RouteTick) end) end
+-- Timers only around the event: the route ticks every second while it is on (or you started it by hand);
+-- otherwise one timer wakes up at the next moment that matters (10 min before, start, end; at most an hour
+-- away) and also gives Fishing.lua's event alert its turn (ns.OnEventWake).
+local routeTicker, wakeTimer
+local function RouteRunning(on)
+    if on and not routeTicker and C_Timer.NewTicker then
+        routeTicker = C_Timer.NewTicker(1, function() pcall(ns.RouteTick) end)
+    elseif not on and routeTicker then
+        routeTicker:Cancel()
+        routeTicker = nil
+        pcall(ns.RouteTick) -- (clears the waypoint)
+    end
+end
+
+function ns.EventSchedule()
+    if wakeTimer then wakeTimer:Cancel(); wakeTimer = nil end
+    local ok, state, mins = pcall(ns.ExtravaganzaState)
+    if not ok then state, mins = nil, nil end
+    RouteRunning(rt.manual or state == "on")
+    if ns.ListenCalls then ns.ListenCalls(state == "on" or (state == "next" and mins ~= nil and mins <= 10)) end
+    if ns.OnEventWake then pcall(ns.OnEventWake) end
+    local wait = 3600
+    if state == "on" and mins then wait = mins * 60 + 5
+    elseif state == "next" and mins then wait = (mins > 10 and (mins - 10) or mins) * 60 + 5 end
+    if not (C_Timer and C_Timer.NewTimer) then return end
+    wakeTimer = C_Timer.NewTimer(math.max(5, math.min(3600, wait)), ns.EventSchedule)
+end
+
+ns.Listen("CHAR_READY", function() ns.EventSchedule() end)
+-- another addon or the calendar window changed the list: rescan once, a moment later, never inside the event
+-- (it is synchronous and can fire from inside someone else's calendar call)
+local recheck = false
+ns.On("CALENDAR_UPDATE_EVENT_LIST", function()
+    if cached or recheck then return end -- a found event stays valid until it ends
+    recheck = true
+    C_Timer.After(2, function()
+        recheck = false
+        ns.CalendarChanged()
+        ns.EventSchedule()
+    end)
 end)
 
-for _, e in ipairs({ "CHAT_MSG_MONSTER_YELL", "CHAT_MSG_MONSTER_SAY", "CHAT_MSG_MONSTER_EMOTE",
-    "CHAT_MSG_RAID_BOSS_EMOTE", "CHAT_MSG_SYSTEM" }) do
-    ns.On(e, function(text, sender) ns.ExtravaganzaCall(e, text, sender) end)
+-- the announcers' lines matter only around the event: listened to from 10 min before until it ends
+-- (ns.EventSchedule switches them), not every chat line of the week
+local CALLS = { "CHAT_MSG_MONSTER_YELL", "CHAT_MSG_MONSTER_SAY", "CHAT_MSG_MONSTER_EMOTE",
+    "CHAT_MSG_RAID_BOSS_EMOTE", "CHAT_MSG_SYSTEM" }
+local callFrame = CreateFrame("Frame")
+callFrame:SetScript("OnEvent", function(_, e, text, sender)
+    local ok, err = pcall(ns.ExtravaganzaCall, e, text, sender)
+    if not ok then geterrorhandler()(err) end
+end)
+function ns.ListenCalls(on)
+    for _, e in ipairs(CALLS) do
+        if on then pcall(callFrame.RegisterEvent, callFrame, e) else callFrame:UnregisterEvent(e) end
+    end
+    ns.callsOn = on and true or false
 end
 
 -- ---------------------------------------------------------------------------

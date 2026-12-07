@@ -1,10 +1,15 @@
 -- Weather switch: one click (or key) drops the weather to a low level, the
 -- next click puts your old values back. Forever still has the old weather
 -- CVars (weatherDensity 0-3, plus RAIDweatherDensity for the raid graphics
--- preset). Rain, snow and sand particles scale with them; fog that comes
--- from the zone's lighting may stay.
+-- preset). Forever's new storms (Weather.db2 566-635) are "particulates" with a
+-- screen veil (OverrideOpacity 0.65-0.9) that weatherDensity does not reach:
+-- "Clear view" also turns off particulatesEnabled and the volumetric fog
+-- (volumeFog, volumeFogLevel), each with its RAID twin (names from Wow.exe).
 --
--- Automatic: low in listed zones and in battlegrounds, back when you leave.
+-- Automatic: low in listed zones, in battlegrounds and while the real weather
+-- (C_Weather.GetCurrentWeather on WEATHER_CHANGED, not secret) is at least as
+-- strong as the threshold for its type; back when it ends or you leave.
+-- Every storm seen is logged per zone, so the heavy zones can be added.
 -- Switching it off by hand inside such a place holds until you leave it.
 --
 -- The game writes CVars to Config.wtf itself, so "low" survives a relog.
@@ -14,10 +19,20 @@ local wx = {}
 root.Weather = wx
 
 local CVARS = { "weatherDensity", "RAIDweatherDensity" }
+-- Clear view: value while low (absent on a client = skipped)
+local CLEAR = {
+    particulatesEnabled = 0, RAIDparticulatesEnabled = 0,
+    volumeFog = 0, RAIDvolumeFog = 0, volumeFogLevel = 0, RAIDvolumeFogLevel = 0,
+}
+wx.CLEAR = CLEAR
+-- Enum.WeatherType: 0 clear, 1 rain, 2 snow, 3 sandstorm, 4 miscellaneous
+wx.TYPES = { [1] = "Rain", [2] = "Snow", [3] = "Sandstorm", [4] = "Storm" }
 wx.DEFAULTS = {
     low = false, byAuto = false, level = 0, saved = {},
-    autoZones = true, autoBG = true,
-    zones = "Dun Morogh, Winterspring, Tanaris, Silithus",
+    autoZones = true, autoBG = true, autoWeather = true, clearView = true,
+    thresholds = { [1] = 0.75, [2] = 0.5, [3] = 0.5, [4] = 0.5 },
+    log = {}, -- zone -> { [type] = strongest intensity seen }
+    zones = "Dun Morogh, Winterspring, Tanaris, Silithus, Elwynn Forest",
 }
 
 BINDING_NAME_MIROGA_WEATHER = "Weather: low / back"
@@ -50,17 +65,25 @@ local function Apply(low, reason)
     local db = wx.db
     if not db or low == db.low then return true end
     local failed
-    for _, name in ipairs(CVARS) do
+    local function Switch(name, lowValue)
         if low then
             local value = Get(name)
             if value then
                 db.saved[name] = value
-                if not Set(name, db.level) then failed = name end
+                if not Set(name, lowValue) then failed = name end
             end
         else
             local value = db.saved[name]
-            if value and not Set(name, value) then failed = name end
+            if value then
+                if not Set(name, value) then failed = name end
+                db.saved[name] = nil
+            end
         end
+    end
+    for _, name in ipairs(CVARS) do Switch(name, db.level) end
+    -- back: every CVar that was saved (also Clear view ones, if it was switched off meanwhile)
+    for name, value in pairs(CLEAR) do
+        if (low and db.clearView) or (not low and db.saved[name]) then Switch(name, value) end
     end
     if failed then
         root.Say("The game refused to change " .. failed .. ". Try again out of combat.")
@@ -68,7 +91,7 @@ local function Apply(low, reason)
         return false
     end
     db.low = low
-    local back = db.saved[CVARS[1]] or "?"
+    local back = (low and db.saved[CVARS[1]]) or Get(CVARS[1]) or "?"
     local why = reason and (" (" .. reason .. ")") or ""
     if low then
         root.Say(("Weather |cff%slow|r%s. Back to %s with your weather key or /mu."):format(root.ACCENT_HEX, why, back))
@@ -97,6 +120,62 @@ function wx.CurrentZone()
     return GetRealZoneText() or ""
 end
 
+-- the real weather: type (0-4), intensity (0-1); 0, 0 when the game won't say
+function wx.CurrentWeather()
+    local ok, info = pcall(C_Weather and C_Weather.GetCurrentWeather)
+    if not ok or type(info) ~= "table" then return 0, 0 end
+    local t, i = info.type, info.intensity
+    if issecretvalue and (issecretvalue(t) or issecretvalue(i)) then return 0, 0 end
+    return tonumber(t) or 0, tonumber(i) or 0
+end
+
+-- "Sandstorm 0.80" when the weather now is at least its type's threshold
+local function HeavyWeather()
+    local t, i = wx.CurrentWeather()
+    local name = wx.TYPES[t]
+    local limit = wx.db.thresholds[t]
+    if name and limit and i > 0 and i >= limit - 0.001 then return ("%s %.2f"):format(name, i) end
+end
+
+-- strongest weather per zone, for the hub's list of storm zones
+local function Log()
+    local t, i = wx.CurrentWeather()
+    local zone = wx.CurrentZone()
+    if not wx.TYPES[t] or i <= 0 or zone == "" then return end
+    local entry = wx.db.log[zone] or {}
+    wx.db.log[zone] = entry
+    if i > (entry[t] or 0) then entry[t] = i end
+end
+wx.Log = Log
+
+-- zones from the log whose storms reached the threshold and are not on the list yet
+function wx.HeavyZones()
+    local listed, out = {}, {}
+    for _, name in ipairs(wx.ZoneList()) do listed[strlower(name)] = true end
+    for zone, types in pairs(wx.db and wx.db.log or {}) do
+        for t, i in pairs(types) do
+            local limit = wx.db.thresholds[t]
+            if limit and i >= limit - 0.001 and not listed[strlower(zone)] then
+                out[#out + 1] = zone
+                break
+            end
+        end
+    end
+    table.sort(out)
+    return out
+end
+
+function wx.AddHeavyZones()
+    local add = wx.HeavyZones()
+    if #add == 0 then return 0 end
+    local list = wx.ZoneList()
+    for _, zone in ipairs(add) do list[#list + 1] = zone end
+    wx.SetZones(table.concat(list, ", "))
+    root.Say("Added: " .. table.concat(add, ", ") .. ".")
+    Changed()
+    return #add
+end
+
 -- the place that wants low weather right now, or nil
 local function AutoPlace()
     local db = wx.db
@@ -112,13 +191,17 @@ local function AutoPlace()
             end
         end
     end
+    if db.autoWeather then return HeavyWeather() end
 end
 
 function wx.Evaluate()
     local db = wx.db
     if not db then return end
+    Log()
     local place = AutoPlace()
-    if place ~= suppressed then suppressed = nil end
+    -- a storm's strength label changes with the weather: suppression holds per zone
+    local where = place and (place:match("^%a+ %d") and wx.CurrentZone() or place)
+    if where ~= suppressed then suppressed = nil end
     if place then
         if not db.low and not suppressed then
             if Apply(true, place) then db.byAuto = true end
@@ -137,7 +220,10 @@ function wx.SetLow(low)
     if Apply(low) then
         db.byAuto = false
         -- off by hand inside an auto place: leave it off until you go
-        if not low then suppressed = AutoPlace() end
+        if not low then
+            local place = AutoPlace()
+            suppressed = place and (place:match("^%a+ %d") and wx.CurrentZone() or place)
+        end
     end
 end
 
@@ -154,6 +240,28 @@ function wx.SetLevel(level)
     if db.low then
         for _, name in ipairs(CVARS) do Set(name, level) end
     end
+end
+
+-- Clear view on/off; while low it applies at once (back values kept for the way back)
+function wx.SetClearView(on)
+    local db = wx.db
+    if not db then return end
+    db.clearView = on
+    if not db.low then return end
+    for name, value in pairs(CLEAR) do
+        if on and db.saved[name] == nil then
+            local old = Get(name)
+            if old then db.saved[name] = old; Set(name, value) end
+        elseif not on and db.saved[name] then
+            Set(name, db.saved[name]); db.saved[name] = nil
+        end
+    end
+end
+
+function wx.SetThreshold(t, v)
+    if not wx.db then return end
+    wx.db.thresholds[t] = v
+    wx.Evaluate()
 end
 
 function wx.SetAuto(key, value)
@@ -198,9 +306,13 @@ events:SetScript("OnEvent", function(self, event, addon)
         for key, value in pairs(wx.DEFAULTS) do
             if db[key] == nil then db[key] = type(value) == "table" and {} or value end
         end
+        for t, v in pairs(wx.DEFAULTS.thresholds) do
+            if type(db.thresholds[t]) ~= "number" then db.thresholds[t] = v end
+        end
         wx.db = db
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+        pcall(self.RegisterEvent, self, "WEATHER_CHANGED")
         return
     end
     wx.Evaluate()

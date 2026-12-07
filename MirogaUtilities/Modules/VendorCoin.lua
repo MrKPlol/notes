@@ -91,8 +91,7 @@ end
 -- a.verdict: "vendor" (red), "amount" (amber) or false (AH wins)
 function vc.Analyze(itemLink, have)
     if type(itemLink) ~= "string" or not Auctionator_OK() then return nil end
-    local stackSize = select(8, GetItemInfo(itemLink))
-    local sellPrice = select(11, GetItemInfo(itemLink))
+    local _, _, _, _, _, _, _, stackSize, _, _, sellPrice = GetItemInfo(itemLink)
     if sellPrice == nil then return nil end
     if sellPrice <= 0 then return false end
     local ok, ah = pcall(Auctionator.API.v1.GetAuctionPriceByItemLink, CALLER, itemLink)
@@ -135,17 +134,22 @@ end
 -- a bag slot: "hold" (green hourglass), "vendor" (red coin), "amount"
 -- (amber coin), false, or nil when the item data is not loaded yet.
 -- Only the item counts, never the slot: all its stacks look the same.
+-- verdict per item link: every bag redraw (each loot) asks for every slot, so the answer is kept
+-- until the prices or the settings change (vc.Refresh clears it); not-yet-loaded items are not kept
+local verdicts = {}
 local function Mark(itemLink, isBound)
     local sp = root.Stockpile
     if sp and sp.IsHeld(itemLink) then return "hold" end
     local db = vc.db
     if not db or not db.enabled then return false end
     if isBound and not db.bound then return false end
+    local v = verdicts[itemLink]
+    if v ~= nil then return v end
     local a = vc.Analyze(itemLink, 1)
     if a == nil then return nil end
-    if not a then return false end
-    if a.verdict == "amount" and not db.amber then return false end
-    return a.verdict
+    v = (a and not (a.verdict == "amount" and not db.amber)) and a.verdict or false
+    verdicts[itemLink] = v
+    return v
 end
 vc.Mark = Mark
 
@@ -359,6 +363,12 @@ local function HookBlizzard()
         if not hooked[frame] and frame.UpdateItems then
             hooked[frame] = true
             hooksecurefunc(frame, "UpdateItems", UpdateFrame)
+            -- late item data matters only while a bag shows (it fires thousands of times in an AH scan)
+            frame:HookScript("OnShow", function() vc.events:RegisterEvent("GET_ITEM_INFO_RECEIVED") end)
+            frame:HookScript("OnHide", function()
+                for f in pairs(hooked) do if f:IsShown() then return end end
+                vc.events:UnregisterEvent("GET_ITEM_INFO_RECEIVED")
+            end)
         end
     end
 end
@@ -394,6 +404,7 @@ end
 -- refresh after a scan or a settings change
 
 function vc.Refresh()
+    wipe(verdicts)
     if usingBaganator then
         if Baganator.API.RequestItemButtonsRefresh then Baganator.API.RequestItemButtonsRefresh() end
     else
@@ -495,6 +506,7 @@ end
 -- ---------------------------------------------------------------------------
 
 local events = CreateFrame("Frame")
+vc.events = events
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(self, event, addon)
@@ -515,13 +527,12 @@ events:SetScript("OnEvent", function(self, event, addon)
             pcall(Auctionator.API.v1.RegisterForDBUpdate, CALLER, vc.Refresh)
         end
         self:RegisterEvent("AUCTION_HOUSE_SHOW")
-        -- Baganator retries by itself when an item is not cached yet
-        if not usingBaganator then self:RegisterEvent("GET_ITEM_INFO_RECEIVED") end
+        -- (GET_ITEM_INFO_RECEIVED: only while a Blizzard bag shows, see HookBlizzard; Baganator retries by itself)
     elseif event == "AUCTION_HOUSE_SHOW" then
         C_Timer.After(1, MeasureDeposit)
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         -- vendor prices of uncached items arrive later; one refresh per burst
-        if not self.pending and (not ContainerFrameUtil_IsAnyBagOpen or ContainerFrameUtil_IsAnyBagOpen()) then
+        if not self.pending then
             self.pending = true
             C_Timer.After(0.5, function()
                 self.pending = false

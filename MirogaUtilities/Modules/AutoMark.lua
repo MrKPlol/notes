@@ -284,6 +284,22 @@ function am.Apply(announce)
     end
     button:SetAttribute("macrotext", table.concat(lines, "\n"))
     icons:SetText(table.concat(marks, " "))
+    -- No restriction active (combat, encounter, PvP match ...): SetRaidTarget is allowed then
+    -- (HasRestrictions only blocks while one is active), so the marks go on by themselves. Only
+    -- missing ones: the current mark is readable here, so nothing is toggled off. Should Forever
+    -- block it after all (ADDON_ACTION_BLOCKED), the button takes over for this session.
+    if #missing > 0 and not am.directBlocked and type(SetRaidTarget) == "function"
+        and not (root.Restricted and root.Restricted()) then
+        for _, m in ipairs(missing) do
+            if pcall(SetRaidTarget, m[1], m[2]) then
+                local guid = UnitGUID(m[1])
+                if guid and not issecret(guid) then am.applied[guid] = m[2] end
+            end
+        end
+        button:Hide()
+        if announce then Say("Marks set.") end
+        return false, "direct"
+    end
     -- pop up only when someone still needs a mark, or on a manual check
     if #missing == 0 and not announce then
         button:Hide()
@@ -340,6 +356,12 @@ events:SetScript("OnEvent", function(self, event, arg)
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("GROUP_ROSTER_UPDATE")
         self:RegisterEvent("RAID_TARGET_UPDATE")
+        self:RegisterEvent("ADDON_ACTION_BLOCKED")
+    elseif event == "ADDON_ACTION_BLOCKED" then
+        if arg == "MirogaUtilities" and not am.directBlocked then
+            am.directBlocked = true
+            if not InCombatLockdown() then am.Apply(false) end
+        end
     elseif event == "RAID_TARGET_UPDATE" then
         if button:IsShown() then am.Apply(false) end -- all on: hide
     elseif event == "PLAYER_ENTERING_WORLD" then

@@ -534,15 +534,30 @@ local function EndLook()
     looked, lookToken = false, nil
     if MouselookStop and (not IsMouselooking or IsMouselooking()) then MouselookStop() end
 end
+local lookWatch = CreateFrame and CreateFrame("Frame")
+if lookWatch then
+    lookWatch:SetScript("OnEvent", function(self, _, button)
+        if button ~= "RightButton" then return end
+        self:UnregisterAllEvents()
+        if lookToken == self.token then EndLook() end
+    end)
+end
 local function StartLook()
     if looked or not MouselookStart or (IsMouselooking and IsMouselooking()) then return end
     looked = true
     MouselookStart()
     local token = {}
     lookToken = token
+    -- the right button's release ends it: GLOBAL_MOUSE_UP, registered only while looking; a slow look
+    -- stays as a safety net (should the event not come while the mouse is captured)
+    local every = 0.1
+    if lookWatch and pcall(lookWatch.RegisterEvent, lookWatch, "GLOBAL_MOUSE_UP") then
+        lookWatch.token, every = token, 0.5
+    end
     local function Watch()
         if lookToken ~= token then return end
-        if RightHeld() then return C_Timer.After(0.1, Watch) end
+        if RightHeld() then return C_Timer.After(every, Watch) end
+        if lookWatch then lookWatch:UnregisterAllEvents() end
         EndLook()
     end
     C_Timer.After(0.1, Watch)
@@ -936,16 +951,13 @@ local function UpdateMark()
         if f.bob and f.bob.Play then f.bob:Play() end
     end
 end
--- while the line is out: a look now and then too (the events say when the nameplate comes and goes)
+-- the soft target and nameplate events say when the bobber is ready and its plate comes and goes;
+-- one more look when the line has surely landed (no polling while it is out)
 local function WatchMark()
     local token = {}
     markToken = token
-    local function Tick()
-        if markToken ~= token then return end
-        UpdateMark()
-        if fishing then C_Timer.After(0.25, Tick) end
-    end
-    Tick()
+    UpdateMark()
+    C_Timer.After(LAND + 0.1, function() if markToken == token then UpdateMark() end end)
 end
 ns.On("PLAYER_SOFT_INTERACT_CHANGED", function() UpdateMark() end)
 ns.On("NAME_PLATE_UNIT_ADDED", function() UpdateMark() end)
@@ -1978,16 +1990,24 @@ Build = function()
         GameTooltip:Show()
     end
 
-    local elapsed, keyCheck = 0, 0
-    -- (the fishing key follows a mount, a swim, the pole coming off at once)
+    local elapsed = 0
+    -- (the fishing key follows a mount, a swim, a taxi, death, the pole and the key bindings at once: a state
+    -- driver reads the conditions in the game's own code - swimming has no event - and the rest come as events;
+    -- the once-a-second look below is only a safety net)
     f:HookScript("OnShow", function() ApplyKeys() end)
     f:HookScript("OnHide", function() ApplyKeys() end)
+    local watch = CreateFrame("Frame")
+    watch:SetScript("OnAttributeChanged", function(_, name) if name == "state-fishok" then ApplyKeys() end end)
+    if RegisterStateDriver then RegisterStateDriver(watch, "fishok", "[mounted][swimming][flying][dead][vehicleui] no; yes") end
+    watch:SetScript("OnEvent", function() ApplyKeys() end)
+    for _, e in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "UPDATE_BINDINGS", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED" }) do
+        pcall(watch.RegisterEvent, watch, e)
+    end
     f:SetScript("OnUpdate", function(self, dt)
-        keyCheck = keyCheck + dt
-        if keyCheck >= 0.1 then keyCheck = 0; ApplyKeys() end
         elapsed = elapsed + dt
         if elapsed < 1 then return end
         elapsed = 0
+        ApplyKeys()
         Second()
         self:Refresh()
     end)
@@ -2083,8 +2103,10 @@ Build = function()
             self.skillBar:SetProgress(0)
             self.skillUp:SetText("")
         end
-        -- the zone
+        -- the zone (measured only when it changes: the bar refreshes every second)
         local zid = ns.FishZoneHere()
+        if zid ~= self.zoneFor or showZone ~= self.zoneShown then
+        self.zoneFor, self.zoneShown = zid, showZone
         local zPath, _, zFlags = self.zone:GetFont()
         self.zone:SetFont(zPath or STANDARD_TEXT_FONT, 10, zFlags or "") -- (back to its size first)
         local firstFish
@@ -2111,6 +2133,7 @@ Build = function()
         local function ZoneWide() return (self.zone.GetUnboundedStringWidth and self.zone:GetUnboundedStringWidth() or self.zone:GetStringWidth()) or 0 end
         if firstFish and ZoneWide() > CW then self.zone:SetText(("Here: %s"):format(firstFish)) end
         if firstFish and ZoneWide() > CW then self.zone:SetText(firstFish) end
+        end
         -- the session
         local value, list = Totals()
         local secs = session and math.max(time() - session.start, 60) or 0
@@ -2202,7 +2225,7 @@ Build = function()
         h = math.floor(h + 0.5)
         if math.abs((self:GetHeight() or 0) - h) > 0.5 then self:SetHeight(h) end
     end
-    ns.Listen("LANGUAGE_CHANGED", function() if f:IsShown() then f:Refresh() end end)
+    ns.Listen("LANGUAGE_CHANGED", function() f.zoneFor = false; if f:IsShown() then f:Refresh() end end)
     f:Hide()
     return f
 end
@@ -2545,7 +2568,6 @@ ns.On("PLAYER_LOGIN", function()
     ReadFishing()
     UpdateCast()
     if ns.FishVeilWatch then ns.FishVeilWatch() end
-    if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(30, function() ns.FishEventAlert() end) end
 end)
 
 ns.On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
@@ -2588,6 +2610,8 @@ function ns.FishAlert(kind, test)
 end
 
 -- the Fishing Extravaganza: ten minutes before, and as it starts - once each, with the sound (/mu > Fishing)
+-- called by AnglerCore's event timer (10 min before, at the start), not by a ticker of its own
+function ns.OnEventWake() ns.FishEventAlert() end
 function ns.FishEventAlert()
     if not (On() and ns.settings.fishSndEvent == true and ns.ExtravaganzaState) then return end
     local ok, state, mins = pcall(ns.ExtravaganzaState)
@@ -2813,10 +2837,14 @@ end
 local function VeilWanted()
     local mode = On() and ns.settings.fishHideUI or "never"
     if mode ~= "line" and mode ~= "bar" then return false end
-    if Combat() or (UnitAffectingCombat and UnitAffectingCombat("player"))
-        or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) or PanelOpen() then return false end
-    if mode == "line" then return fishing or (lastCastEnd > 0 and GetTime() - lastCastEnd < LINE_GRACE) end
-    return wantShown and bar ~= nil and bar:IsShown() and PoleOn()
+    -- the cheap part first: away from the water this is all the 5-a-second look does
+    if mode == "line" then
+        if not (fishing or (lastCastEnd > 0 and GetTime() - lastCastEnd < LINE_GRACE)) then return false end
+    elseif not (wantShown and bar ~= nil and bar:IsShown() and PoleOn()) then
+        return false
+    end
+    return not (Combat() or (UnitAffectingCombat and UnitAffectingCombat("player"))
+        or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) or PanelOpen())
 end
 local function Keepers()
     -- (the bobber's mark too: it hangs on the screen, not on the bobber's nameplate)

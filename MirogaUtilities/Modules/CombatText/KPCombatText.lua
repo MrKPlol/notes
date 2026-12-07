@@ -273,8 +273,9 @@ local DEFAULTS = {
     blizzSelf = false,    -- Blizzard's own self combat text next to ours
     worldFont = true,     -- our font for Blizzard's damage numbers over enemies too
     fdAlert = true,       -- hunters: Feign Death resisted -> Alerts box (FeignWatch.lua)
+    fdOk = true,          -- hunters: Feign Death worked (every mob dropped you) -> Alerts box, green
 }
-local FLAGS = { "critPop", "fades", "schoolColors", "schoolIcons", "blizzSelf", "worldFont", "fdAlert" }
+local FLAGS = { "critPop", "fades", "schoolColors", "schoolIcons", "blizzSelf", "worldFont", "fdAlert", "fdOk" }
 local LIMITS = {
     scale = { 0.5, 2.5 }, lifetime = { 0.5, 5 }, distance = { 0, 400 }, window = { 0, 2 },
 }
@@ -1066,7 +1067,7 @@ ns.ALERT_SOUNDS = {
 -- the sound chosen for one kind of warning ("fd", ...); 1.71.2's single choice is the default
 function ns.AlertSound(warning)
     local o = savedOptions()
-    return o.alertSounds[warning] or o.alertSound or "raid"
+    return o.alertSounds[warning] or (warning == "fdok" and "none") or o.alertSound or "raid"
 end
 function ns.SetAlertSound(warning, value) savedOptions().alertSounds[warning] = value end
 

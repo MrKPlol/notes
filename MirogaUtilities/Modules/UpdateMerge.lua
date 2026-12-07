@@ -543,8 +543,62 @@ function um.Finish()
         end
     end
     if type(NaowhUIDB) == "table" and type(NaowhUIDB.global) == "table" then NaowhUIDB.global.version = pkg.version end
+    um.db.undo = { base = um.db.base, pending = um.db.pending, at = time() } -- Finish clicked too early: um.Undo
     um.db.base = pkg
     um.db.pending = nil
+    um.ClearCache()
+    return true
+end
+
+-- back to the old base: the update is pending again, profiles already applied stay done
+-- (NaowhUI's records stay on the new version; Finish sets them again)
+-- ---------------------------------------------------------------------------
+-- The Naowh package (base, undo copy) is ~90 % of the saved file as a plain
+-- table. Saved as one string instead: Forever's own C_EncodingUtil (CBOR,
+-- Deflate, Base64), unpacked once at load. Packed only when the round trip
+-- gives the same table back, else it stays plain.
+local function Same(a, b)
+    if type(a) ~= type(b) then return false end
+    if type(a) ~= "table" then return a == b end
+    for k, v in pairs(a) do if not Same(v, b[k]) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+local function Unpack(z)
+    local E = C_EncodingUtil
+    local ok, t = pcall(function()
+        return E.DeserializeCBOR(E.DecompressString(E.DecodeBase64(z)))
+    end)
+    return ok and type(t) == "table" and t or nil
+end
+function um.Pack(t)
+    local E = C_EncodingUtil
+    if type(t) ~= "table" or not (E and E.SerializeCBOR and E.CompressString and E.EncodeBase64) then return nil end
+    local ok, z = pcall(function() return E.EncodeBase64(E.CompressString(E.SerializeCBOR(t))) end)
+    if not ok or type(z) ~= "string" or not Same(Unpack(z), t) then return nil end
+    return z
+end
+function um.UnpackDB(db)
+    if type(db.baseZ) == "string" then db.base = Unpack(db.baseZ) or db.base end
+    if type(db.undo) == "table" and type(db.undo.baseZ) == "string" then
+        db.undo.base = Unpack(db.undo.baseZ) or db.undo.base
+        db.undo.baseZ = nil
+    end
+    db.baseZ = nil
+end
+function um.PackDB(db)
+    local z = um.Pack(db.base)
+    if z then db.baseZ, db.base = z, nil end
+    local u = db.undo
+    z = type(u) == "table" and um.Pack(u.base)
+    if z then u.baseZ, u.base = z, nil end
+end
+
+um.UNDO_DAYS = 7
+function um.Undo()
+    local u = um.db and um.db.undo
+    if not (u and u.base) then return false end
+    um.db.base, um.db.pending, um.db.undo = u.base, u.pending, nil
     um.ClearCache()
     return true
 end
@@ -708,10 +762,18 @@ events:SetScript("OnEvent", function(self, event, addon)
         local db = type(MirogaUpdateMergeDB) == "table" and MirogaUpdateMergeDB or {}
         MirogaUpdateMergeDB = db
         db.keep, db.seeded, db.skipVersion = nil, nil, nil   -- the old keep list: yours is found by itself now
+        -- the undo copy doubles the base in the saved file: kept 7 days
+        if type(db.undo) == "table" then
+            db.undo.at = db.undo.at or time()
+            if time() - db.undo.at > um.UNDO_DAYS * 86400 then db.undo = nil end
+        end
+        um.UnpackDB(db)
         um.db = db
+        events:RegisterEvent("PLAYER_LOGOUT")
         return
     end
     if not um.db then return end
+    if event == "PLAYER_LOGOUT" then um.PackDB(um.db); return end
     C_Timer.After(3, function()
         local function run()
             local ok, err = pcall(um.OnLogin)

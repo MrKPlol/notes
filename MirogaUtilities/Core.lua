@@ -36,10 +36,10 @@ root.MODULES = {
     { key = "AHBridge", label = "AH bridge", desc = "One Auctionator scan for all: Naowh reads and keeps Auctionator's prices." },
     { key = "TownExtras", label = "Town map extras", desc = "Mailboxes, auction houses, banks and trainers Naowh's town map is missing (Wowhead Forever data)." },
     { key = "Sparkle", label = "Sparkle", desc = "Big glow on the ore, herb, chest or quest object your Interact key would use (Lueur-style). Turns Naowh Glimmer off." },
-    { key = "Weather", label = "Weather", desc = "One key: storms low, again: your weather back." },
+    { key = "Weather", label = "Weather", desc = "Heavy weather and listed zones: weather, fog and particles off; again: your weather back." },
     { key = "Graphics", label = "Graphics", desc = "Hidden graphics values (grass, sharpening, gamma) written after every login." },
     { key = "BGQuiet", label = "BG quiet", desc = "In battlegrounds: BugSack muted, join lines, crafting lines, channel notices and \"+\" spam hidden." },
-    { key = "AddonFixes", label = "Addon fixes", desc = "ProcDoc errors stopped at the source; EllesmereUI plates with two tanks." },
+    { key = "AddonFixes", label = "Addon fixes", desc = "ProcDoc errors stopped at the source; EllesmereUI plates with two tanks; Baganator item borders." },
     { key = "CombatLog", label = "Combat log", desc = "Timestamps, friend/foe names and school colors in both combat log tabs, after every login." },
     { key = "LoginQuiet", label = "Login quiet", desc = "No addon spam in the chat after login or reload." },
 }
@@ -84,8 +84,12 @@ root.CHAR_SCOPE = {
     "MirogaUtilitiesDB", "KPCombatTextDB", "KPFlagPlatesDB", "MirogaAutoMarkDB", "MirogaWeatherDB",
     "MirogaVendorDB", "MirogaStockpileDB", "MirogaGraphicsDB",
 }
+-- CVars live in Config.wtf for the whole account: what a module saved before
+-- changing one (to put it back) is shared too, or the next character takes
+-- the changed value for yours
 root.CHAR_SHARED = { KPFlagPlatesDB = { "entries" }, MirogaVendorDB = { "rates", "minDeposit" },
-    MirogaUtilitiesDB = { "mailChars" } }
+    MirogaUtilitiesDB = { "mailChars", "sparkleCVars" },
+    MirogaWeatherDB = { "saved", "low", "byAuto" }, MirogaGraphicsDB = { "saved" } }
 
 local function DeepCopy(t)
     if type(t) ~= "table" then return t end
@@ -126,7 +130,11 @@ swap:SetScript("OnEvent", function(self, event, name)
                 local cdb = MirogaCharDB
                 for _, var in ipairs(root.CHAR_SCOPE) do
                     if type(_G[var]) == "table" then
-                        cdb.data[var] = _G[var]
+                        -- shared keys live in the account file only, not once more per character
+                        local mine = {}
+                        for k, v in pairs(_G[var]) do mine[k] = v end
+                        for _, key in ipairs(root.CHAR_SHARED[var] or {}) do mine[key] = nil end
+                        cdb.data[var] = mine
                         _G[var] = DeepCopy(_G[var])
                     end
                 end
@@ -136,6 +144,25 @@ swap:SetScript("OnEvent", function(self, event, name)
 end)
 
 root.CombatText, root.FlagPlates = {}, {}
+
+-- ---------------------------------------------------------------------------
+-- addon restrictions: Forever says itself which one is on (Combat, Encounter,
+-- ChallengeMode, PvPMatch, Map, Chat). HasRestrictions functions (SetRaidTarget,
+-- PlaceBid ...) work while none of them is active; restricted values are secret.
+-- root.Restricted() = any active, root.Restricted("PvPMatch") = that one.
+function root.Restricted(kind)
+    local ra = C_RestrictedActions
+    local types = Enum and Enum.AddOnRestrictionType
+    if not (ra and ra.IsAddOnRestrictionActive and types) then return InCombatLockdown() end
+    if kind then
+        local t = types[kind]
+        return t ~= nil and ra.IsAddOnRestrictionActive(t) == true
+    end
+    for _, t in pairs(types) do
+        if ra.IsAddOnRestrictionActive(t) then return true end
+    end
+    return false
+end
 
 -- ---------------------------------------------------------------------------
 -- slash commands: everything lives in the window. Only flagging the target
@@ -169,21 +196,3 @@ if addFilter then
     end)
 end
 
--- ---------------------------------------------------------------------------
--- Group Finder "Create Listing" (LFGListFrame.EntryCreation, skinned by EUI):
--- the playstyle starts on "Competitive" instead of "Playstyle required".
--- Only a new listing with an empty choice; editing a listing or a manual pick
--- stays as it is. Search filters are untouched.
-local function DefaultPlaystyle()
-    if not LFGListEntryCreation_Show then return end
-    hooksecurefunc("LFGListEntryCreation_Show", function(panel)
-        local styles = Enum.LFGEntryGeneralPlaystyle
-        if not styles or C_LFGList.HasActiveEntryInfo() then return end
-        if panel.generalPlaystyle and panel.generalPlaystyle ~= styles.None then return end
-        LFGListEntryCreation_OnPlayStyleSelectedInternal(panel, styles.FunSerious)
-        if panel.PlayStyleDropdown then panel.PlayStyleDropdown:GenerateMenu() end
-    end)
-end
-if EventUtil and EventUtil.ContinueOnAddOnLoaded then
-    EventUtil.ContinueOnAddOnLoaded("Blizzard_GroupFinder", DefaultPlaystyle)
-end

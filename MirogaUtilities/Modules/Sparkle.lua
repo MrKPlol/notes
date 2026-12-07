@@ -51,7 +51,12 @@ end
 local function ApplyCVars()
     if InCombatLockdown() then sp.pending = true return end
     sp.pending = nil
-    saved = saved or {}
+    -- kept in the saved variables (account-wide, like the CVars): a crash without logout keeps your values
+    if not saved then
+        if type(MirogaUtilitiesDB) ~= "table" then MirogaUtilitiesDB = {} end
+        if type(MirogaUtilitiesDB.sparkleCVars) ~= "table" then MirogaUtilitiesDB.sparkleCVars = {} end
+        saved = MirogaUtilitiesDB.sparkleCVars
+    end
     for name, value in pairs(CVARS) do SetCVar(name, value) end
     SetCVar("SoftTargetInteractRange", db().range)
     sp.gate = nil
@@ -74,6 +79,7 @@ local function RestoreCVars()
     for name, value in pairs(saved) do
         if value then pcall(C_CVar.SetCVar, name, value) end
     end
+    for k in pairs(saved) do saved[k] = nil end -- all back: the next login saves afresh
 end
 
 -- Naowh Glimmer off: it puts its own CVars back and stops
@@ -304,6 +310,9 @@ events:SetScript("OnEvent", function(self, event)
     elseif event == "PLAYER_LOGOUT" then
         RestoreCVars()
         return
+    elseif (event == "NAME_PLATE_UNIT_ADDED" or event == "NAME_PLATE_UNIT_REMOVED")
+        and not sp.gate and not (glow and glow:IsShown()) then
+        return -- every plate in a city: only the soft target's plate matters, and it needs the gate open
     end
     Update()
 end)

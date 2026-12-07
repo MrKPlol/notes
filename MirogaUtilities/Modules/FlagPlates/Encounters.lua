@@ -177,6 +177,19 @@ local function OnHonorGain(msg)
     if entry then CountKill(entry) end
 end
 
+-- PARTY_KILL (Forever: attackerGUID, targetGUID, no combat log needed): a killing blow by you or your
+-- group, on anyone, honorable or not. Secret where unit identity is restricted (battlegrounds, arenas):
+-- there the honor line and the target path below still count. CountKill drops doubles within 30 s.
+local function OnPartyKill(attacker, target)
+    if not public(target) or type(target) ~= "string" or not target:find("^Player%-") then return end
+    local ok, _, _, _, _, _, name = pcall(GetPlayerInfoByGUID, target)
+    if not ok or not public(name) or type(name) ~= "string" or name == "" then return end
+    local base, surname = name:match("^([^%s%-]+)[%s%-]+(.+)$")
+    local entry = ns.Lookup(base or name, surname) or EntryByFirstName(base or name)
+    if entry then CountKill(entry) end
+end
+ns.OnPartyKill = OnPartyKill
+
 -- counts only the change alive -> dead, never a corpse you click on
 local targetAlive = false
 local function TargetDead()
@@ -246,7 +259,7 @@ end
 --  Events (registered once the saved list is loaded)
 -------------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
-ev:SetScript("OnEvent", function(_, event, arg1)
+ev:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "CHAT_MSG_COMBAT_HONOR_GAIN" then
         OnHonorGain(arg1)
     elseif event == "UNIT_HEALTH" then
@@ -255,6 +268,8 @@ ev:SetScript("OnEvent", function(_, event, arg1)
         OnTargetChanged()
     elseif event == "PLAYER_DEAD" then
         OnPlayerDead()
+    elseif event == "PARTY_KILL" then
+        OnPartyKill(arg1, arg2)
     end
 end)
 
@@ -268,6 +283,7 @@ function ns.InitEncounters()
     ev:RegisterUnitEvent("UNIT_HEALTH", "target")
     ev:RegisterEvent("PLAYER_TARGET_CHANGED")
     ev:RegisterEvent("PLAYER_DEAD")
+    pcall(ev.RegisterEvent, ev, "PARTY_KILL")
 end
 
 -- wipe every counter (the flagged list itself stays)
