@@ -577,16 +577,7 @@ events:SetScript("OnEvent", function(self, event, addon)
     if event == "ADDON_LOADED" then
         if addon == "MirogaUtilities" then
             if root.Off("NaowhTweaks", self) then return end
-            local db = MirogaUtilitiesDB
-            if type(db) ~= "table" then
-                db = {}
-                MirogaUtilitiesDB = db
-            end
-            db.naowh = type(db.naowh) == "table" and db.naowh or {}
-            for key, value in pairs(nt.DEFAULTS) do
-                if db.naowh[key] == nil then db.naowh[key] = value end
-            end
-            nt.db = db.naowh
+            nt.db = root.DB("MirogaUtilitiesDB", "naowh", nt.DEFAULTS)
         elseif addon == "NaowhForever_Combat" then
             Wrap()
         elseif addon == "NaowhForever_BiS" then

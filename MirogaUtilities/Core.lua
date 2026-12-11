@@ -10,6 +10,9 @@ local function Say(text)
 end
 root.Say = Say
 
+-- copper as gold/silver/copper with coin icons (rounded, never below 0)
+function root.Money(c) return GetMoneyString(math.max(0, math.floor(c + 0.5)), true) end
+
 -- ---------------------------------------------------------------------------
 -- module switchboard: MirogaUtilitiesDB.off[key] = true keeps a module from
 -- starting at the next login or reload. Every module asks once, in its own
@@ -18,21 +21,21 @@ root.Say = Say
 root.MODULES = {
     { key = "CombatText", label = "Combat text", desc = "Damage, heals, buffs and debuffs on you, in movable boxes." },
     { key = "Powershift", label = "Powershift", desc = "Form to form in one key press, travel form included." },
-    { key = "Angler", label = "Angler", desc = "Fishing bar: one key casts and catches, session numbers, gold, lures, gear." },
-    { key = "FlagPlates", label = "Flagged players", desc = "Turquoise nameplates, alerts and statistics for players on your list." },
+    { key = "Angler", label = "Fishing", desc = "Fishing bar: one key casts and catches, session numbers, gold, lures, gear." },
+    { key = "FlagPlates", label = "Players", desc = "Turquoise nameplates, alerts and statistics for players on your list." },
     { key = "AutoMark", label = "Auto mark", desc = "Raid marks on your own group." },
     { key = "RollList", label = "Loot rolls", desc = "Need-style: a line under every Need/Greed window, the full list slides out on mouseover, the window stays after you pick, roll history." },
     { key = "FriendTips", label = "Friend tooltips", desc = "Class, level, faction and zone with icons when you hover a friend." },
-    { key = "WeeklyReminder", label = "Weekly reminder", desc = "Pix Xizzix's weekly: pick-up and turn-in lines, bosses in the quest log, loot alert; Winterspring daily; rep quests (Wintersaber, Timbermaw, Argent Dawn, Cenarion, Thorium): turn-ins to the next standing, rep bar tooltip, auto accept/turn-in, map pin." },
+    { key = "WeeklyReminder", label = "Weekly & rep", desc = "Pix Xizzix's weekly: pick-up and turn-in lines, bosses in the quest log, loot alert; Winterspring daily; rep quests (Wintersaber, Timbermaw, Argent Dawn, Cenarion, Thorium): turn-ins to the next standing, rep bar tooltip, auto accept/turn-in, map pin." },
     { key = "PvPWeekly", label = "PvP weeklies", desc = "Field of Honor quests next to the Honor tab (H): what is open, the rank they get you to, the rest to the weekly cap; reminder and map pin." },
-    { key = "MailHelper", label = "Mail helper", desc = "Your other character as recipient, and a subject on every mail." },
+    { key = "MailHelper", label = "Mail", desc = "Your other character as recipient, and a subject on every mail." },
     { key = "VendorCoin", label = "Vendor coin & stockpile", desc = "Red coin when the vendor pays more than the AH; hold raid materials, cheap hints, snipes." },
     { key = "NaowhTweaks", label = "Naowh tweaks", desc = "Scrolls and buff drinks only in dungeons and raids." },
     { key = "NaowhProfiles", label = "Naowh installer profiles", desc = "The NaowhUI installer imports into a profile you pick per character (gear in the installer), not always into \"Naowh\"; other characters keep theirs." },
     { key = "UpdateMerge", label = "Update merge", desc = "New NaowhUI in the folder: your own settings kept, the rest updated." },
-    { key = "LayerHost", label = "LayerSwap host", desc = "LayerSwap's Host off after login, unless you turned it on yourself." },
+    { key = "LayerHost", label = "LayerSwap", desc = "LayerSwap's Host off after login, unless you turned it on yourself." },
     { key = "AHBridge", label = "AH bridge", desc = "One Auctionator scan for all: Naowh reads and keeps Auctionator's prices." },
-    { key = "TownExtras", label = "Town map extras", desc = "Mailboxes, auction houses, banks and trainers Naowh's town map is missing (Wowhead Forever data)." },
+    { key = "TownExtras", label = "Town map", desc = "Mailboxes, auction houses, banks and trainers Naowh's town map is missing (Wowhead Forever data)." },
     { key = "MountGear", label = "Mount gear", desc = "Riding items (feet, hands, trinket) on when you mount, your own back when you get off." },
     { key = "Sparkle", label = "Sparkle", desc = "Big glow on the ore, herb, chest or quest object your Interact key would use (Lueur-style). Turns Naowh Glimmer off." },
     { key = "Weather", label = "Weather", desc = "Heavy weather and listed zones: weather, fog and particles off; again: your weather back." },

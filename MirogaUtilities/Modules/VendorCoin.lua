@@ -156,7 +156,7 @@ vc.Mark = Mark
 -- ---------------------------------------------------------------------------
 -- words for the tooltip
 
-local function Money(c) return GetMoneyString(math.max(0, math.floor(c + 0.5)), true) end
+local Money = root.Money
 
 function vc.Details(a)
     local lines = {}

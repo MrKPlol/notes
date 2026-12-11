@@ -282,11 +282,6 @@ function ns.ExtravaganzaCall(event, text, sender)
     s.lastText, s.lastAt, s.n = text, t, s.n + 1
 end
 
--- the winners heard today, in order (names only where Riggle said one)
-function ns.ExtravaganzaWinnerNames()
-    local s = ns.db and ns.db.extraWin
-    return (s and s.day == date("%Y-%m-%d") and s.names) or {}
-end
 
 -- Tastyfish route: only while the Extravaganza is on and you are in Stranglethorn, Blizzard's waypoint arrow leads
 -- along FishData's route (north to south, then back); it moves to the next school once you are within 25 yd.

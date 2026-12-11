@@ -100,8 +100,6 @@ function ns.IconButton(parent, icon, size, onClick, tooltip, iconScale)
     b.icon = ns.Icon(b, icon, size * (iconScale or 0.55), C.muted)
     b.icon:SetPoint("CENTER")
     b.color = C.muted
-    function b:SetIcon(name) self.icon:SetTexture(ns.MEDIA .. name) end
-    function b:SetIconColor(c) self.color = c; self.icon:SetVertexColor(unpack(c)) end
     b:SetScript("OnEnter", function(self)
         self.bg:SetColor(C.hover)
         if self.color == C.muted then self.icon:SetVertexColor(unpack(C.text)) end

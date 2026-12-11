@@ -28,8 +28,7 @@ local function ItemCount(id)
 end
 local function SpellName(id)
     if not id then return nil end
-    if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
-    return GetSpellInfo and (GetSpellInfo(id)) or nil
+    return C_Spell.GetSpellName(id)
 end
 local function Combat() return InCombatLockdown and InCombatLockdown() end
 
@@ -204,11 +203,8 @@ end
 -- afterwards (unless you changed it yourself meanwhile). Kept in the saved data, so a crash puts them back
 -- at the next login.
 ---------------------------------------------------------------------------
-local function GetCV(k) return (C_CVar and C_CVar.GetCVar and C_CVar.GetCVar(k)) or (GetCVar and GetCVar(k)) end
-local function SetCV(k, v)
-    if C_CVar and C_CVar.SetCVar then return pcall(C_CVar.SetCVar, k, v) end
-    if SetCVar then return pcall(SetCVar, k, v) end
-end
+local function GetCV(k) return C_CVar.GetCVar(k) end
+local function SetCV(k, v) return pcall(C_CVar.SetCVar, k, v) end
 local function Same(a, b)
     if a == b then return true end
     local x, y = tonumber(a), tonumber(b)
@@ -383,17 +379,9 @@ local function FedLeft()
     local id = ns.FISH and ns.FISH.WELL_FED
     if not id then return nil end
     local exp
-    if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
-        local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
-        -- an aura's time can be a secret: checked before "or"
-        if ok and type(a) == "table" and not (ns.AnySecret and ns.AnySecret(a.expirationTime)) then exp = a.expirationTime or 0 end
-    elseif UnitBuff then
-        for i = 1, 40 do
-            local ok, name, _, _, _, _, e, _, _, _, spell = pcall(UnitBuff, "player", i)
-            if not ok or (ns.AnySecret and ns.AnySecret(name, spell, e)) or not name then break end --
-            if spell == id then exp = e or 0 break end
-        end
-    end
+    local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+    -- an aura's time can be a secret: checked before "or"
+    if ok and type(a) == "table" and not ns.AnySecret(a.expirationTime) then exp = a.expirationTime or 0 end
     if (ns.AnySecret and ns.AnySecret(exp)) or type(exp) ~= "number" then return nil end --
     if exp == 0 then return 900 end
     return math.max(0, math.floor(exp - GetTime()))
@@ -1582,7 +1570,7 @@ Build = function()
     book:SetPoint("RIGHT", close, "LEFT", -2, 0)
     book:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Angler")
+        GameTooltip:AddLine("Fishing")
         GameTooltip:AddLine("This session, your lifetime numbers, the fish around you and every fishing setting.", 1, 1, 1, true)
         GameTooltip:Show()
     end)

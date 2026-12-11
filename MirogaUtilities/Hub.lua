@@ -1508,7 +1508,7 @@ local function BuildStockpilePage(page)
     local header = Section(page, "Held items")
     local listTop = page.y
     local rows = {}
-    local function Money(c) return c and GetMoneyString(math.floor(c + 0.5), true) or "-" end
+    local function Money(c) return c and root.Money(c) or "-" end
 
     local function GetRow(i)
         if rows[i] then return rows[i] end
@@ -2133,7 +2133,7 @@ TABS = {
     { group = "QUESTS, FARMING & GOLD" },
     { key = "weeklies", label = "Weeklies & rep", icon = "Interface\\Icons\\INV_Misc_Bag_10", subs = {
         { key = "weekly", label = "Weekly & rep", module = "WeeklyReminder", sub = "Pix Xizzix's weekly, the Winterspring daily and rep quests: on screen, in tooltips and the quest log.", build = BuildWeeklyPage },
-        { key = "pvp", label = "PvP", module = "PvPWeekly", sub = "Field of Honor quests and your rank next to the Honor tab (H).", build = BuildPvPPage },
+        { key = "pvp", label = "PvP weeklies", module = "PvPWeekly", sub = "Field of Honor quests and your rank next to the Honor tab (H).", build = BuildPvPPage },
     } },
     { key = "mountgear", label = "Mount gear", icon = "Interface\\Icons\\Ability_Mount_RidingHorse", module = "MountGear",
         sub = "Riding items on when you mount, your own back when you get off.", build = BuildMountGearPage },
@@ -2161,8 +2161,8 @@ TABS = {
         { key = "towns", label = "Town map", module = "TownExtras", sub = "Missing mailboxes, auction houses, banks and trainers on Naowh's town map.", build = BuildTownsPage },
     } },
     { key = "chat", label = "Chat", icon = "Interface\\Icons\\INV_Misc_Note_02", subs = {
-        { key = "quiet", label = "Login", module = "LoginQuiet", sub = "No addon spam in the chat after login or /reload.", build = BuildQuietPage },
-        { key = "bgquiet", label = "Battlegrounds", module = "BGQuiet", sub = "Battlegrounds without error sounds and chat spam.", build = BuildBGQuietPage },
+        { key = "quiet", label = "Login quiet", module = "LoginQuiet", sub = "No addon spam in the chat after login or /reload.", build = BuildQuietPage },
+        { key = "bgquiet", label = "BG quiet", module = "BGQuiet", sub = "Battlegrounds without error sounds and chat spam.", build = BuildBGQuietPage },
         { key = "combatlog", label = "Combat log", module = "CombatLog", sub = "Timestamps, friend/foe names and school colors in both combat log tabs.", build = BuildCombatLogPage },
     } },
 }

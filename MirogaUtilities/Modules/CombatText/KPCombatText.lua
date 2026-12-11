@@ -287,9 +287,7 @@ end
 
 local function savedOptions()
     -- Saved variables arrive after this file runs; repair the table at use.
-    if type(KPCombatTextDB) ~= "table" then KPCombatTextDB = {} end
-    local o = KPCombatTextDB.options
-    if type(o) ~= "table" then o = {}; KPCombatTextDB.options = o end
+    local o = root.DB("KPCombatTextDB", "options")
     for key, limit in pairs(LIMITS) do
         if not finite(o[key]) then o[key] = DEFAULTS[key] end
         o[key] = math.min(limit[2], math.max(limit[1], o[key]))
@@ -388,7 +386,6 @@ local MAX_ACTIVE = 128
 local updater = CreateFrame("Frame")
 updater:Hide()
 
-if type(KPCombatTextDB) ~= "table" then KPCombatTextDB = {} end
 local streams = {}
 local DIRECTIONS = { up = { 0, 1 }, down = { 0, -1 }, left = { -1, 0 }, right = { 1, 0 } }
 local POINTS = { CENTER = true, TOP = true, BOTTOM = true, LEFT = true, RIGHT = true,
@@ -401,9 +398,7 @@ end
 local function savedStreams()
     -- WoW restores saved variables after executing addon files, so the load-time
     -- default alone cannot validate a persisted root. Recheck at first use.
-    if type(KPCombatTextDB) ~= "table" then KPCombatTextDB = {} end
-    if type(KPCombatTextDB.streams) ~= "table" then KPCombatTextDB.streams = {} end
-    return KPCombatTextDB.streams
+    return root.DB("KPCombatTextDB", "streams")
 end
 
 local function saveAnchor(stream)

@@ -7,7 +7,7 @@
 ## IconTexture: Interface\Icons\Ability_Druid_CatForm
 ## AddonCompartmentFunc: MirogaUtilities_OnCompartmentClick
 ## OptionalDeps: EllesmereUI, EllesmereUINameplates, NaowhUI, NaowhUI_EUI, NaowhForever, NaowhForever_Combat, NaowhForever_QoL, Plater, Auctionator, Baganator, LayerSwap
-## SavedVariables: MirogaUtilitiesDB, MirogaUpdateMergeDB, MirogaAutoMarkDB, MirogaWeatherDB, MirogaGraphicsDB, MirogaVendorDB, MirogaStockpileDB, MirogaFlipsDB, MirogaAnglerDB, MirogaTownLearnDB, KPCombatTextDB, KPFlagPlatesDB
+## SavedVariables: MirogaUtilitiesDB, MirogaUpdateMergeDB, MirogaAutoMarkDB, MirogaWeatherDB, MirogaGraphicsDB, MirogaVendorDB, MirogaStockpileDB, MirogaAnglerDB, MirogaTownLearnDB, KPCombatTextDB, KPFlagPlatesDB
 ## SavedVariablesPerCharacter: MirogaCharDB
 
 # Core

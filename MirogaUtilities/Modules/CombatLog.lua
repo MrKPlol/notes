@@ -86,8 +86,7 @@ local function BuildColors(old)
 end
 
 local function Loaded()
-    if C_AddOns and C_AddOns.IsAddOnLoaded then return C_AddOns.IsAddOnLoaded("Blizzard_CombatLog") end
-    return IsAddOnLoaded and IsAddOnLoaded("Blizzard_CombatLog")
+    return C_AddOns.IsAddOnLoaded("Blizzard_CombatLog")
 end
 
 -- Forever locks C_CombatLog.ApplyFilterSettings for addons (ClearEventFilters

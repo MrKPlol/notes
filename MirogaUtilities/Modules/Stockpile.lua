@@ -324,7 +324,7 @@ end
 -- ---------------------------------------------------------------------------
 -- tooltip
 
-local function Money(c) return GetMoneyString(math.max(0, math.floor(c + 0.5)), true) end
+local Money = root.Money
 
 local function AddLines(tooltip)
     local db = sp.db

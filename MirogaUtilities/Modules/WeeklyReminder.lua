@@ -198,7 +198,7 @@ function wg.RepPlan(fac, d, done, daily)
     return plan
 end
 
--- the old one-faction name, still used by the tests and the daily line
+-- the Wintersaber plan in one call (for the tests)
 function wg.SaberPlan(d, done, daily) return wg.RepPlan(FAC_BY_ID[wg.SABER_FACTION], d, done, daily) end
 
 local function CurrentPlan(fac)
