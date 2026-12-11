@@ -1933,6 +1933,49 @@ local function BuildRollListPage(page)
     ToggleRow(page, "Hide roll spam", "Hides the pick and roll lines in chat. Who won stays.", opt("hideSpam"), set("hideSpam"))
 end
 
+-- mount gear: one box per slot, drag an item in from your bags
+local MOUNT_SLOT_NAMES = { [8] = "FeetSlot", [10] = "HandsSlot", [14] = "Trinket1Slot" }
+local MOUNT_SLOT_LABELS = { [8] = "Feet", [10] = "Hands", [14] = "Trinket 2" }
+local function BuildMountGearPage(page)
+    local mg = root.MountGear
+    Section(page, "Riding items")
+    for _, slot in ipairs(mg.SLOTS) do
+        local row = Row(page, MOUNT_SLOT_LABELS[slot], "Drag an item here from your bags. Click: what you wear there now. Right-click: empty.")
+        local b = CreateFrame("Button", nil, row)
+        b:SetSize(30, 30)
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        local icon = b:CreateTexture(nil, "ARTWORK")
+        icon:SetAllPoints()
+        local empty = select(2, GetInventorySlotInfo(MOUNT_SLOT_NAMES[slot]))
+        function b.Refresh()
+            local id = mg.Item(slot)
+            icon:SetTexture(id and C_Item.GetItemIconByID(id) or empty)
+            icon:SetDesaturated(not id)
+        end
+        local function Take(button)
+            local kind, id = GetCursorInfo()
+            if button == "RightButton" then id = nil
+            elseif kind == "item" then ClearCursor()
+            elseif not kind then id = GetInventoryItemID("player", slot)
+            else return end
+            if not mg.SetItem(slot, id) then root.Say("That item does not go in " .. MOUNT_SLOT_LABELS[slot] .. ".") end
+            b.Refresh()
+        end
+        b:SetScript("OnClick", function(_, button) Take(button) end)
+        b:SetScript("OnReceiveDrag", function() Take("LeftButton") end)
+        b:SetScript("OnEnter", function(self)
+            local id = mg.Item(slot)
+            if not id then return end
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:SetItemByID(id)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        Control(page, row, b)
+    end
+    Note(page, "Mount: the items above go on. Get off: what you wore there comes back. Not on flight paths; in combat it waits until combat ends.")
+end
+
 local function BuildLayerPage(page)
     local lh = root.LayerHost
     local function db() return lh.db or lh.DEFAULTS end
@@ -2093,6 +2136,8 @@ TABS = {
         { key = "weekly", label = "Weekly & rep", module = "WeeklyReminder", sub = "Pix Xizzix's weekly, the Winterspring daily and rep quests: on screen, in tooltips and the quest log.", build = BuildWeeklyPage },
         { key = "pvp", label = "PvP", module = "PvPWeekly", sub = "Field of Honor quests and your rank next to the Honor tab (H).", build = BuildPvPPage },
     } },
+    { key = "mountgear", label = "Mount gear", icon = "Interface\\Icons\\Ability_Mount_RidingHorse", module = "MountGear",
+        sub = "Riding items on when you mount, your own back when you get off.", build = BuildMountGearPage },
     { key = "sparkle", label = "Sparkle", icon = "Interface\\Icons\\INV_Misc_Gem_Pearl_04", module = "Sparkle", sub = "A big glow on the ore, herb, chest or quest object in front of you.", build = BuildSparklePage },
     { key = "angler", label = "Fishing", sub = "Settings for the fishing bar (it opens with a fishing pole).",
         icon = "Interface\\Icons\\Trade_Fishing", module = "Angler", build = BuildAnglerPage },
