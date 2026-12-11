@@ -1494,11 +1494,10 @@ local function BuildStockpilePage(page)
     input = Input(addRow, 300, "Shift-click an item here, or its ID", add)
     input:SetPoint("LEFT", 8, 0)
     -- shift-clicked links land in the focused edit box
-    if ChatEdit_InsertLink then
-        hooksecurefunc("ChatEdit_InsertLink", function(link)
-            if input:HasFocus() and link then input:SetText(link) end
-        end)
-    end
+    -- (Blizzard calls ChatFrameUtil.InsertLink; ChatEdit_InsertLink is only a deprecated alias)
+    hooksecurefunc(ChatFrameUtil, "InsertLink", function(link)
+        if input:HasFocus() and link then input:SetText(link) end
+    end)
     local addButton = FlatButton(addRow, "Hold", 70, function() add(input:GetText()) end, true)
     addButton:SetPoint("LEFT", input, "RIGHT", 6, 0)
     ButtonBar(page, {

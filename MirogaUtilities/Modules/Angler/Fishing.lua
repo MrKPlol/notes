@@ -15,6 +15,7 @@ local LURE_NAME = "MirogaUtilitiesFishLureButton"
 local FOOD_NAME = "MirogaUtilitiesFishFoodButton"
 local GEAR_NAME = "MirogaUtilitiesFishGearButton"
 local CAST_BINDING = "CLICK " .. CAST_NAME .. ":LeftButton"
+_G["BINDING_NAME_" .. CAST_BINDING] = "Angler: cast / catch"
 local IDLE_END = 180     -- seconds after your last cast: done fishing (sound and loot settings back, session ended)
                          -- (1.9.6: was 30 - the sounds came and went with every fish)
 local DOUBLE_CLICK = 0.45
@@ -88,9 +89,9 @@ end
 
 -- the lure on your pole: seconds left (nil without one)
 local function LureLeft()
-    if not (PoleOn() and GetWeaponEnchantInfo) then return nil end
-    local has, ms = GetWeaponEnchantInfo()
-    if has then return math.max(0, math.floor((ms or 0) / 1000)) end
+    if not PoleOn() then return nil end
+    local e = C_PaperDollInfo.GetTemporaryEnchantmentInfo(MAIN)
+    if e then return math.max(0, math.floor((e.remainingTimeMs or 0) / 1000)) end
 end
 
 -- a lure's line in FishData.lua: { item, bonus, minutes, skill }
@@ -1262,6 +1263,7 @@ function ns.ShowFishingBar(isManual)
     if isManual then manual, dismissed = true, false end
     wantShown = true
     ApplyShown()
+    if ns.FishVeilWatch then ns.FishVeilWatch() end
 end
 function ns.HideFishingBar(byUser)
     if byUser then dismissed = true end
@@ -2262,6 +2264,7 @@ ns.On("UNIT_SPELLCAST_CHANNEL_START", function(unit, _, spellID)
     if not info.skill then ReadFishing() end
     if not IsFishingSpell(spellID) then return end
     fishing = true
+    if ns.FishVeilWatch then ns.FishVeilWatch() end
     castAt = GetTime()
     reminded = 0
     Session()
@@ -2834,29 +2837,30 @@ local function PanelOpen()
     end
     return false
 end
-local function VeilWanted()
+-- the veil's time: casting (plus LINE_GRACE) or the bar wanted open; the watch runs only then
+local function VeilActive()
     local mode = On() and ns.settings.fishHideUI or "never"
-    if mode ~= "line" and mode ~= "bar" then return false end
-    -- the cheap part first: away from the water this is all the 5-a-second look does
-    if mode == "line" then
-        if not (fishing or (lastCastEnd > 0 and GetTime() - lastCastEnd < LINE_GRACE)) then return false end
-    elseif not (wantShown and bar ~= nil and bar:IsShown() and PoleOn()) then
-        return false
-    end
+    if mode == "line" then return fishing or (lastCastEnd > 0 and GetTime() - lastCastEnd < LINE_GRACE) end
+    return mode == "bar" and wantShown
+end
+local function VeilWanted()
+    if not VeilActive() then return false end
+    if ns.settings.fishHideUI == "bar" and not (bar ~= nil and bar:IsShown() and PoleOn()) then return false end
     return not (Combat() or (UnitAffectingCombat and UnitAffectingCombat("player"))
         or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) or PanelOpen())
+end
+local function ChatShown()
+    local chat = ns.settings.fishHideChat or "show"
+    return chat == "show" or ChatFrameUtil.GetActiveWindow() ~= nil or (chat == "whisper" and GetTime() < chatUntil)
 end
 local function Keepers()
     -- (the bobber's mark too: it hangs on the screen, not on the bobber's nameplate)
     local list = { bar, recap, markFrame, _G.GameTooltip, _G.ItemRefTooltip }
-    local chat = ns.settings.fishHideChat or "show"
-    local getActive = ChatEdit_GetActiveWindow or (ChatFrameUtil and ChatFrameUtil.GetActiveWindow) --
-    local typing = getActive and getActive()
-    if chat == "show" or typing or (chat == "whisper" and GetTime() < chatUntil) then
+    if ChatShown() then
         list[#list + 1] = _G.GeneralDockManager
         list[#list + 1] = _G.ChatFrameMenuButton
         list[#list + 1] = _G.ChatFrameChannelButton
-        for i = 1, (NUM_CHAT_WINDOWS or 10) do
+        for i = 1, Constants.ChatFrameConstants.MaxChatWindows do
             list[#list + 1] = _G["ChatFrame" .. i]
             list[#list + 1] = _G["ChatFrame" .. i .. "Tab"]
             list[#list + 1] = _G["ChatFrame" .. i .. "EditBox"]
@@ -2866,7 +2870,6 @@ local function Keepers()
     -- the loot window, and other pop-ups:
     -- in sight over the hidden interface - one unseen still caught the clicks in the middle of the screen
     list[#list + 1] = _G.LootFrame
-    for _, fr in ipairs(ns.veilKeep or {}) do list[#list + 1] = fr end
     return list
 end
 local function Keep(fr, on)
@@ -2880,9 +2883,13 @@ local function Keep(fr, on)
         kept[fr] = nil
     end
 end
+local keptKey -- what the kept set was built from: unchanged = nothing to redo
 function ns.FishVeil(want)
     if not (UIParent and UIParent.SetIgnoreParentAlpha) then return end
     if want then
+        local key = tostring(ChatShown()) .. tostring(recap) .. tostring(markFrame) .. tostring(ns.settings.fishKeepMinimap)
+        if veilOn and key == keptKey then return end
+        keptKey = key
         local keep = {}
         for _, fr in pairs(Keepers()) do
             if type(fr) == "table" and fr.SetIgnoreParentAlpha then keep[fr] = true end
@@ -2896,19 +2903,21 @@ function ns.FishVeil(want)
             UIParent:SetAlpha(0)
         end
     elseif veilOn then
-        veilOn = false
+        veilOn, keptKey = false, nil
         UIParent:SetAlpha(veilAlpha or 1)
         for fr in pairs(kept) do Keep(fr, false) end
     end
 end
--- a look five times a second, only while it's turned on in /mu > Fishing (or still hiding)
+-- a look five times a second, only from a cast or the bar showing until the veil is no longer wanted
+-- (woken by ns.FishVeilWatch: cast start, bar shown, settings); idle otherwise
 local veilWatch = CreateFrame("Frame")
 local veilWait = 0
-local function VeilTick(_, dt)
+local function VeilTick(self, dt)
     veilWait = veilWait + (dt or 0)
     if veilWait < 0.2 then return end
     veilWait = 0
     ns.FishVeil(VeilWanted())
+    if not veilOn and not VeilActive() then self:SetScript("OnUpdate", nil) end
 end
 function ns.FishVeilWatch()
     local mode = On() and ns.settings.fishHideUI or "never"
@@ -2937,5 +2946,6 @@ ns.FishTest = {
     Mark = function() return markFrame end,
     Keys = function() return keysOn, keysJump, keysLure, keysGear end,
     VeilWanted = VeilWanted,
-    VeilWatching = function() return veilWatch:GetScript("OnUpdate") ~= nil end, Second = function() return Second() end,
+    VeilWatching = function() return veilWatch:GetScript("OnUpdate") ~= nil end,
+    VeilTick = function(dt) VeilTick(veilWatch, dt) end, Second = function() return Second() end,
 }

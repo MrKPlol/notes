@@ -541,8 +541,8 @@ local function ItemButton(parent, size)
             if self.onRight then self.onRight() end
             return
         end
-        if IsModifiedClick and IsModifiedClick("CHATLINK") and type(self.link) == "string" and ChatEdit_InsertLink then
-            ChatEdit_InsertLink(self.link)
+        if IsModifiedClick and IsModifiedClick("CHATLINK") and type(self.link) == "string" then
+            ChatFrameUtil.InsertLink(self.link)
         end
     end)
     return b
@@ -1264,8 +1264,8 @@ local function HistRow(i)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
     r:SetScript("OnClick", function(self)
         local e = self.entry
-        if e and type(e.link) == "string" and IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
-            ChatEdit_InsertLink(e.link)
+        if e and type(e.link) == "string" and IsModifiedClick and IsModifiedClick("CHATLINK") then
+            ChatFrameUtil.InsertLink(e.link)
         end
     end)
     return r

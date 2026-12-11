@@ -35,7 +35,7 @@ local function IsAddonLine(message, r, g, b, ...)
 end
 
 local function Sweep()
-    for i = 1, NUM_CHAT_WINDOWS or 10 do
+    for i = 1, Constants.ChatFrameConstants.MaxChatWindows do
         local frame = _G["ChatFrame" .. i]
         if frame and frame.RemoveMessagesByPredicate then
             pcall(frame.RemoveMessagesByPredicate, frame, IsAddonLine)
