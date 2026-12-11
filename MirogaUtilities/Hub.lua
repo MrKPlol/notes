@@ -4,110 +4,13 @@
 local _, root = ...
 local ACCENT, ACCENT_HEX, Say = root.ACCENT, root.ACCENT_HEX, root.Say
 
-local T = {
-    bg     = { 0.098, 0.106, 0.114 },  -- #191b1d
-    panel  = { 0.118, 0.125, 0.133 },  -- #1e2022
-    line   = { 1, 1, 1, 0.07 },
-    fg     = { 0.94, 0.945, 0.953 },
-    muted  = { 0.60, 0.62, 0.65 },
-    track  = { 0.267, 0.267, 0.267 },
-}
-local WHITE = "Interface\\Buttons\\WHITE8x8"
+local UI = root.UI
+local T, WHITE, FONT, MONO = UI.T, UI.WHITE, UI.FONT, UI.MONO
+local Text, Fill, FlatButton, CloseX, Skin = UI.Text, UI.Fill, UI.FlatButton, UI.CloseX, UI.Skin
 local PAD = 28            -- page side padding
 local WINDOW_W, WINDOW_H, SIDEBAR_W = 840, 720, 210
 
-local FONT, MONO = STANDARD_TEXT_FONT, nil
-do
-    local probe = UIParent:CreateFontString()
-    local function try(path)
-        local ok, valid = pcall(probe.SetFont, probe, path, 12, "")
-        return ok and valid ~= false
-    end
-    for _, path in ipairs({ "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Expressway.ttf",
-        "Interface\\AddOns\\NaowhForever\\Core\\Media\\Fonts\\Naowh.ttf" }) do
-        if try(path) then FONT = path; break end
-    end
-    local mono = "Interface\\AddOns\\NaowhForever\\Core\\Media\\Fonts\\JetBrainsMonoNL-Regular.ttf"
-    if try(mono) then MONO = mono end
-end
 
--- ---------------------------------------------------------------------------
--- primitives
-
-local function Text(parent, size, color, mono)
-    local fs = parent:CreateFontString(nil, "OVERLAY")
-    fs:SetFont(mono and MONO or FONT, size, "")
-    fs:SetShadowOffset(1, -1)
-    fs:SetShadowColor(0, 0, 0, 0.6)
-    color = color or T.fg
-    fs:SetTextColor(color[1], color[2], color[3], color[4] or 1)
-    fs:SetJustifyH("LEFT")
-    return fs
-end
-
-local function Fill(parent, color, layer)
-    local tex = parent:CreateTexture(nil, layer or "BACKGROUND")
-    tex:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
-    return tex
-end
-
-local function FlatButton(parent, text, width, onClick, primary)
-    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    b:SetSize(width, 26)
-    b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    local label = Text(b, 12)
-    label:SetPoint("LEFT", 8, 0)
-    label:SetPoint("RIGHT", -8, 0)
-    label:SetJustifyH("CENTER")
-    label:SetWordWrap(false)
-    label:SetText(text)
-    b.label = label
-    local function paint(hover)
-        if primary then
-            b:SetBackdropColor(ACCENT[1], ACCENT[2], ACCENT[3], hover and 0.45 or 0.30)
-            b:SetBackdropBorderColor(ACCENT[1], ACCENT[2], ACCENT[3], hover and 0.9 or 0.6)
-            label:SetTextColor(1, 1, 1, hover and 1 or 0.9)
-        else
-            b:SetBackdropColor(0.089, 0.080, 0.072, hover and 0.75 or 0.6)
-            b:SetBackdropBorderColor(1, 1, 1, hover and 0.45 or 0.25)
-            label:SetTextColor(1, 1, 1, hover and 0.85 or 0.65)
-        end
-    end
-    paint(false)
-    b:SetScript("OnEnter", function() if b:IsEnabled() then paint(true) end end)
-    b:SetScript("OnLeave", function() paint(false) end)
-    -- greyed while disabled
-    b:SetScript("OnDisable", function() paint(false); label:SetTextColor(1, 1, 1, 0.3) end)
-    b:SetScript("OnEnable", function() paint(false) end)
-    if onClick then b:SetScript("OnClick", onClick) end
-    function b:SetLabel(t) label:SetText(t) end
-    return b
-end
-
--- the close X of the hub, for the other windows
-local function CloseX(parent, onClick)
-    local close = CreateFrame("Button", nil, parent)
-    close:SetSize(28, 28)
-    close:SetFrameLevel(parent:GetFrameLevel() + 20)
-    local x = Text(close, 16, { 1, 1, 1, 0.5 })
-    x:SetPoint("CENTER")
-    x:SetText("X")
-    close:SetScript("OnEnter", function() x:SetTextColor(1, 1, 1, 1) end)
-    close:SetScript("OnLeave", function() x:SetTextColor(1, 1, 1, 0.5) end)
-    close:SetScript("OnClick", onClick or function() parent:Hide() end)
-    return close
-end
-
--- a flat window in the hub's look: dark, thin black edge
-local function Skin(f, alpha)
-    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    f:SetBackdropColor(T.bg[1], T.bg[2], T.bg[3], alpha or 0.97)
-    f:SetBackdropBorderColor(0, 0, 0, 1)
-end
-
--- the other modules' windows use the same look (they build theirs after ADDON_LOADED)
-root.UI = { T = T, ACCENT = ACCENT, FONT = FONT, Text = Text, Fill = Fill, FlatButton = FlatButton,
-    CloseX = CloseX, Skin = Skin }
 
 local function Toggle(parent, get, set)
     local t = CreateFrame("Button", nil, parent)
@@ -2342,7 +2245,10 @@ end
 local function BuildHub()
     local f = CreateFrame("Frame", "MirogaUtilitiesPanel", UIParent, "BackdropTemplate")
     f:SetSize(WINDOW_W, WINDOW_H)
-    f:SetPoint("CENTER")
+    -- where you left it, and its size (Ctrl + mouse wheel over the sidebar), across reloads
+    local pos = root.DB("MirogaUtilitiesDB", "hub")
+    f:SetScale(pos.scale or 1)
+    if pos.point then f:SetPoint(pos.point, UIParent, pos.relPoint, pos.x, pos.y) else f:SetPoint("CENTER") end
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
     f:SetClampedToScreen(true)
@@ -2350,7 +2256,17 @@ local function BuildHub()
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, relPoint, x, y = self:GetPoint(1)
+        pos.point, pos.relPoint, pos.x, pos.y = point, relPoint, x, y
+    end)
+    f:EnableMouseWheel(true)
+    f:SetScript("OnMouseWheel", function(self, delta)
+        if not IsControlKeyDown() then return end
+        pos.scale = math.max(0.7, math.min(1.4, (pos.scale or 1) + delta * 0.05))
+        self:SetScale(pos.scale)
+    end)
     f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     f:SetBackdropColor(T.bg[1], T.bg[2], T.bg[3], 0.97)
     f:SetBackdropBorderColor(0, 0, 0, 1)
@@ -2374,7 +2290,7 @@ local function BuildHub()
     local brand = Text(side, 16)
     brand:SetPoint("TOPLEFT", logo, "TOPRIGHT", 10, -1)
     brand:SetText("|cff" .. ACCENT_HEX .. "Miroga|r Utilities")
-    local version = Text(side, 10, T.muted)
+    local version = Text(side, 11, T.muted)
     version:SetPoint("TOPLEFT", brand, "BOTTOMLEFT", 0, -3)
     version:SetText("v" .. (C_AddOns.GetAddOnMetadata("MirogaUtilities", "Version") or "?"))
     local brandLine = Fill(side, T.line, "ARTWORK")
@@ -2494,7 +2410,7 @@ local function BuildHub()
     for _, tab in ipairs(TABS) do
         if tab.group then
             if y < -114 then y = y - 8 end
-            local g = Text(side, 10, { 1, 1, 1, 0.4 })
+            local g = Text(side, 11, { 1, 1, 1, 0.4 })
             g:SetPoint("TOPLEFT", 20, y)
             g:SetText(tab.group)
             y = y - 17
@@ -2523,7 +2439,7 @@ local function BuildHub()
             b.label:SetText(tab.label)
             tabButtons[tab.key] = b
 
-            b.off = Text(b, 10, T.muted)
+            b.off = Text(b, 11, T.muted)
             b.off:SetPoint("RIGHT", -8, 0)
             b.off:SetText("off")
             b.label:SetPoint("RIGHT", b.off, "LEFT", -4, 0)

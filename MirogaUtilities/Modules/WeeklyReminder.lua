@@ -110,8 +110,6 @@ wg.REP_BY_ID = REP_BY_ID
 
 local ACCENT_HEX = root.ACCENT_HEX or "40e0d0"
 local GOLD_HEX, DIM_HEX = "ffd100", "8a8f96"
-local FONT_PATHS = { "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Expressway.ttf",
-    "Interface\\AddOns\\NaowhForever\\Core\\Media\\Fonts\\Naowh.ttf" }
 local SIZE, ICON = 18, 40
 local WINTER_SECONDS = 12
 
@@ -355,20 +353,8 @@ end
 
 local holder, rows, hidden = nil, {}, {}
 
-local fontPath
-local function SetFont(fs, size)
-    if not fontPath then
-        -- a missing font file throws in Forever (EUI dropped Expressway 27.11.), and a failed
-        -- SetFont leaves that FontString blank even after a later good one: probe on a spare
-        fontPath = STANDARD_TEXT_FONT
-        local probe = UIParent:CreateFontString()
-        for _, path in ipairs(FONT_PATHS) do
-            local ok, valid = pcall(probe.SetFont, probe, path, size, "OUTLINE")
-            if ok and valid ~= false then fontPath = path; break end
-        end
-    end
-    fs:SetFont(fontPath, size, "OUTLINE")
-end
+-- the shared font (UI.lua probes it), outlined: these lines sit on the game world
+local function SetFont(fs, size) fs:SetFont(root.UI.FONT, size, "OUTLINE") end
 
 local function SavePos()
     local point, _, relPoint, x, y = holder:GetPoint(1)

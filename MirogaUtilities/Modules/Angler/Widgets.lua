@@ -5,35 +5,27 @@ local GameTooltip = ns.Tooltip -- the same tooltip; our text in the chosen langu
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local BACKDROP = BackdropTemplateMixin and "BackdropTemplate" or nil
--- Miroga style: the hub's font (EllesmereUI's Expressway, else Naowh's), flat and dark
-local FONT = STANDARD_TEXT_FONT
-do
-    local probe = UIParent:CreateFontString()
-    for _, path in ipairs({ "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Expressway.ttf",
-        "Interface\\AddOns\\NaowhForever\\Core\\Media\\Fonts\\Naowh.ttf" }) do
-        local ok, valid = pcall(probe.SetFont, probe, path, 12, "")
-        if ok and valid ~= false then FONT = path; break end
-    end
-end
+-- Miroga style: the shared font and colors from UI.lua, flat and dark
+local FONT, T = root.UI.FONT, root.UI.T
 ns.BACKDROP = BACKDROP
 
 local C = {
-    bg      = { 0.098, 0.106, 0.114, 0.97 }, -- #191b1d, the hub's
-    sidebar = { 0.098, 0.106, 0.114, 1 },
-    panel   = { 0.118, 0.125, 0.133, 1 },   -- #1e2022
+    bg      = { T.bg[1], T.bg[2], T.bg[3], 0.97 },
+    sidebar = { T.bg[1], T.bg[2], T.bg[3], 1 },
+    panel   = { T.panel[1], T.panel[2], T.panel[3], 1 },
     panel2  = { 0.140, 0.148, 0.157, 1 },
     border  = { 0.20, 0.21, 0.22, 1 },
     hover   = { 0.25, 0.88, 0.82, 0.18 },
-    text    = { 0.94, 0.945, 0.953 },
-    muted   = { 0.60, 0.62, 0.65 },
+    text    = T.fg,
+    muted   = T.muted,
     dim     = { 0.38, 0.40, 0.42 },
     good    = { 0.24, 0.78, 0.45 },
     warn    = { 1.00, 0.72, 0.20 },
     bad     = { 0.90, 0.33, 0.33 },
     gold    = { 1.00, 0.82, 0.25 },
     rested  = { 0.35, 0.55, 1.00 },
-    accent  = { 0.25, 0.88, 0.82 },        -- turquoise
-    info    = { 0.25, 0.88, 0.82 },
+    accent  = root.ACCENT,                 -- turquoise
+    info    = root.ACCENT,
 }
 ns.C = C
 -- (one look only: the hub's flat, square style - the Mastercraft themes and their art are gone)
