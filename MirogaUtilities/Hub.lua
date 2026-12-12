@@ -1158,6 +1158,41 @@ end
 -- ---------------------------------------------------------------------------
 -- mail helper
 
+local function BuildSniperPage(page)
+    local sn = root.Sniper
+    local function db() return sn.db() end
+    Section(page, "Bait")
+    SliderRow(page, "Bait at or under", "A price tier counts as bait at or under this share of the market value.", 10, 80, 5,
+        function() return db().pct end, function(v) db().pct = v; sn.BuildCandidates(sn.Refresh) end,
+        function(v) return string.format("%d%%", v) end)
+    SliderRow(page, "Minimum profit", "Bait whose profit after the 5% AH cut is smaller is not shown.", 0, 50, 1,
+        function() return db().minProfit end, function(v) db().minProfit = v end,
+        function(v) return v == 0 and "any" or string.format("%d g", v) end)
+    ToggleRow(page, "Sound on new bait", "A warning sound when a watched item gets a bait.",
+        function() return db().sound end, function(v) db().sound = v end)
+    ToggleRow(page, "Open with the auction house", "The Sniper window opens beside the AH by itself.",
+        function() return db().autoOpen end, function(v) db().autoOpen = v end)
+    Section(page, "Buying")
+    ToggleRow(page, "Strict: every unit provably under the limit", "Off: one click buys the whole bait, never for more than its tiers cost together. On: only as many units per click as make each single unit provably cheap (more clicks).",
+        function() return db().strict end, function(v) db().strict = v end)
+    StatusRow(page, "Buying", "Locked when the game ever took more gold than it quoted.", function()
+        return db().locked and "|cffff5050locked|r" or "on"
+    end)
+    ButtonRow(page, "Unlock buying", "Only after checking your mail: what was bought and what it cost.", "Unlock", function()
+        db().locked = false
+        root.Say("Sniper: buying unlocked.")
+    end)
+    ButtonRow(page, "Window position", "Back beside the auction house (drag the window anywhere to move it).", "Reset", function()
+        sn.ResetPosition()
+    end)
+    ButtonRow(page, "Bought list", "Forget the counts of the Bought list.", "Reset", function()
+        db().bought = {}
+        sn.Refresh()
+    end)
+    Note(page, "Watched items are searched in turn, about one search a second for all together. The buy uses the game's price for exactly the bait units; anything dearer is cancelled. Key binding (Keybindings > AddOns): \"Sniper: buy the best bait\" - one key press buys the watched bait with the most profit. Buying without a click or key press is not possible: the game demands one for every purchase.")
+    page:Finish()
+end
+
 local function BuildMailPage(page)
     local mh = root.MailHelper
     local function db() return mh.db or mh.DEFAULTS end
@@ -1514,6 +1549,11 @@ local function BuildNaowhPage(page)
     Section(page, "XP and reputation bar")
     ToggleRow(page, "XP and reputation bar only on mouseover", "Naowh's XP bar and the reputation bar stay invisible until you move the mouse over either; Naowh itself only fades its texts.",
         function() return db().xpMouseover end, function(v) nt.Set("xpMouseover", v) end)
+    Section(page, "The Market (auction house)")
+    ToggleRow(page, "Only the Ledger tab", "Farm, Price Graph, Reagents, Writs and Groups leave the AH's tab row; the Ledger stays. Shows after a reload.",
+        function() return db().marketLedgerOnly end, function(v) nt.Set("marketLedgerOnly", v) end)
+    ToggleRow(page, "No Market panel beside the AH", "Naowh's Sell / My Auctions / Buy panel closes as soon as it opens.",
+        function() return db().marketNoDock end, function(v) nt.Set("marketNoDock", v) end)
     Section(page, "RestedXP")
     ToggleRow(page, "/rxp hide hides Naowh's guide window too", "With Naowh's RXP skin, /rxp hide left its list on screen. Now it goes and comes back with /rxp show.",
         function() return db().rxpHide end, function(v) nt.Set("rxpHide", v) end)
@@ -2046,6 +2086,7 @@ TABS = {
     { key = "gold", label = "Gold & mail", extra = { "AHBridge" }, icon = "Interface\\Icons\\INV_Misc_Coin_04", module = "VendorCoin", subs = {
         { key = "vendor", label = "Vendor coin", sub = "Red coin on items the vendor pays more for than the AH.", build = BuildVendorPage },
         { key = "stockpile", label = "Stockpile", sub = "Keep raid materials for later, see cheap prices, snipe them.", build = BuildStockpilePage },
+        { key = "sniper", label = "Sniper", module = "Sniper", sub = "Bait at the AH: watch up to 5 items, buy the cheap stack with one click.", build = BuildSniperPage },
         { key = "mail", label = "Mail", module = "MailHelper", sub = "Your other character as recipient, a subject on every mail.", build = BuildMailPage },
     } },
     { group = "OTHER ADDONS" },

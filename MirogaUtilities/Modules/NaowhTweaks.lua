@@ -12,7 +12,8 @@ local nt = {}
 root.NaowhTweaks = nt
 
 nt.DEFAULTS = { scrollsInstanceOnly = true, drinksInstanceOnly = true, rxpHide = true, noneInPvP = true,
-    druidSelfOnly = true, dualUpgrades = true, bisFeral = true, xpMouseover = true }
+    druidSelfOnly = true, dualUpgrades = true, bisFeral = true, xpMouseover = true,
+    marketLedgerOnly = true, marketNoDock = true }
 
 -- Druid buffs with another druid around: Naowh's group buff row (Mark of the
 -- Wild) shows as soon as anyone in the group lacks it. With a second druid in
@@ -562,6 +563,53 @@ local function MoneyLauncher()
     nt.MoneyChange(GetMoney())
 end
 
+-- ---------------------------------------------------------------------------
+-- The Market at the auction house: Naowh adds six tabs under Blizzard's (Farm, Price
+-- Graph, Reagents, Ledger, Writs, Groups) and a panel beside the AH (Sell, My Auctions,
+-- Buy). marketLedgerOnly keeps only the Ledger tab: Naowh's tab row builder
+-- (Market.HouseTabs.New) gets only that page. marketNoDock closes the panel with its own
+-- close button whenever it shows (Naowh builds it with Parts.Panel("The Market")).
+-- Naowh's own "enabled" switch is left alone: it would stop the Ledger's gold record too.
+-- The tab row is built once per session: a change of marketLedgerOnly shows after a reload.
+
+local marketWrapped = false
+function nt.WrapMarket()
+    local ns = _G.NaowhForever
+    local market = type(ns) == "table" and ns.Market
+    local tabs = type(market) == "table" and market.HouseTabs
+    local parts = type(ns) == "table" and ns.Shared and ns.Shared.Parts
+    if marketWrapped or type(tabs) ~= "table" or type(tabs.New) ~= "function"
+        or type(parts) ~= "table" or type(parts.Panel) ~= "function" then return false end
+    marketWrapped = true
+    local newRow = tabs.New
+    tabs.New = function(parent, pages, onClick)
+        if nt.db and nt.db.marketLedgerOnly and type(pages) == "table" then
+            local keep = {}
+            for _, page in pairs(pages) do
+                if type(page) == "table" and page.key == "ledger" then keep[1] = page end
+            end
+            pages = keep
+        end
+        return newRow(parent, pages, onClick)
+    end
+    local panel = parts.Panel
+    parts.Panel = function(title, ...)
+        local frame = panel(title, ...)
+        if title == "The Market" and type(frame) == "table" and frame.HookScript then
+            local function Close(self)
+                if nt.db and nt.db.marketNoDock and self.close then
+                    C_Timer.After(0, function() if self:IsShown() then self.close:Click() end end)
+                end
+            end
+            frame:HookScript("OnShow", Close)
+            -- a new frame is shown already: its first Show() fires no OnShow
+            Close(frame)
+        end
+        return frame
+    end
+    return true
+end
+
 function nt.Set(key, value)
     if not nt.db then return end
     nt.db[key] = value
@@ -588,6 +636,7 @@ events:SetScript("OnEvent", function(self, event, addon)
     -- PLAYER_LOGIN: Naowh's modules are loaded by now
     Wrap()
     if not nt.db then return end
+    nt.WrapMarket()
     MoneyLauncher()
     if nt.db.bisFeral then nt.ApplyBiS(true) end
     HookRXP()

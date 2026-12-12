@@ -36,6 +36,7 @@ root.MODULES = {
     { key = "LayerHost", label = "LayerSwap", desc = "LayerSwap's Host off after login, unless you turned it on yourself." },
     { key = "AHBridge", label = "AH bridge", desc = "One Auctionator scan for all: Naowh reads and keeps Auctionator's prices." },
     { key = "TownExtras", label = "Town map", desc = "Mailboxes, auction houses, banks and trainers Naowh's town map is missing (Wowhead Forever data)." },
+    { key = "Sniper", label = "Sniper", desc = "In the auction house: items that often get baited, up to 5 watched live, the cheap stack bought with one click." },
     { key = "MountGear", label = "Mount gear", desc = "Riding items (feet, hands, trinket) on when you mount, your own back when you get off." },
     { key = "Sparkle", label = "Sparkle", desc = "Big glow on the ore, herb, chest or quest object your Interact key would use (Lueur-style). Turns Naowh Glimmer off." },
     { key = "Weather", label = "Weather", desc = "Heavy weather and listed zones: weather, fog and particles off; again: your weather back." },
