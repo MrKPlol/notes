@@ -1056,6 +1056,7 @@ local function BuildBGQuietPage(page)
     T("short", "Hide \"+\" spam", "Messages of one or two characters in instance, raid and party chat.")
     T("arena", "Also in arenas", "Everything above in arenas too.")
     Section(page, "BigWigs")
+    T("pause", "Pause error addons", "ProcDoc, Attune and EasyMarks throw thousands of locked-table errors in battlegrounds. Paused while inside: their code does not run, no errors, no CPU. Back when you leave.")
     T("bigwigs", "No \"install Capping\" popup", "Turns off BigWigs' \"Show zone messages\" (it nags for Capping in every battleground). Off here: BigWigs' own setting is left alone.")
     Section(page, "Status")
     local row = Row(page, "This match", "Lines hidden since you entered.")
@@ -1794,6 +1795,8 @@ end
 local COMMANDS = {
     { "/mu", "open this window" },
     { "/mu t", "flag / unflag your target (works in a macro)" },
+    { "/mu fish", "open the fishing bar" },
+    { "/mu find", "find the nearest vendor of an item" },
 }
 
 local function BuildHelpPage(page)
@@ -1918,6 +1921,17 @@ local function BuildMountGearPage(page)
     Note(page, "Mount: the items above go on. Get off: what you wore there comes back. Not on flight paths; in combat it waits until combat ends.")
 end
 
+local function BuildFindPage(page)
+    local fd = root.Find
+    Section(page, "Find a vendor")
+    ButtonRow(page, "Search", "Type an item's name: the nearest vendor who sells it gets the game's map pin. Also /mu find.", "Open", function() fd.Toggle() end, true)
+    MenuRow(page, "Item click", "This modifier + left-click on any item (bags, recipes, quest rewards) pins its vendor at once.",
+        { { value = "ALT", text = "Alt-click" }, { value = "CTRL", text = "Ctrl-click" }, { value = "NONE", text = "Off" } },
+        function() return (fd.db or fd.DEFAULTS).clickMod end, function(v) if fd.db then fd.db.clickMod = v end end)
+    Note(page, fd.Ready() and "Buying the item takes the pin away. Vendor tooltips say \"Sells ...\" while the pin is up."
+        or "Needs Questie and QuestieDB (vendors and where they stand).")
+end
+
 local function BuildLayerPage(page)
     local lh = root.LayerHost
     local function db() return lh.db or lh.DEFAULTS end
@@ -1997,6 +2011,10 @@ local function BuildAnglerPage(page)
         { { value = "never", text = "Never" }, { value = "line", text = "While casting" }, { value = "bar", text = "Bar open" } },
         function() return set().fishHideUI or "never" end,
         function(v) if an.settings then an.settings.fishHideUI = v; Changed() end end)
+    MenuRow(page, "Extravaganza route", "The schools the route arrow follows.",
+        { { value = "north", text = an.ROUTE_NAMES.north }, { value = "west", text = an.ROUTE_NAMES.west } },
+        function() return set().fishRoute or "north" end,
+        function(v) if an.settings then an.settings.fishRoute = v; if an.SetRoute then an.SetRoute(v) end; Changed() end end)
     Section(page, "Alert sounds")
     Opt("fishSndCatch", "On a catch", "")
     Opt("fishSndEscape", "When one gets away", "")
@@ -2080,6 +2098,8 @@ TABS = {
     } },
     { key = "mountgear", label = "Mount gear", icon = "Interface\\Icons\\Ability_Mount_RidingHorse", module = "MountGear",
         sub = "Riding items on when you mount, your own back when you get off.", build = BuildMountGearPage },
+    { key = "find", label = "Find", icon = "Interface\\GossipFrame\\VendorGossipIcon", module = "Find",
+        sub = "The nearest vendor of an item, as a map pin.", build = BuildFindPage },
     { key = "sparkle", label = "Sparkle", icon = "Interface\\Icons\\INV_Misc_Gem_Pearl_04", module = "Sparkle", sub = "A big glow on the ore, herb, chest or quest object in front of you.", build = BuildSparklePage },
     { key = "angler", label = "Fishing", sub = "Settings for the fishing bar (it opens with a fishing pole).",
         icon = "Interface\\Icons\\Trade_Fishing", module = "Angler", build = BuildAnglerPage },
@@ -2498,7 +2518,7 @@ local function BuildHub()
 
     local hint = Text(side, 11, T.muted, MONO ~= nil)
     hint:SetPoint("BOTTOMLEFT", 20, 14)
-    hint:SetText("/mu  ·  /mu t")
+    hint:SetText("/mu  ·  /mu t  ·  /mu fish  ·  /mu find")
     return f
 end
 

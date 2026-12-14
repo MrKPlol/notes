@@ -15,7 +15,7 @@ ns.DEFAULTS = {
     fishKey = "SPACE", fishJumpKey = "SHIFT-SPACE", fishLureKey = "", fishGearKey = "", fishCatchKey = "",
     fishGearAuto = false, fishGearBack = false, fishAutoLure = false, fishLure = 0,
     fishCombatGear = true, fishAfterFight = true, fishRecap = true, fishBarSkill = true, fishBarZone = true,
-    fishHideUI = "never", fishHideChat = "show", fishKeepMinimap = false,
+    fishHideUI = "never", fishRoute = "north", fishHideChat = "show", fishKeepMinimap = false,
     fishSoundBG = true, fishBoost = 0, fishFood = 0, fishVolMaster = 1, fishVolSFX = 1, fishVolMusic = 0, fishVolAmbience = 0,
     fishSndCatch = false, fishSndEscape = false, fishSndRemind = false, fishSndEvent = false,
     fishRemindAfter = 15, fishBarScale = 1, fishBarLock = false,
@@ -31,7 +31,7 @@ function ns.SetUpper(fs, text) fs:SetText(ns.Upper(text)) end
 ns.Tooltip = GameTooltip
 
 function ns.Print(msg)
-    DEFAULT_CHAT_FRAME:AddMessage("|cff" .. root.ACCENT_HEX .. "Angler:|r " .. tostring(msg))
+    root.Chat("|cff" .. root.ACCENT_HEX .. "Angler:|r " .. tostring(msg))
 end
 
 function ns.AnySecret(...)
@@ -222,17 +222,25 @@ local function WaterAura()
     end
 end
 
-function ns.WaterText()
+-- elixirs in your bags, and the buff: seconds left, true (on, time unknown) or nil (off)
+function ns.WaterState()
     local count = (C_Item and C_Item.GetItemCount) or GetItemCount
     local n = count and count(WW_ITEM) or 0
     if ns.AnySecret(n) then n = 0 end
     local ok, a = pcall(WaterAura)
     a = ok and a or nil
+    if not a then return n, nil end
+    local exp = a.expirationTime
+    if ns.AnySecret(exp) or not exp or exp == 0 then return n, true end
+    return n, math.max(0, exp - (GetTime and GetTime() or 0))
+end
+ns.WW_ITEM = WW_ITEM
+
+function ns.WaterText()
+    local n, left = ns.WaterState()
     local bags = n > 0 and (" (%d elixir%s)"):format(n, n == 1 and "" or "s") or ""
-    if a then
-        local exp = a.expirationTime
-        if ns.AnySecret(exp) or not exp or exp == 0 then return "|cff40e0d0Water walking on|r" .. bags end
-        local left = math.max(0, exp - (GetTime and GetTime() or 0))
+    if left == true then return "|cff40e0d0Water walking on|r" .. bags end
+    if left then
         local col = left < 60 and "ffa040" or "40e0d0"
         return ("|cff%sWater walking %d:%02d|r%s"):format(col, math.floor(left / 60), math.floor(left % 60), bags)
     end
@@ -323,6 +331,18 @@ end
 local function Clear()
     if rt.idx and C_Map.ClearUserWaypoint then C_Map.ClearUserWaypoint() end
     rt.idx, rt.dist = nil, nil
+end
+
+ns.ROUTE_NAMES = { north = "North coast (quiet)", west = "West coast (most schools)" }
+-- /mu > Fishing: which Tastyfish route the arrow follows ("north" or "west"); a running route starts over
+function ns.SetRoute(key)
+    local E = ns.FISH and ns.FISH.EXTRAVAGANZA
+    if not (E and E.routes) then return end
+    local R = E.routes[key] or E.routes.north
+    if E.route == R then return end
+    E.route = R
+    Clear()
+    if ns.RouteTick then ns.RouteTick() end
 end
 
 function ns.RouteToggle()
@@ -453,6 +473,7 @@ local function Init()
     ns.db = root.DB("MirogaAnglerDB")
     ns.db.chars = ns.db.chars or {}
     Remember()
+    ns.SetRoute(ns.settings.fishRoute)
     ns.Fire("DB_READY")
 end
 

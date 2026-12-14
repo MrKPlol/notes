@@ -142,7 +142,7 @@ end
 -------------------------------------------------------------------------------
 local PREFIX = "|cff40e0d0FlagPlates|r: "
 function ns.Print(msg, ...)
-    DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. format(msg, ...))
+    root.Chat(PREFIX .. format(msg, ...))
 end
 
 -- Adds the target, or removes it when it's already flagged (exact entry first).

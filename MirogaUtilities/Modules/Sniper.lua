@@ -13,7 +13,7 @@
 local _, root = ...
 
 local sn = {
-    DEFAULTS = { pct = 45, minProfit = 0, sound = true, strict = false, autoOpen = true,
+    DEFAULTS = { pct = 45, minProfit = 0, sound = true, strict = false, autoOpen = true, mode = "click",
         watch = {}, bought = {}, locked = false, today = { day = "", total = 0 }, log = {}, life = {} },
     MAX_WATCH = 5,
     GAP = 0.65,         -- seconds between two searches, all watched items together (~92 a minute;
@@ -499,12 +499,34 @@ function sn.Best()
     end
     return best, count
 end
-function sn.BuyBest()
+-- quiet: the key is meant to be pressed again and again; no bait or busy -> nothing, no chat line
+function sn.BuyBest(quiet)
     local best = sn.Best()
-    if best then sn.BuyClick(best) else root.Say("Sniper: no bait to buy right now.") end
+    if best then sn.BuyClick(best) elseif not quiet then root.Say("Sniper: no bait to buy right now.") end
 end
 BINDING_NAME_MIROGA_SNIPE = "Sniper: buy the best bait"
-function MirogaUtilities_SnipeBest() if root.Sniper and not root.IsOff("Sniper") then sn.BuyBest() end end
+function MirogaUtilities_SnipeBest()
+    if root.Sniper and not root.IsOff("Sniper") and db().mode ~= "click" then sn.BuyBest(true) end
+end
+
+-- "any key" mode: every key you press while a bait is buyable buys it (one key, one purchase;
+-- the key still does what it always does). Not while typing, not for modifiers or Escape.
+local SKIP_KEYS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
+    ESCAPE = true, PRINTSCREEN = true, LMETA = true, RMETA = true }
+local catcher
+function sn.ArmAnyKey(on)
+    if on and not catcher then
+        if InCombatLockdown() then return end -- SetPropagateKeyboardInput is not allowed in combat
+        catcher = CreateFrame("Frame", "MirogaSniperAnyKey", UIParent)
+        catcher:EnableKeyboard(true)
+        catcher:SetPropagateKeyboardInput(true)
+        catcher:SetScript("OnKeyDown", function(_, key)
+            if SKIP_KEYS[key] or GetCurrentKeyBoardFocus() then return end
+            if db().mode == "any" then sn.BuyBest(true) end
+        end)
+    end
+    if catcher then catcher:SetShown(on and true or false) end
+end
 
 local function OnQuote(unit, total)
     -- a quote of Blizzard's own buy window, or one that came too late: not ours
@@ -567,7 +589,8 @@ end
 local win
 local watchRows, candRows, boughtRows = {}, {}, {}
 local candOffset, boughtOffset = 0, 0
-local CAND_ROWS, BOUGHT_ROWS = 8, 5
+local CAND_MAX, BOUGHT_ROWS = 16, 5
+local CAND_ROWS = 8 -- rows shown: as many as fit the window (the height of the auction house)
 local W, PAD, ROW_H, ROW_GAP = 600, 12, 26, 2
 local ROW_W = W - 2 * PAD - 8   -- room for the scroll bars
 local ORANGE, GREEN, RED, GREY = { 1, 0.6, 0.2 }, { 0.2, 1, 0.4 }, { 1, 0.3, 0.3 }, { 0.6, 0.62, 0.65 }
@@ -722,6 +745,11 @@ local function Place()
 end
 sn.ResetPosition = function() db().pos = nil; if win then Place() end end
 
+local function AHHeight()
+    local h = AuctionHouseFrame and AuctionHouseFrame.GetHeight and AuctionHouseFrame:GetHeight()
+    return type(h) == "number" and h or 0
+end
+
 local function Build()
     local UI = root.UI
     win = CreateFrame("Frame", "MirogaSniperFrame", AuctionHouseFrame, "BackdropTemplate")
@@ -773,6 +801,30 @@ local function Build()
     line:SetHeight(1)
     line:SetPoint("TOPLEFT", PAD, -38)
     line:SetPoint("TOPRIGHT", -PAD, -38)
+
+    -- buy with: three segments
+    win.modeHead = Head("BUY WITH")
+    win.modes = {}
+    local prev
+    for _, m in ipairs({ { "click", "Click" }, { "key", "Key" }, { "any", "Any key" } }) do
+        local b = UI.FlatButton(win, m[2], 78, function()
+            db().mode = m[1]
+            sn.ArmAnyKey(m[1] == "any" and AHOpen)
+            Refresh()
+        end)
+        b:SetHeight(24)
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", win.modeHead, "RIGHT", 12, 0) end
+        b.mark = UI.Fill(b, UI.ACCENT, "OVERLAY")
+        b.mark:SetHeight(2)
+        b.mark:SetPoint("BOTTOMLEFT", 1, 1)
+        b.mark:SetPoint("BOTTOMRIGHT", -1, 1)
+        win.modes[#win.modes + 1] = { key = m[1], mark = b.mark, label = b.label }
+        prev = b
+    end
+    win.modeHint = UI.Text(win, 11, UI.T.muted)
+    win.modeHint:SetPoint("LEFT", prev, "RIGHT", 12, 0)
+    win.modeHint:SetPoint("RIGHT", win, "RIGHT", -PAD, 0)
+    win.modeHint:SetWordWrap(false)
 
     -- watching
     win.watchHead = Head("WATCHING")
@@ -844,7 +896,7 @@ local function Build()
     win.candHead = Head("CANDIDATES")
     win.candCols = HeadRow({ { 28, 136, false, "ITEM" }, { 214, 44, true, "DAYS" }, { 290, 70, true, "BAIT" },
         { 362, 66, true, "NORMAL" }, { 440, 72, true, "PER STACK" }, { 490, 44, true, "LAST" } })
-    for i = 1, CAND_ROWS do
+    for i = 1, CAND_MAX do
         local r = NewRow(win)
         r.days = Col(r, 214, 44, true)
         r.bait = Col(r, 290, 70, true)
@@ -957,6 +1009,19 @@ Refresh = function()
         f:SetPoint("TOPLEFT", win, "TOPLEFT", x or PAD, y)
         y = y - (height or 0)
     end
+    -- buy with: click / key / any key
+    Put(win.modeHead, PAD, 0)
+    for _, m in ipairs(win.modes) do
+        local sel = s.mode == m.key
+        m.mark:SetShown(sel)
+        m.label:SetTextColor(1, 1, 1, sel and 1 or 0.55)
+    end
+    local key = GetBindingKey and GetBindingKey("MIROGA_SNIPE")
+    win.modeHint:SetText(s.mode == "click" and "Buy buttons in the rows and Buy best."
+        or s.mode == "key" and (key and ("Press |cffffd100" .. key .. "|r: buys the best bait.")
+            or "|cffff9933No key set:|r Keybindings > AddOns > Sniper: buy the best bait.")
+        or "Any key you press buys the best bait (not while typing).")
+    y = y - 34
 
     -- watching
     Put(win.watchHead, PAD, 16)
@@ -1023,6 +1088,10 @@ Refresh = function()
             end
         end
     end
+    -- as many candidate rows as fit: the window is as high as the auction house, Bought sits at the bottom
+    local H = AHHeight()
+    local boughtBlock = 6 + 16 + BOUGHT_ROWS * 24 + PAD
+    CAND_ROWS = H > 0 and math.max(3, math.min(CAND_MAX, math.floor((H + y - 32 - boughtBlock) / (ROW_H + ROW_GAP)))) or 8
     candOffset = math.min(candOffset, math.max(0, #list - CAND_ROWS))
     win.candHead:SetText(#list > CAND_ROWS and ("CANDIDATES   %d-%d of %d"):format(candOffset + 1,
         math.min(#list, candOffset + CAND_ROWS), #list) or "CANDIDATES")
@@ -1036,7 +1105,7 @@ Refresh = function()
     end
     local today = TodayOr0()
     for i, r in ipairs(candRows) do
-        local c = list[i + candOffset]
+        local c = i <= CAND_ROWS and list[i + candOffset]
         r.itemID = c and c.itemID
         if c then
             r.icon:SetTexture(C_Item.GetItemIconByID(c.itemID))
@@ -1056,6 +1125,7 @@ Refresh = function()
         end
     end
     PlaceBar(win.candBar, listTop, math.min(#list, CAND_ROWS) * (ROW_H + ROW_GAP), candOffset, CAND_ROWS, #list)
+    if #list > 0 then y = y - (CAND_ROWS - math.min(CAND_ROWS, #list - candOffset)) * (ROW_H + ROW_GAP) end
 
     -- bought, newest first
     local got, total = {}, 0
@@ -1101,7 +1171,7 @@ Refresh = function()
         end
     end
     PlaceBar(win.boughtBar, boughtTop, math.min(#got, BOUGHT_ROWS) * 24, boughtOffset, BOUGHT_ROWS, #got)
-    win:SetHeight(-y + PAD)
+    win:SetHeight(math.max(-y + PAD, AHHeight()))
 end
 sn.Refresh = function() if Refresh then Refresh() end end
 
@@ -1121,6 +1191,7 @@ local function OnShowAH()
         toggle:SetFrameStrata("HIGH")
     end
     scan.paused = true -- searching starts only when you switch LIVE on
+    sn.ArmAnyKey(db().mode == "any")
     if db().autoOpen then win:Show() end
     sn.BuildCandidates(Refresh)
     if not ticker then
@@ -1140,6 +1211,7 @@ local function OnCloseAH()
     if buy and sn.state == "REQUESTING_QUOTE" then C_AuctionHouse.CancelCommoditiesPurchase(); Done() end
     if ticker then ticker:Cancel(); ticker = nil end
     scan.wait = nil
+    sn.ArmAnyKey(false)
     -- this visit's numbers, kept for the analysis (the last 20 visits)
     if next(sn.diag) then
         local visit = { t = time(), items = sn.diag }

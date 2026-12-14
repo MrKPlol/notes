@@ -26,10 +26,18 @@ local function Remember(text)
     end
 end
 
+-- own lines stay; found by substring, other addons may add a timestamp in front
+local function IsOwnLine(message)
+    for _, own in ipairs(root.ownLines) do
+        if message:find(own, 1, true) then return true end
+    end
+    return false
+end
+
 -- true for lines without chat data: those come from addons
 local function IsAddonLine(message, r, g, b, ...)
     if select("#", ...) > 0 then return false end
-    if issecret(message) then return false end
+    if issecret(message) or type(message) ~= "string" or IsOwnLine(message) then return false end
     Remember(message)
     return true
 end

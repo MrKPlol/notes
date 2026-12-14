@@ -13,7 +13,8 @@
 -- season week: week N's quest is open from week N on, and missed weeks stay
 -- open (Forever Atlas, WoW Forever Classes). Quest IDs past week 1 are not
 -- published: they are found by title in the client's quest data; the Rank
--- Points of weeks 5+ are measured at the turn-in.
+-- Points are measured at the turn-in. A week the client knows but the list
+-- below does not gets its task from the quest's tooltip (db.tasks).
 local _, root = ...
 local pv = {}
 root.PvPWeekly = pv
@@ -23,14 +24,16 @@ pv.FIRST_ID = 96912   -- "Field of Honor: Week 1" (Naowh Discovery data)
 pv.SCAN = { 96900, 96990 }
 pv.GIVER = { 1446, 51.8, 27.2, "Wizzik Dustfizz" }
 pv.BG_WIN, pv.BG_LOSS = 100, 25
--- tasks and rewards of weeks 1-4 from Forever Atlas / WoW Forever Classes
--- (1 Dec 2026); later weeks only name the place so far
+-- tasks and rewards of weeks 1-6 from Forever Atlas / WoW Forever Classes / Wowhead
+-- (14 Dec 2026; 750 RP of week 5 from "750 from week 4 on"); later weeks only name the place so far
 pv.WEEKS = {
     { task = "Win 10 duels", rp = 500 },
     { task = "Complete 3 Warsong Gulch battles", rp = 500 },
     { task = "Kill 25 players in Warsong Gulch", rp = 500 },
     { task = "Finish 3 Arathi Basin games", rp = 750 },
-    { task = "Arathi Basin" }, { task = "Darkspear Islands" }, { task = "Darkspear Islands" },
+    { task = "Kill 25 players in Arathi Basin", rp = 750 },
+    { task = "Complete 3 Darkspear Islands battles", rp = 750 },
+    { task = "Darkspear Islands" },
     { task = "Gurubashi Arena" }, { task = "Alterac Valley" }, { task = "Gadgetzan" },
 }
 pv.DEFAULTS = { panel = true, chat = true, pin = true }
@@ -50,6 +53,32 @@ local function Done(id) return id and C_QuestLog.IsQuestFlaggedCompleted(id) and
 local function InLog(id)
     local i = id and C_QuestLog.GetLogIndexForQuestID(id)
     return i ~= nil and i > 0
+end
+
+-- weeks to show: the list, or more once the client knows later quests
+function pv.Count()
+    local n = #pv.WEEKS
+    for w in pairs(pv.db and pv.db.ids or {}) do if w > n then n = w end end
+    return n
+end
+
+-- task of week w: published, else read from the quest tooltip, else the place
+function pv.Task(w)
+    local k = pv.WEEKS[w]
+    if k and k.rp then return k.task end
+    return pv.db and pv.db.tasks and pv.db.tasks[w] or (k and k.task) or "?"
+end
+
+-- the objective line of a quest's tooltip ("Kill 25 players ..."), or nil
+function pv.TooltipTask(id, title)
+    local data = C_TooltipInfo and C_TooltipInfo.GetHyperlink and C_TooltipInfo.GetHyperlink("quest:" .. id)
+    for i, line in ipairs(data and data.lines or {}) do
+        local t = line.leftText
+        if i > 1 and type(t) == "string" and not (issecretvalue and issecretvalue(t)) and t ~= title
+            and #t > 8 and not t:find("^Requires") and not t:find("^Level") then
+            return (t:gsub("^%s*%-%s*", ""))
+        end
+    end
 end
 
 -- Rank Points of week w: measured, else the published value, else nil
@@ -112,7 +141,7 @@ function pv.States(info)
         complete = function(id) return C_QuestLog.IsComplete(id) end,
         untilReset = C_DateAndTime and C_DateAndTime.GetSecondsUntilWeeklyReset and C_DateAndTime.GetSecondsUntilWeeklyReset() }
     local out = {}
-    for w = 1, #pv.WEEKS do out[w] = pv.WeekState(w, pv.db.ids[w], ctx) end
+    for w = 1, pv.Count() do out[w] = pv.WeekState(w, pv.db.ids[w], ctx) end
     return out
 end
 
@@ -136,6 +165,9 @@ end
 local function Learn(id, title)
     local w = pv.WeekOf(title)
     if w and pv.db and pv.db.ids[w] ~= id then pv.db.ids[w] = id end
+    if w and pv.db and not pv.db.tasks[w] and not (pv.WEEKS[w] and pv.WEEKS[w].rp) then
+        pv.db.tasks[w] = pv.TooltipTask(id, title)
+    end
     return w
 end
 
@@ -176,7 +208,7 @@ function pv.Pin(states)
                 local g = pv.GIVER
                 C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(g[1], g[2] / 100, g[3] / 100))
                 if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
-                DEFAULT_CHAT_FRAME:AddMessage(("|cff%sField of Honor:|r week %d complete - pin on |cff%sWizzik Dustfizz|r"):format(BLUE, s.week, root.ACCENT_HEX))
+                root.Chat(("|cff%sField of Honor:|r week %d complete - pin on |cff%sWizzik Dustfizz|r"):format(BLUE, s.week, root.ACCENT_HEX))
             end
             return
         end
@@ -240,21 +272,7 @@ local function Build()
     panel.sub:SetPoint("TOPRIGHT", -12, -12)
     panel.sub:SetJustifyH("RIGHT")
     rows = {}
-    local y = -34
-    for w = 1, #pv.WEEKS do
-        local l = K.Text(panel, 11)
-        l:SetPoint("TOPLEFT", 12, y)
-        l:SetWidth(190)
-        l:SetWordWrap(false)
-        local r = K.Text(panel, 11)
-        r:SetPoint("TOPRIGHT", -12, y)
-        r:SetJustifyH("RIGHT")
-        rows[w] = { l = l, r = r }
-        y = y - 16
-    end
     panel.info = K.Text(panel, 11)
-    panel.info:SetPoint("TOPLEFT", 12, y - 8)
-    panel.info:SetPoint("RIGHT", -12, 0)
     panel.info:SetSpacing(3)
     panel:SetScript("OnShow", function() pv.Refresh() end)
 end
@@ -272,9 +290,22 @@ function pv.Refresh()
     local left = C_DateAndTime and C_DateAndTime.GetSecondsUntilWeeklyReset and C_DateAndTime.GetSecondsUntilWeeklyReset() or 0
     panel.sub:SetText(("week %d - reset in %s"):format(info.weekNumber or 0, TimeLeft(left)))
     for w, s in ipairs(states) do
-        rows[w].l:SetText(("|cff%sWeek %d|r  %s"):format(s.state == "locked" and DIM or "ffffff", w, pv.WEEKS[w].task))
+        if not rows[w] then
+            local K, y = root.UI, -34 - (w - 1) * 16
+            local l, r = K.Text(panel, 11), K.Text(panel, 11)
+            l:SetPoint("TOPLEFT", 12, y)
+            l:SetWidth(190)
+            l:SetWordWrap(false)
+            r:SetPoint("TOPRIGHT", -12, y)
+            r:SetJustifyH("RIGHT")
+            rows[w] = { l = l, r = r }
+        end
+        rows[w].l:SetText(("|cff%sWeek %d|r  %s"):format(s.state == "locked" and DIM or "ffffff", w, pv.Task(w)))
         rows[w].r:SetText(STATE_TEXT[s.state](s))
     end
+    panel.info:ClearAllPoints()
+    panel.info:SetPoint("TOPLEFT", 12, -34 - #states * 16 - 8)
+    panel.info:SetPoint("RIGHT", -12, 0)
     local out = {}
     out[#out + 1] = ("Rank Points: |cffffffff%s|r (Rank %d)"):format(N(p.points), p.rank or 0)
     if p.cap > 0 then out[#out + 1] = ("Cap this week: |cffffffff%s|r (Rank %d)"):format(N(p.cap), p.capRank) end
@@ -292,7 +323,7 @@ function pv.Refresh()
     out[#out + 1] = ("BG: win %d, loss %d RP. Alterac Valley: 0 RP (bug since 13 Nov)"):format(pv.BG_WIN, pv.BG_LOSS)
     out[#out + 1] = "World: Gurubashi Arena is the only open-world RP source (amount unknown)"
     panel.info:SetText(table.concat(out, "\n"))
-    panel:SetHeight(34 + #pv.WEEKS * 16 + 16 + panel.info:GetStringHeight())
+    panel:SetHeight(34 + #states * 16 + 16 + panel.info:GetStringHeight())
 end
 
 local function HookPanel()
@@ -343,7 +374,7 @@ ev:SetScript("OnEvent", function(self, event, a, b)
         self:UnregisterEvent("ADDON_LOADED")
         if root.Off("PvPWeekly", self) then return end
         pv.db = root.DB("MirogaUtilitiesDB", "pvp", pv.DEFAULTS)
-        pv.db.ids, pv.db.rp, pv.db.done = pv.db.ids or {}, pv.db.rp or {}, pv.db.done or {}
+        pv.db.ids, pv.db.rp, pv.db.done, pv.db.tasks = pv.db.ids or {}, pv.db.rp or {}, pv.db.done or {}, pv.db.tasks or {}
         HookPanel()
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_DATA_LOAD_RESULT", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED",
             "QUEST_TURNED_IN", "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" }) do
@@ -356,7 +387,7 @@ ev:SetScript("OnEvent", function(self, event, a, b)
             C_Timer.After(8, function()
                 local p, states = pv.Current()
                 local line = (UnitLevel("player") or 0) >= 60 and pv.ReminderLine(p, states)
-                if line then DEFAULT_CHAT_FRAME:AddMessage(line) end
+                if line then root.Chat(line) end
             end)
         end
         Soon()

@@ -5,6 +5,8 @@
 -- of errors per match. BugSack plays its sound for each one. Inside a
 -- battleground BugSack is muted (BugSackDB.mute) and gets its old setting back
 -- when you leave. BugGrabber still records everything, /bugsack shows it.
+-- The worst of them (ProcDoc, Attune, EasyMarks) are paused while inside, so
+-- their code doesn't run there at all (bq.PAUSE).
 --
 -- Chat: message filters (no hooks on the chat frames), only while inside:
 --  * "X creates: Conjured Water" lines from other players
@@ -17,7 +19,7 @@ local _, root = ...
 local bq = {}
 root.BGQuiet = bq
 
-bq.DEFAULTS = { mute = true, crafts = true, notices = true, short = true, joins = true, arena = true, bigwigs = true }
+bq.DEFAULTS = { pause = true, mute = true, crafts = true, notices = true, short = true, joins = true, arena = true, bigwigs = true }
 
 local issecret = issecretvalue or function() return false end
 local AddFilter = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
@@ -99,6 +101,96 @@ local function Mute(on)
     end
 end
 
+-- Addons that throw thousands of "locked table" errors in a battleground are paused while inside:
+-- their code does not run there at all (no errors, no CPU), and everything comes back outside.
+-- on() pauses and returns what off() needs to undo it (nil: nothing to pause).
+local PROCDOC_FRAMES = { "ProcDocAlertFrame", "ProcDocActionFrame", "ProcDocKillFrame",
+    "ProcDocCooldownManagerFrame", "ProcDocReminderFrame", "ProcDocAuraFrame" }
+local function Noop() end
+local ATTUNE_HANDLERS = { "CHAT_MSG_ADDON", "OnCommReceived", "PLAYER_LEVEL_UP", "QUEST_ACCEPTED",
+    "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_DETAIL", "GOSSIP_SHOW", "PLAYER_REGEN_ENABLED",
+    "UPDATE_FACTION", "BAG_UPDATE", "SKILL_LINES_CHANGED", "CHAT_MSG_MONEY", "PLAYER_MONEY",
+    "PLAYER_GUILD_UPDATE", "CRITERIA_UPDATE", "PLAYER_PVP_KILLS_CHANGED" }
+local EMF_WHEELS = { "EasyMarksForeverCursorWheel", "EasyMarksForeverCombatWheel", "EasyMarksForeverWorldWheel" }
+bq.PAUSE = {
+    -- reads the mouse focus on every click (its own switch, quietly: no "/emf off" chat line) and
+    -- every frame while a wheel is open: that read throws, the wheel never closes, an error per frame.
+    -- The wheels are secure frames: their scripts are left alone in combat.
+    EasyMarksForever = {
+        on = function()
+            local d = EasyMarksForeverDB
+            if type(d) ~= "table" or InCombatLockdown() then return end
+            local saved = { enabled = d.enabled, wheels = {} }
+            d.enabled = false
+            for _, name in ipairs(EMF_WHEELS) do
+                local w = _G[name]
+                if w then
+                    saved.wheels[w] = w:GetScript("OnUpdate")
+                    w:SetScript("OnUpdate", nil)
+                    w:Hide()
+                end
+            end
+            return saved
+        end,
+        off = function(saved)
+            EasyMarksForeverDB.enabled = saved.enabled
+            for w, fn in pairs(saved.wheels) do w:SetScript("OnUpdate", fn) end
+        end,
+    },
+    -- an Ace addon whose OnEnable can't run twice (Disable/Enable breaks it): AceEvent looks
+    -- its handlers up by name on every event, so those are swapped for a no-op while inside.
+    -- Entering/leaving world and logout keep running (it tracks the battleground itself, and saves).
+    Attune = {
+        on = function()
+            local a = _G.Attune
+            if type(a) ~= "table" then return end
+            local saved = {}
+            for _, name in ipairs(ATTUNE_HANDLERS) do
+                if type(a[name]) == "function" then saved[name] = a[name]; a[name] = Noop end
+            end
+            return next(saved) and saved
+        end,
+        off = function(saved)
+            for name, fn in pairs(saved) do _G.Attune[name] = fn end
+        end,
+    },
+    -- no switch: its named frames lose their scripts (events still arrive, nothing runs)
+    ProcDoc = {
+        on = function()
+            local saved = {}
+            for _, name in ipairs(PROCDOC_FRAMES) do
+                local f = _G[name]
+                if f then
+                    saved[f] = { f:GetScript("OnEvent"), f:GetScript("OnUpdate"), f:IsShown() }
+                    f:SetScript("OnEvent", nil)
+                    f:SetScript("OnUpdate", nil)
+                    f:Hide()
+                end
+            end
+            return next(saved) and saved
+        end,
+        off = function(saved)
+            for f, s in pairs(saved) do
+                f:SetScript("OnEvent", s[1])
+                f:SetScript("OnUpdate", s[2])
+                f:SetShown(s[3])
+            end
+        end,
+    },
+}
+local paused = {}
+local function Pause(on)
+    for name, p in pairs(bq.PAUSE) do
+        if on and not paused[name] then
+            paused[name] = p.on()
+        elseif not on and paused[name] then
+            p.off(paused[name])
+            paused[name] = nil
+        end
+    end
+end
+function bq.Paused(name) return paused[name] ~= nil end
+
 function bq.Evaluate()
     local db = bq.db
     if not db then return end
@@ -109,6 +201,7 @@ function bq.Evaluate()
         if now then bq.hiddenCount = 0 end
     end
     Mute(inside and db.mute)
+    Pause(inside and db.pause)
     if bq.OnChange then bq.OnChange() end
 end
 
@@ -164,8 +257,9 @@ events:SetScript("OnEvent", function(self, event, addon)
         return
     end
     if event == "PLAYER_LOGOUT" then
-        -- never leave BugSack muted in the saved file
+        -- never leave BugSack muted or EasyMarks switched off in the saved files
         Mute(false)
+        Pause(false)
         return
     end
     bq.Evaluate()

@@ -773,7 +773,7 @@ local function InteractOn()
     if GetBindingKey then k1, k2 = GetBindingKey(CAST_BINDING) end
     wipe(interactKeys)
     -- your fishing key catches whenever the line is out - the bar open or not (a jump would only break the cast)
-    local fk = barKey or (ns.FishKey and ns.FishKey())
+    local fk = not ns.keysPaused and (barKey or (ns.FishKey and ns.FishKey())) or nil
     -- and the controller's catch key (/mu > Fishing): it catches, never casts
     local ck = ns.FishCatchKey and ns.FishCatchKey()
     for _, k in ipairs({ k1 or false, k2 or false, fk or false, ck or false }) do
@@ -1324,7 +1324,8 @@ local function BarUp()
         and not (IsMounted and IsMounted()) and not (IsSwimming and IsSwimming())
         and not (UnitOnTaxi and UnitOnTaxi("player")) and not (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player"))
 end
-local function KeysWanted() return BarUp() and PoleOn() end
+-- the bar's pause button: your fishing key is yours again (jump) until you press it once more
+local function KeysWanted() return BarUp() and PoleOn() and not ns.keysPaused end
 local function KeyText(k) return k and ((GetBindingText and GetBindingText(k)) or k) or nil end
 ns.FishKeyText = KeyText
 ApplyKeys = function()
@@ -1601,12 +1602,32 @@ Build = function()
     end)
     endIt:HookScript("OnLeave", function() GameTooltip:Hide() end)
     f.endSession = endIt
+    -- pause: frees your fishing key (it jumps again), play gives it back to the bar
+    local pause = ns.IconButton(f, "pause", 20, function(self)
+        ns.Click()
+        ns.keysPaused = not ns.keysPaused
+        self.icon:SetTexture(ns.MEDIA .. (ns.keysPaused and "play" or "pause"))
+        self.color = ns.keysPaused and C.accent or C.muted
+        self.icon:SetVertexColor(unpack(self.color))
+        ApplyKeys()
+        if interacting and not Combat() then ClearOverrideBindings(interactOwner); interacting = false end
+        if fishing and not ns.keysPaused then InteractOn() end
+    end, nil, 0.6)
+    pause:SetPoint("RIGHT", endIt, "LEFT", -2, 0)
+    pause:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(ns.keysPaused and "Resume fishing key" or "Pause fishing key")
+        GameTooltip:AddLine(ns.keysPaused and "Your fishing key casts and catches again." or "Your fishing key does what it normally does (jump) until you press this again.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    pause:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    f.pause = pause
     f.time = ns.Text(f, 11, C.muted)
     f.time:SetPoint("LEFT", f.title, "RIGHT", 8, 0)
-    f.time:SetPoint("RIGHT", endIt, "LEFT", -6, 0)
+    f.time:SetPoint("RIGHT", pause, "LEFT", -6, 0)
 
     -- the five buttons: Cast, Lure, Food, Gear, Sound - one column each (Food)
-    local colW = CW / 5
+    local colW = CW / 6
     barCast = ActionSquare(f, "MirogaUtilitiesFishBarCast", true, SQ)
     ReleaseOnly(barCast)
     f.cast = barCast
@@ -1737,8 +1758,25 @@ Build = function()
     end
     UpdateFood()
 
+    -- Elixir of Water Walking: a click drinks one (the Extravaganza's open water, Tastyfish schools offshore)
+    -- (secure and named: made once, like the food button; no file local - Fishing.lua is at Lua's 200-local cap)
+    f.water = _G.MirogaUtilitiesFishWaterButton
+    if not f.water then
+        f.water = ActionSquare(f, "MirogaUtilitiesFishWaterButton", true, SQ)
+        ReleaseOnly(f.water)
+        f.water:SetAttribute("type", "macro")
+        f.water:SetAttribute("macrotext", ("/use item:%d"):format(ns.WW_ITEM or 8827))
+    end
+    f.water:SetPoint("TOP", f, "TOPLEFT", PAD + colW * 3.5, y)
+    f.water.icon:SetTexture(ns.ItemIcon(ns.WW_ITEM or 8827) or "Interface\\Icons\\INV_Potion_17")
+    function f.water:Tip()
+        GameTooltip:AddLine("Water walking")
+        GameTooltip:AddLine(ns.WaterText(), 1, 1, 1, true)
+        GameTooltip:AddLine("Click: drink an Elixir of Water Walking.", 0.6, 0.63, 0.7, true)
+    end
+
     f.gear = ActionSquare(f, GEAR_NAME, false, SQ)
-    f.gear:SetPoint("TOP", f, "TOPLEFT", PAD + colW * 3.5, y)
+    f.gear:SetPoint("TOP", f, "TOPLEFT", PAD + colW * 4.5, y)
     f.gear:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     f.gear:SetScript("OnClick", function(self, button)
         if button == "RightButton" then return ns.FishGearMenu(self) end
@@ -1765,7 +1803,7 @@ Build = function()
     end
 
     f.sound = ActionSquare(f, nil, false, SQ)
-    f.sound:SetPoint("TOP", f, "TOPLEFT", PAD + colW * 4.5, y)
+    f.sound:SetPoint("TOP", f, "TOPLEFT", PAD + colW * 5.5, y)
     f.sound.icon:SetTexture("Interface\\Icons\\INV_Misc_Bell_01")
     f.sound:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     f.sound:SetScript("OnClick", function(self, button)
@@ -1919,6 +1957,32 @@ Build = function()
         if ns.RouteToggle then ns.RouteToggle() end
         if f.Refresh then f:Refresh() end
     end)
+    -- the route dropdown: which Tastyfish schools the arrow follows (same setting as /mu > Fishing)
+    f.routeBtn = CreateFrame("Button", nil, f, ns.BACKDROP)
+    f.routeBtn:SetSize(CW, 22)
+    f.routeBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    f.routeBtn:SetBackdropColor(unpack(C.panel2))
+    f.routeBtn:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.35)
+    f.routeBtn.label = ns.Text(f.routeBtn, 11, C.text)
+    f.routeBtn.label:SetPoint("LEFT", 8, 0)
+    f.routeBtn.arrow = ns.Icon(f.routeBtn, "chevdown", 12, C.muted)
+    f.routeBtn.arrow:SetPoint("RIGHT", -6, 0)
+    f.routeBtn:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.8) end)
+    f.routeBtn:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.35) end)
+    f.routeBtn:SetScript("OnClick", function(self)
+        ns.Click()
+        if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+        MenuUtil.CreateContextMenu(self, function(_, menu)
+            menu:CreateTitle("Extravaganza route")
+            for _, key in ipairs({ "north", "west" }) do
+                menu:CreateRadio(ns.ROUTE_NAMES[key], function() return (ns.settings.fishRoute or "north") == key end, function()
+                    ns.settings.fishRoute = key
+                    if ns.SetRoute then ns.SetRoute(key) end
+                    if f.Refresh then f:Refresh() end
+                end)
+            end
+        end)
+    end)
     local endBtn = CreateFrame("Button", nil, f, ns.BACKDROP)
     endBtn:SetSize(CW, 22)
     endBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
@@ -2063,6 +2127,14 @@ Build = function()
             self.food:Light(fed == nil and fl ~= nil, 0.4, 0.8, 1)
             self.food.label:SetText(fed and (fed >= 60 and ("%dm"):format(math.floor(fed / 60)) or ("%ds"):format(fed)) or "Food")
         end
+        -- water walking: time left, or how many elixirs in your bags
+        if self.water and ns.WaterState then
+            local n, left = ns.WaterState()
+            self.water.icon:SetDesaturated(n == 0 and not left)
+            self.water.count:SetText(n > 0 and n or "")
+            self.water:Light(left == nil and n > 0 and ns.ExtravaganzaHere and ns.ExtravaganzaHere() == true, 0.4, 0.8, 1)
+            self.water.label:SetText(left == true and "On" or left and (left >= 60 and ("%dm"):format(math.floor(left / 60)) or ("%ds"):format(math.floor(left))) or "Water")
+        end
         -- gear: on, or your weapons back
         local state = ns.FishGearState()
         if state == "back" then
@@ -2196,6 +2268,7 @@ Build = function()
         local extra = not folded and ns.ExtravaganzaText and ns.ExtravaganzaText(event)
         self.extra:SetShown(extra and true or false)
         self.extraBtn:SetShown(extra and true or false)
+        self.routeBtn:SetShown(extra and true or false)
         self.endBtn:SetShown(not folded and session ~= nil)
         if not folded then
             local top = h - PAD + 6
@@ -2204,6 +2277,10 @@ Build = function()
                 self.extra:ClearAllPoints()
                 self.extra:SetPoint("TOPLEFT", PAD, -top)
                 top = top + (self.extra:GetStringHeight() or 14) + 4
+                self.routeBtn.label:SetText("Route: " .. (ns.ROUTE_NAMES[ns.settings.fishRoute or "north"] or ns.ROUTE_NAMES.north))
+                self.routeBtn:ClearAllPoints()
+                self.routeBtn:SetPoint("TOPLEFT", PAD, -top)
+                top = top + 26
             end
             if session then
                 self.endBtn:ClearAllPoints()

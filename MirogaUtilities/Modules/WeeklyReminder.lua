@@ -639,7 +639,7 @@ function wg.RepTurnIn(id)
     wg.RepPinDone(id)
     C_Timer.After(1, function()
         local line = wg.db.chat and wg.RepChat(CurrentPlan(q.fac))
-        if line then DEFAULT_CHAT_FRAME:AddMessage(line) end
+        if line then root.Chat(line) end
     end)
 end
 wg.SaberTurnIn = wg.RepTurnIn
@@ -677,7 +677,7 @@ function wg.RepPin()
                 C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(g[1], g[2] / 100, g[3] / 100))
                 if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
                 if wg.db.chat then
-                    DEFAULT_CHAT_FRAME:AddMessage(("|cff9ad0ff%s:|r %s complete - pin on |cff%s%s|r"):format(q.fac.name, q.short, ACCENT_HEX, g[4]))
+                    root.Chat(("|cff9ad0ff%s:|r %s complete - pin on |cff%s%s|r"):format(q.fac.name, q.short, ACCENT_HEX, g[4]))
                 end
             end
             return
@@ -791,7 +791,7 @@ events:SetScript("OnEvent", function(self, event, a, b, _, _, e)
         if a then   -- isInitialLogin: one chat line, a few seconds in (after the login spam)
             C_Timer.After(6, function()
                 local line = wg.ChatLine()
-                if line then DEFAULT_CHAT_FRAME:AddMessage(line) end
+                if line then root.Chat(line) end
             end)
         end
         if not wg.charKey then

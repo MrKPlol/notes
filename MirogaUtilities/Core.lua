@@ -5,8 +5,15 @@ local _, root = ...
 root.ACCENT = { 0.25, 0.88, 0.82 } -- turquoise, same as the flagged plates
 root.ACCENT_HEX = "40e0d0"
 
+-- every chat line of this addon goes through here; LoginQuiet keeps these
+root.ownLines = {}
+function root.Chat(text)
+    root.ownLines[#root.ownLines + 1] = text
+    DEFAULT_CHAT_FRAME:AddMessage(text)
+end
+
 local function Say(text)
-    DEFAULT_CHAT_FRAME:AddMessage("|cff" .. root.ACCENT_HEX .. "Miroga Utilities:|r " .. text)
+    root.Chat("|cff" .. root.ACCENT_HEX .. "Miroga Utilities:|r " .. text)
 end
 root.Say = Say
 
@@ -37,11 +44,12 @@ root.MODULES = {
     { key = "AHBridge", label = "AH bridge", desc = "One Auctionator scan for all: Naowh reads and keeps Auctionator's prices." },
     { key = "TownExtras", label = "Town map", desc = "Mailboxes, auction houses, banks and trainers Naowh's town map is missing (Wowhead Forever data)." },
     { key = "Sniper", label = "Sniper", desc = "In the auction house: items that often get baited, up to 5 watched live, the cheap stack bought with one click." },
+    { key = "Find", label = "Find", desc = "Type an item (or Alt-click one): the nearest vendor who sells it gets a map pin (Questie data)." },
     { key = "MountGear", label = "Mount gear", desc = "Riding items (feet, hands, trinket) on when you mount, your own back when you get off." },
     { key = "Sparkle", label = "Sparkle", desc = "Big glow on the ore, herb, chest or quest object your Interact key would use (Lueur-style). Turns Naowh Glimmer off." },
     { key = "Weather", label = "Weather", desc = "Heavy weather and listed zones: weather, fog and particles off; again: your weather back." },
     { key = "Graphics", label = "Graphics", desc = "Hidden graphics values (grass, sharpening, gamma) written after every login." },
-    { key = "BGQuiet", label = "BG quiet", desc = "In battlegrounds: BugSack muted, join lines, crafting lines, channel notices and \"+\" spam hidden." },
+    { key = "BGQuiet", label = "BG quiet", desc = "In battlegrounds: error addons paused (ProcDoc, Attune, EasyMarks), BugSack muted, join lines, crafting lines, channel notices and \"+\" spam hidden." },
     { key = "AddonFixes", label = "Addon fixes", desc = "ProcDoc errors stopped at the source; EllesmereUI plates with two tanks; Baganator item borders." },
     { key = "CombatLog", label = "Combat log", desc = "Timestamps, friend/foe names and school colors in both combat log tabs, after every login." },
     { key = "LoginQuiet", label = "Login quiet", desc = "No addon spam in the chat after login or reload." },
@@ -162,7 +170,7 @@ end
 
 -- ---------------------------------------------------------------------------
 -- slash commands: everything lives in the window. Only flagging the target
--- stays a command, so it works from a macro.
+-- stays a command, so it works from a macro; /mu fish opens the fishing bar, /mu find the vendor search.
 
 SLASH_MIROGAUTILITIES1 = "/mu"
 SlashCmdList.MIROGAUTILITIES = function(msg)
@@ -173,6 +181,10 @@ SlashCmdList.MIROGAUTILITIES = function(msg)
         else
             root.FlagPlates.ToggleTarget()
         end
+    elseif command == "find" and root.Find then
+        root.Find.Toggle()
+    elseif command == "fish" and root.Angler and root.Angler.ShowFishingBar then
+        root.Angler.ShowFishingBar(true)
     elseif root.ToggleHub then
         root.ToggleHub()
     end
