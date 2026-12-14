@@ -1,5 +1,5 @@
 -- Mail helper: the send tab fills in the other character of a pair as the
--- recipient (set both names under /mu > Mail), and every mail gets a subject.
+-- recipient (Miroga <-> Aandy, the bank), and every mail gets a subject.
 --
 -- Subject: Blizzard's SendMailFrame_Update names the mail after the first
 -- attachment, but in the Forever client only inside
@@ -12,7 +12,7 @@ local _, root = ...
 local mh = {}
 root.MailHelper = mh
 
-mh.DEFAULTS = { recipient = true, subject = true, money = true, charList = true, a = "", b = "" }
+mh.DEFAULTS = { recipient = true, subject = true, money = true, charList = true, a = "Miroga Tegridy", b = "Aandy Bank" }
 mh.auto = nil       -- the subject we wrote last; anything else came from you
 mh.filled = 0       -- recipients filled this session (hub status)
 
