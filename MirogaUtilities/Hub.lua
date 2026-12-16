@@ -1641,12 +1641,13 @@ local function BuildMergePage(page)
         local function Lines(review, apply)
             for _, s in ipairs(review.sources) do
                 local auto = #s.auto
-                Section(page, ("%s  ·  %d of yours  ·  %d from Naowh"):format(s.label, #s.rows, auto))
+                Section(page, ("%s  ·  %d of yours  ·  %d from Naowh"):format(s.label, #um.Items(s.rows), auto))
                 if #s.rows == 0 then
                     Note(page, auto > 0 and "You changed nothing the update touches: all of it simply takes the new values."
                         or "Nothing changes here.")
                 else
                     local ticks = {}
+                    local items = um.Items(s.rows)
                     local head = CreateFrame("Frame", nil, holder)
                     head:SetPoint("TOPLEFT", PAD, page.y)
                     head:SetPoint("TOPRIGHT", -PAD, page.y)
@@ -1673,26 +1674,68 @@ local function BuildMergePage(page)
                     end)
                     none:SetHeight(18)
                     none:SetPoint("LEFT", all, "RIGHT", 6, 0)
+                    local hint = Text(head, 11, T.muted)
+                    hint:SetPoint("LEFT", none, "RIGHT", 10, 0)
+                    hint:SetText("Ticked = keep yours  ·  not ticked = take Naowh's")
                     page.y = page.y - 24
 
                     local lastGroup
-                    for _, r in ipairs(s.rows) do
-                        local group = um.Group(r.keys)
-                        local row = Row(page, um.Label(r.keys), group ~= lastGroup and group or " ", 40)
-                        lastGroup = group
-                        local tick = Tick(row, function() return r.keep end, function(v) r.keep = v end)
+                    for _, it in ipairs(items) do
+                        if it.group ~= lastGroup then
+                            local g = Text(holder, 12, ACCENT)
+                            g:SetPoint("TOPLEFT", PAD + 4, page.y - 4)
+                            g:SetText(it.group)
+                            page.y = page.y - 22
+                            lastGroup = it.group
+                        end
+                        local row = Row(page, it.title, it.note or " ", 50)
+                        local tick = Tick(row, function() return um.Keep(it) end, function(v) um.SetKeep(it, v) end)
                         tick:SetPoint("LEFT", 10, 0)
                         ticks[#ticks + 1] = tick.Refresh
                         row.name:ClearAllPoints()
-                        row.name:SetPoint("TOPLEFT", 38, -8)
+                        row.name:SetPoint("TOPLEFT", 38, -7)
                         row.name:SetPoint("RIGHT", row, "RIGHT", -(2 * VALUE_W + 32), 0)
-                        row.name:SetWordWrap(false)
-                        local spells = r.keys[1] == "spells"
-                        local newC = ValueCell(row, um.Value(r.new), "NEW: " .. um.Label(r.keys), um.Details(r.new, spells))
+                        row.name:SetJustifyH("LEFT")
+                        row.name:SetWordWrap(true)
+                        if row.name.SetMaxLines then row.name:SetMaxLines(2) end
+                        if row.desc then
+                            row.desc:ClearAllPoints()
+                            row.desc:SetPoint("BOTTOMLEFT", 38, 6)
+                            row.desc:SetPoint("RIGHT", row, "RIGHT", -(2 * VALUE_W + 32), 0)
+                        end
+                        -- the full code path, for the curious
+                        local hover = CreateFrame("Frame", nil, row)
+                        hover:SetPoint("TOPLEFT", 36, 0)
+                        hover:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -(2 * VALUE_W + 32), 0)
+                        hover:EnableMouse(true)
+                        hover:SetScript("OnEnter", function(self)
+                            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                            GameTooltip:AddLine(it.title, 1, 1, 1)
+                            for _, path in ipairs(it.paths) do GameTooltip:AddLine(path, 0.6, 0.6, 0.6) end
+                            GameTooltip:Show()
+                        end)
+                        hover:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                        local r1 = it.rows[1]
+                        local spells = r1.keys[1] == "spells"
+                        local mineText, newText = um.Value(r1.mine), um.Value(r1.new)
+                        if it.kind == "pos" then mineText, newText = "where you put it", it.newText
+                        elseif it.kind == "color" then mineText, newText = " ", " " end
+                        local single = #it.rows == 1 and not it.kind
+                        local newC = ValueCell(row, newText, "NEW: " .. it.title, single and um.Details(r1.new, spells) or nil)
                         newC:SetPoint("RIGHT", -12, 0)
-                        local oldC = ValueCell(row, um.Value(r.mine), "MINE: " .. um.Label(r.keys), um.Details(r.mine, spells))
+                        local oldC = ValueCell(row, mineText, "MINE: " .. it.title, single and um.Details(r1.mine, spells) or nil)
                         oldC:SetPoint("RIGHT", newC, "LEFT", -8, 0)
-                        if row.desc then row.desc:SetPoint("RIGHT", oldC, "LEFT", -12, 0) end
+                        if it.kind == "color" then
+                            for _, pair in ipairs({ { oldC, it.mineColor }, { newC, it.newColor } }) do
+                                local c = pair[2]
+                                if c then
+                                    local sw = pair[1]:CreateTexture(nil, "ARTWORK")
+                                    sw:SetColorTexture(c[1], c[2], c[3], 1)
+                                    sw:SetSize(60, 16)
+                                    sw:SetPoint("CENTER")
+                                end
+                            end
+                        end
                     end
                 end
             end

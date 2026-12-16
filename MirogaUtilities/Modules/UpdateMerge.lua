@@ -373,7 +373,8 @@ function um.ClearCache() cache = {} end
 -- yours = a value you set that differs from Naowh's old one. Nothing set
 -- (EllesmereUI saves no defaults, a block you never had) is not yours: NEW.
 local function Untouched(old, mine)
-    return mine == nil or Same(mine, old)
+    -- an empty block is one the add-on made itself, not a setting of yours
+    return mine == nil or Same(mine, old) or (type(mine) == "table" and next(mine) == nil)
 end
 
 -- rows: your settings the update changes; auto: everything else it changes
@@ -399,7 +400,11 @@ function um.Review(name)
                     elseif Untouched(o, m) then
                         s.auto[#s.auto + 1] = { keys = keys, new = Copy(n) }
                     else
-                        s.rows[#s.rows + 1] = { path = um.PathKey(keys), keys = keys, mine = Copy(m), new = Copy(n), keep = true }
+                        local row = { path = um.PathKey(keys), keys = keys, mine = Copy(m), new = Copy(n), keep = true }
+                        if um.Component(keys) then  -- the whole color / position, for the page to show it as one
+                            row.mineUp, row.newUp = Copy(Mine(src, name, parent)), Copy(Get(new.parts, parent))
+                        end
+                        s.rows[#s.rows + 1] = row
                     end
                 end
                 table.sort(s.rows, function(a, b) return a.path < b.path end)
@@ -661,6 +666,7 @@ end
 
 local PART_LABEL = { spells = "CDM spells", scale = "UI scale", globals = "General", look = "Look" }
 
+-- the raw path, for the tooltip
 function um.Label(keys)
     local parts = {}
     for i, k in ipairs(keys) do
@@ -673,9 +679,155 @@ function um.Label(keys)
     return table.concat(parts, " > ")
 end
 
+local MIRROR_GROUP = { unlockLayout = true, specUnlockOverrides = true }
+
+-- plain words for code names: "showInOtherPhase" -> "Show in other phase"
+local WORDS = {
+    qol = "quality of life", pos = "position", unlockPos = "position", ERB = "resource bar:",
+    PAB = "player aura bar:", CDM = "cooldown bar:", TBB = "buff bar", EBS = "", np = "nameplate",
+    cc = "CC", ldb = "LDB", fill = "fill color", bg = "background", hp = "health", cd = "cooldown",
+}
+local function Words(k)
+    if type(k) == "number" then return tostring(k) end
+    k = tostring(k):gsub("^EllesmereUI(%u)", "%1")
+    if WORDS[k] then return (WORDS[k]:gsub("^%l", string.upper)) end
+    local out = {}
+    for w in k:gsub("_", " "):gsub("(%l)(%u)", "%1 %2"):gsub("(%u)(%u%l)", "%1 %2"):gsub("(%a)(%d)", "%1 %2"):gmatch("%S+") do
+        local mapped = WORDS[w] or WORDS[w:lower()]
+        if mapped then
+            if mapped ~= "" then out[#out + 1] = mapped end
+        else
+            out[#out + 1] = w:match("^%u%u") and w or w:lower()
+        end
+    end
+    local s = table.concat(out, " ")
+    return (s:gsub("^%l", string.upper):gsub(": (%l)", function(c) return ": " .. c:upper() end))
+end
+um.Words = Words
+
 function um.Group(keys)
     if PART_LABEL[keys[1]] then return PART_LABEL[keys[1]] end
-    return Pretty((keys[2] == "addons" and keys[3]) or keys[2] or "?")
+    if MIRROR_GROUP[keys[2]] then return "Layout positions" end
+    return Words((keys[2] == "addons" and keys[3]) or keys[2] or "?")
+end
+
+-- a color channel or a coordinate: shown together with its siblings
+local POS = { x = true, y = true, offsetX = true, offsetY = true, centerX = true, centerY = true,
+    left = true, top = true, point = true, relPoint = true, relativePoint = true }
+local function ColorBase(k)
+    if type(k) ~= "string" then return nil end
+    if k:match("^[rgba]$") then return "" end
+    return k:match("^(%l%w-)[RGBA]$")
+end
+function um.Component(keys)
+    local k = keys[#keys]
+    if POS[k] then return "pos" end
+    if ColorBase(k) then return "color" end
+    return nil
+end
+
+local MIRROR = { unlockLayout = true, baselineLayout = true, specUnlockOverrides = true }
+
+-- one entry per thing you would decide on: a color, a position, or a single value
+local function ItemOf(keys)
+    local skip = (keys[1] == "profile" and keys[2] == "addons") and 3 or 1
+    for i = 2, #keys - 1 do
+        if MIRROR[keys[i - 1]] and (keys[i] == "anchors" or keys[i] == "elems") then
+            local el = keys[i + 1]
+            return "layout\31" .. tostring(el), "pos", { el }, "position"
+        end
+    end
+    local kind = um.Component(keys)
+    local title = {}
+    local last = kind and #keys - 1 or #keys
+    for i = skip + 1, last do
+        if not MIRROR[keys[i]] then title[#title + 1] = keys[i] end
+    end
+    if kind == "color" then
+        local base = ColorBase(keys[#keys])
+        if base ~= "" then title[#title + 1] = base end
+        return um.PathKey({ unpack(keys, 1, #keys - 1) }) .. "\31" .. base, kind, title, "color"
+    elseif kind == "pos" then
+        return um.PathKey({ unpack(keys, 1, #keys - 1) }), kind, title, "position"
+    end
+    return um.PathKey(keys), nil, title
+end
+
+local function TitleOf(parts, tail)
+    local out = {}
+    for _, k in ipairs(parts) do
+        local w = Words(k)
+        if w ~= "" and w:lower() ~= (out[#out] or ""):lower() then out[#out + 1] = w end
+    end
+    if tail and not (out[#out] or ""):lower():find(tail, 1, true) then out[#out + 1] = (tail:gsub("^%l", string.upper)) end
+    if #out == 0 then out[1] = "Setting" end
+    return table.concat(out, "  ·  ")
+end
+
+local function Num(v) return type(v) == "number" and v or nil end
+
+-- how far Naowh moves it, from the coordinates that changed
+local function Moved(rows)
+    local dx, dy
+    for _, r in ipairs(rows) do
+        local k, m, n = r.keys[#r.keys], Num(r.mine), Num(r.new)
+        if m and n then
+            if (k == "y" or k == "offsetY" or k == "centerY" or k == "top") and not dy then dy = n - m end
+            if (k == "x" or k == "offsetX" or k == "centerX" or k == "left") and not dx then dx = n - m end
+        end
+    end
+    local parts = {}
+    if dy and math.abs(dy) >= 1 then parts[#parts + 1] = ("%d px %s"):format(math.floor(math.abs(dy) + 0.5), dy < 0 and "down" or "up") end
+    if dx and math.abs(dx) >= 1 then parts[#parts + 1] = ("%d px %s"):format(math.floor(math.abs(dx) + 0.5), dx < 0 and "left" or "right") end
+    if #parts == 0 then return nil end
+    return table.concat(parts, ", ")
+end
+um.Moved = Moved
+
+local function Color(t, base)
+    if type(t) ~= "table" then return nil end
+    local function c(ch) return Num(t[base == "" and ch or (base .. ch:upper())]) end
+    local r, g, b = c("r"), c("g"), c("b")
+    if not (r and g and b) then return nil end
+    return { r, g, b }
+end
+
+-- rows -> items; ticking an item ticks every row in it
+function um.Items(rows)
+    local items, byKey = {}, {}
+    for _, r in ipairs(rows) do
+        local key, kind, title, tail = ItemOf(r.keys)
+        local it = byKey[key]
+        if not it then
+            it = { key = key, kind = kind, rows = {}, title = TitleOf(title, tail), group = um.Group(r.keys) }
+            byKey[key] = it
+            items[#items + 1] = it
+        end
+        it.rows[#it.rows + 1] = r
+    end
+    for _, it in ipairs(items) do
+        local first = it.rows[1]
+        it.paths = {}
+        for _, r in ipairs(it.rows) do it.paths[#it.paths + 1] = um.Label(r.keys) end
+        if it.kind == "color" then
+            local base = ColorBase(first.keys[#first.keys])
+            it.mineColor, it.newColor = Color(first.mineUp, base), Color(first.newUp, base)
+            it.note = "Naowh changes the color"
+        elseif it.kind == "pos" then
+            local moved = Moved(it.rows)
+            it.note = moved and ("Naowh moves it " .. moved) or "Naowh anchors it differently"
+            it.newText = moved or "moved"
+        end
+    end
+    return items
+end
+
+function um.SetKeep(item, keep)
+    for _, r in ipairs(item.rows) do r.keep = keep end
+end
+function um.Keep(item)
+    for _, r in ipairs(item.rows) do if not r.keep then return false end end
+    return true
 end
 
 function um.Value(v)
