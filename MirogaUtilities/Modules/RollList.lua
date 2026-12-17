@@ -513,7 +513,8 @@ local function Price(link)
     local ok, copper = pcall(api.GetAuctionPriceByItemLink, CALLER, link)
     if not ok or type(copper) ~= "number" or copper <= 0 then return nil end
     copper = copper >= 10000 and math.floor(copper / 100) * 100 or copper
-    return GetCoinTextureString and GetCoinTextureString(copper) or (math.floor(copper / 10000) .. "g")
+    local coin = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or GetCoinTextureString
+    return coin and coin(copper) or (math.floor(copper / 10000) .. "g")
 end
 
 -- ---------------------------------------------------------------------------

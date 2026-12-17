@@ -288,7 +288,9 @@ end
 local function UnitTip(tt, data)
     if tt ~= GameTooltip or not goal then return end
     local guid = Plain(data and data.guid)
-    local kind, id = type(guid) == "string" and guid:match("^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+    local kind, id
+    -- not "x and s:match()": "and" keeps only the first capture, id stayed nil
+    if type(guid) == "string" then kind, id = guid:match("^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)") end
     if kind == "Creature" and goal.vendors[tonumber(id)] then
         tt:AddLine("Sells " .. goal.name .. " (Find)", 0.3, 1, 0.3)
     end

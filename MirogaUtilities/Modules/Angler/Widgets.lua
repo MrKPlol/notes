@@ -203,7 +203,7 @@ end
 function ns.Money(copper)
     copper = copper or 0
     if GetMoneyString then return GetMoneyString(copper, true) end
-    return GetCoinTextureString(copper)
+    return ((C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or GetCoinTextureString)(copper)
 end
 
 function ns.Duration(sec)
