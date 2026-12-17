@@ -2,7 +2,7 @@
 -- and what you wore there comes back when you get off. Only the slots you
 -- filled are touched. Blizzard equipment sets are no use here: Forever's
 -- UseEquipmentSet empties ignored slots too.
--- Light: one frame, a few rare events; a 0.5 s watch only while a swap is open.
+-- Light: one frame, a few rare events; a 0.5 s watch only for a few seconds after mounting, dismounting or combat.
 local _, root = ...
 
 local mg = {
@@ -42,7 +42,7 @@ local function NoteOwn(slot)
 end
 
 -- Not edge-triggered: Sync compares what you wear with what you should wear and
--- keeps a light watch (every 0.5 s) running until both match. The game reports
+-- keeps a light watch (every 0.5 s, never in combat) running until both match. The game reports
 -- "mounted" or "in combat" a moment too long, and a swap can be refused; the
 -- watch simply tries again, and stops itself once all is in place.
 local STEP, GRACE = 0.5, 3
@@ -55,9 +55,9 @@ local function Tick(_, elapsed)
 end
 
 function mg.Sync()
-    local pending = false
+    local pending, busy = false, Busy()
     if not UnitIsDeadOrGhost("player") then -- PLAYER_UNGHOST / PLAYER_ALIVE start it again
-        local d, riding, busy = db(), Riding(), Busy()
+        local d, riding = db(), Riding()
         for _, slot in ipairs(mg.SLOTS) do
             local id, now, want = d.items[slot], GetInventoryItemID("player", slot), nil
             if id and riding then
@@ -69,7 +69,7 @@ function mg.Sync()
             end
             if want then
                 pending = true
-                -- armour can't change in combat; a locked slot is a swap already under way
+                -- a locked slot is a swap already under way
                 if not busy and not Locked(slot) then
                     if riding then d.own[slot] = GetInventoryItemLink("player", slot) or false end
                     C_Item.EquipItemByName(want, slot)
@@ -77,8 +77,10 @@ function mg.Sync()
             end
         end
     end
-    -- after a mount change keep looking a little: IsMounted() can lag behind the event
-    f:SetScript("OnUpdate", (pending or GetTime() < watchUntil) and Tick or nil)
+    -- armour can't change in combat: no watch then, PLAYER_REGEN_ENABLED starts it again.
+    -- After a mount change or combat keep looking a little: IsMounted() and the combat flag lag behind.
+    -- (lockdown only: the plain combat flag lingers past PLAYER_REGEN_ENABLED)
+    f:SetScript("OnUpdate", not InCombatLockdown() and (pending or GetTime() < watchUntil) and Tick or nil)
 end
 
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -97,7 +99,7 @@ f:SetScript("OnEvent", function(self, event, slot)
         self:RegisterEvent("PLAYER_UNGHOST")
         self:RegisterEvent("PLAYER_ALIVE")
     end
-    if event ~= "PLAYER_REGEN_ENABLED" then watchUntil = GetTime() + GRACE end
+    watchUntil = GetTime() + GRACE
     wait = STEP
     mg.Sync()
 end)
