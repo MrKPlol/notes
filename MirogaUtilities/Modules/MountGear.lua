@@ -2,7 +2,7 @@
 -- and what you wore there comes back when you get off. Only the slots you
 -- filled are touched. Blizzard equipment sets are no use here: Forever's
 -- UseEquipmentSet empties ignored slots too.
--- Light: one frame, a few rare events, no timers, no polling.
+-- Light: one frame, a few rare events; a 0.5 s watch only while a swap is open.
 local _, root = ...
 
 local mg = {
@@ -41,25 +41,44 @@ local function NoteOwn(slot)
     end
 end
 
+-- Not edge-triggered: Sync compares what you wear with what you should wear and
+-- keeps a light watch (every 0.5 s) running until both match. The game reports
+-- "mounted" or "in combat" a moment too long, and a swap can be refused; the
+-- watch simply tries again, and stops itself once all is in place.
+local STEP, GRACE = 0.5, 3
+local wait, watchUntil = 0, 0
+local Locked = IsInventoryItemLocked or function() return false end
+
+local function Tick(_, elapsed)
+    wait = wait - elapsed
+    if wait <= 0 then wait = STEP; mg.Sync() end
+end
+
 function mg.Sync()
-    if Busy() then return f:RegisterEvent("PLAYER_REGEN_ENABLED") end
-    f:UnregisterEvent("PLAYER_REGEN_ENABLED")
-    if UnitIsDeadOrGhost("player") then return end -- PLAYER_UNGHOST / PLAYER_ALIVE try again
-    local d, riding = db(), Riding()
-    for _, slot in ipairs(mg.SLOTS) do
-        local id = d.items[slot]
-        local now = GetInventoryItemID("player", slot)
-        if id and riding then
-            if now ~= id and C_Item.GetItemCount(id) > 0 then
-                d.own[slot] = GetInventoryItemLink("player", slot) or false
-                C_Item.EquipItemByName(id, slot)
+    local pending = false
+    if not UnitIsDeadOrGhost("player") then -- PLAYER_UNGHOST / PLAYER_ALIVE start it again
+        local d, riding, busy = db(), Riding(), Busy()
+        for _, slot in ipairs(mg.SLOTS) do
+            local id, now, want = d.items[slot], GetInventoryItemID("player", slot), nil
+            if id and riding then
+                if now ~= id and C_Item.GetItemCount(id) > 0 then want = id end
+            elseif id and now == id then
+                -- shortcut: a slot that was empty keeps the riding item, add PutItemInBag if that ever matters
+                local own = d.own[slot]
+                if own and C_Item.GetItemCount(own) > 0 then want = own end
             end
-        elseif id and now == id then
-            -- shortcut: a slot that was empty keeps the riding item, add PutItemInBag if that ever matters
-            local own = d.own[slot]
-            if own and C_Item.GetItemCount(own) > 0 then C_Item.EquipItemByName(own, slot) end
+            if want then
+                pending = true
+                -- armour can't change in combat; a locked slot is a swap already under way
+                if not busy and not Locked(slot) then
+                    if riding then d.own[slot] = GetInventoryItemLink("player", slot) or false end
+                    C_Item.EquipItemByName(want, slot)
+                end
+            end
         end
     end
+    -- after a mount change keep looking a little: IsMounted() can lag behind the event
+    f:SetScript("OnUpdate", (pending or GetTime() < watchUntil) and Tick or nil)
 end
 
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -72,9 +91,13 @@ f:SetScript("OnEvent", function(self, event, slot)
         for s, link in pairs(d.worn or {}) do if d.own[s] == nil then d.own[s] = link end end
         d.worn = nil -- 1.76.0 kept it here
         self:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
+        self:RegisterEvent("UPDATE_SHAPESHIFT_FORM") -- a druid shifting off the mount
         self:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+        self:RegisterEvent("PLAYER_REGEN_ENABLED") -- react at once when combat ends
         self:RegisterEvent("PLAYER_UNGHOST")
         self:RegisterEvent("PLAYER_ALIVE")
     end
+    if event ~= "PLAYER_REGEN_ENABLED" then watchUntil = GetTime() + GRACE end
+    wait = STEP
     mg.Sync()
 end)
