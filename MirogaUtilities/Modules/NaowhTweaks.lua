@@ -656,6 +656,8 @@ end
 -- its own SW.Import whenever the text changed. Discord defaults below; a string
 -- pasted in /mu replaces them. Feral bear/cat stay on nt.WEIGHTS above.
 nt.DISCORD_WEIGHTS = {
+    -- WoWSims stat weights (DPS EP), Hunter Lodge raid BiS set "SV Weave (Normal weave)", 18 Dec 2026
+    ["survival-hunter"] = '( WoWSims: v1: "Hunter Lodge SV Weave sim": Class=Hunter, Strength=0.12, Agility=1, Intellect=0.38, Ap=0.11, Rap=0.23, HitRating=3.21, CritRating=11.9, HasteRating=4.53, ExpertiseRating=4.46, ArmorPenetration=0.14, RangedDps=2.1 )',
     -- Paladin Forever and Classic Discord, thread "Pawn string (Prot, Forever)", level 40+ (9 Dec 2026)
     ["protection-paladin"] = '( Pawn: v1: "Bluedawn Prot Forever": Class=Paladin, Intellect=0.3, Dps=0.1, Agility=0.05, ExpertiseRating=0.5, MasteryRating=1, ArmorPenetration=0.3375, Strength=0.1, ParryRating=0.5, AllResist=1, Mp5=0.1, Ap=0.05, CritRating=0.1, IsMail=X, Armor=0.02, MetaSocketEffect=36, BlockRating=2, HitRating=0.5, HolySpellDamage=1, IsCloth=X, DefenseRating=0.3, IsLeather=X, DodgeRating=0.5, Stamina=1, BlockValue=0.15, Speed=-1, SpellDamage=1 )',
 }
