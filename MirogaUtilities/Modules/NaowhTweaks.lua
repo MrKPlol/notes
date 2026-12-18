@@ -323,7 +323,23 @@ nt.BIS["protection-paladin"] = {
     [10] = { 226990 }, [6] = { 226986 }, [7] = { 226988 }, [8] = { 287033 }, [11] = { 272409, 22339 },
     [13] = { 14557, 272437 }, [16] = { 22383 }, [17] = { 19321 }, [18] = { 23203 },
 }
-nt.BIS_UPDATED = { ["protection-paladin"] = "15 Dec 2026 (Discord P1 raid)" }
+-- Fight Club Discord pins (WoWSims links, 16 Dec 2026): Fury "Current P1 BiS"
+-- (dual wield), Arms the same armor with a two-hander
+local WARRIOR_ARMOR = {
+    [1] = { 278488 }, [2] = { 279498 }, [3] = { 280903 }, [15] = { 278412 }, [5] = { 278452 }, [9] = { 278977 },
+    [10] = { 278537 }, [6] = { 278308 }, [7] = { 278486 }, [8] = { 280900 }, [11] = { 278311, 280212 },
+    [13] = { 22321, 11815 }, [18] = { 278666 },
+}
+local function WithWeapons(weapons)
+    local out = {}
+    for slot, list in pairs(WARRIOR_ARMOR) do out[slot] = list end
+    for slot, list in pairs(weapons) do out[slot] = list end
+    return out
+end
+nt.BIS["fury-warrior"] = WithWeapons({ [16] = { 17068 }, [17] = { 278218 } })
+nt.BIS["arms-warrior"] = WithWeapons({ [16] = { 272851 } })
+nt.BIS_UPDATED = { ["protection-paladin"] = "15 Dec 2026 (Discord P1 raid)",
+    ["fury-warrior"] = "16 Dec 2026 (Fight Club P1)", ["arms-warrior"] = "16 Dec 2026 (Fight Club P1)" }
 -- rings and trinkets: the second slot ranks the same items
 for _, picks in pairs(nt.BIS) do picks[12], picks[14] = picks[11], picks[13] end
 -- where they come from, for items Naowh has no source for
