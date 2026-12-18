@@ -338,8 +338,16 @@ local function WithWeapons(weapons)
 end
 nt.BIS["fury-warrior"] = WithWeapons({ [16] = { 17068 }, [17] = { 278218 } })
 nt.BIS["arms-warrior"] = WithWeapons({ [16] = { 272851 } })
+-- Classic Hunter Lodge #forever-pve pin (Neteyes, 11 Dec): raid BiS per playstyle,
+-- toxickevinferm.github.io/hunter-guide/raid (WoWSims, 15 Dec 2026); first the
+-- sim's pick, then its next best within 15 DPS. SV = Normal weave, MM = Turret + pet.
+nt.BIS["survival-hunter"] = { [1] = { 280898 }, [2] = { 278271, 18404, 278298, 15411 }, [3] = { 280897, 273902 }, [5] = { 280896 }, [6] = { 278308 }, [7] = { 278436, 22673, 278294, 280895 }, [8] = { 280894 }, [9] = { 278499, 278502, 278435, 19587 }, [10] = { 280893, 273901 }, [11] = { 278433, 19325, 272408, 260217, 278426, 278311 }, [13] = { 22321, 19120, 13965, 16022, 280065, 278304 }, [15] = { 278259, 278962, 13340, 278215 }, [16] = { 278614 }, [18] = { 278219, 272599, 272595, 2099 } }
+nt.BIS["marksmanship-hunter"] = { [1] = { 252605, 280898, 278488, 279253 }, [2] = { 278271, 15411, 18404, 278298 }, [3] = { 280897, 273902, 272106, 272105 }, [5] = { 252483, 278935, 278275, 278509 }, [6] = { 278308 }, [7] = { 278436, 22673, 280895 }, [8] = { 280894, 278444, 273903 }, [9] = { 278499, 278502, 18296, 278435 }, [10] = { 278205, 280209, 280893, 273901 }, [11] = { 278433, 19325, 260217, 18403, 13098, 278426, 272408, 18500 }, [13] = { 13965, 22321, 16022, 19120, 280065 }, [15] = { 278962, 18204, 278259, 272414 }, [16] = { 278669, 278224, 272684, 272597 }, [18] = { 278219, 272594, 278666, 272599 } }
+nt.BIS["beast-mastery-hunter"] = { [1] = { 280898, 252605 }, [2] = { 18404, 278298, 278271, 22340 }, [3] = { 280897, 273902 }, [5] = { 280896, 278275 }, [6] = { 278308, 22232 }, [7] = { 278436, 22673, 278294, 280895 }, [8] = { 280894, 273903 }, [9] = { 278499, 278502, 18296, 278435 }, [10] = { 280893, 273901, 278205 }, [11] = { 278433, 19325, 260217, 18403, 13098, 278426, 272408, 278311 }, [13] = { 16022, 13965, 19120, 22321, 280065 }, [15] = { 278962, 18204, 278259, 272414 }, [16] = { 278669, 278224 }, [18] = { 272594, 278219, 278666, 15296 } }
 nt.BIS_UPDATED = { ["protection-paladin"] = "15 Dec 2026 (Discord P1 raid)",
-    ["fury-warrior"] = "16 Dec 2026 (Fight Club P1)", ["arms-warrior"] = "16 Dec 2026 (Fight Club P1)" }
+    ["fury-warrior"] = "16 Dec 2026 (Fight Club P1)", ["arms-warrior"] = "16 Dec 2026 (Fight Club P1)",
+    ["survival-hunter"] = "15 Dec 2026 (Hunter Lodge raid)", ["marksmanship-hunter"] = "15 Dec 2026 (Hunter Lodge raid)",
+    ["beast-mastery-hunter"] = "15 Dec 2026 (Hunter Lodge raid)" }
 -- rings and trinkets: the second slot ranks the same items
 for _, picks in pairs(nt.BIS) do picks[12], picks[14] = picks[11], picks[13] end
 -- where they come from, for items Naowh has no source for

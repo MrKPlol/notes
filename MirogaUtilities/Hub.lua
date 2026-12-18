@@ -1594,7 +1594,7 @@ local function BuildNaowhPage(page)
             local ok, msg = nt.ImportWeights(true)
             root.Say(ok and "Discord feral weights imported into Naowh's Stat Weights." or ("Import failed: " .. tostring(msg)))
         end)
-    ToggleRow(page, "Better BiS rankings", "Feral Tank and Feral DPS (wowsims + Wowhead, 18 Nov) Protection Paladin, Fury and Arms Warrior (class Discord P1 lists, Dec) come first in Naowh's BiS rankings, Naowh's own after them. Press Generate BiS List in Naowh to rebuild your Auto list.",
+    ToggleRow(page, "Better BiS rankings", "Feral Tank and Feral DPS (wowsims + Wowhead, 18 Nov) Protection Paladin, Fury and Arms Warrior and all three Hunter specs (class Discord P1 lists, Dec) come first in Naowh's BiS rankings, Naowh's own after them. Press Generate BiS List in Naowh to rebuild your Auto list.",
         function() return db().bisFeral end, function(v) nt.Set("bisFeral", v) end)
 
     Section(page, "Stat weights per spec")
