@@ -8,7 +8,7 @@ local UI = root.UI
 local T, WHITE, FONT, MONO = UI.T, UI.WHITE, UI.FONT, UI.MONO
 local Text, Fill, FlatButton, CloseX, Skin = UI.Text, UI.Fill, UI.FlatButton, UI.CloseX, UI.Skin
 local PAD = 28            -- page side padding
-local WINDOW_W, WINDOW_H, SIDEBAR_W = 1060, 760, 230
+local WINDOW_W, WINDOW_H, SIDEBAR_W = 1080, 920, 230
 local TOP_H = 56          -- bar over the whole width: brand, breadcrumb, reload, close
 local CONTENT_W = WINDOW_W - SIDEBAR_W - 2
 local ROW_W = CONTENT_W - 2 * PAD
@@ -130,6 +130,7 @@ local function Swatch(parent, get, set)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(22, 22)
     b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    if root.UI and root.UI.Crisp then root.UI.Crisp(b) end
     b:SetBackdropBorderColor(1, 1, 1, 0.3)
     local function refresh()
         local r, g, bl = get()
@@ -155,6 +156,7 @@ local function Input(parent, width, placeholder, onEnter, onChange)
     e:SetTextColor(T.fg[1], T.fg[2], T.fg[3])
     e:SetTextInsets(8, 8, 0, 0)
     e:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    if root.UI and root.UI.Crisp then root.UI.Crisp(e) end
     e:SetBackdropColor(0.03, 0.023, 0.018, 0.5)
     e:SetBackdropBorderColor(1, 1, 1, 0.15)
     local hint = Text(e, 12, { 1, 1, 1, 0.3 })
@@ -280,22 +282,23 @@ local function Row(page, label, desc, height)
     row:SetPoint("TOPRIGHT", -PAD, page.y)
     page.rows = page.rows + 1
     Fill(row, { 0, 0, 0, page.rows % 2 == 1 and 0.12 or 0.22 }):SetAllPoints()
+    local edge = Fill(row, { 1, 1, 1, 0.045 }, "BORDER")
+    edge:SetPoint("TOPLEFT")
+    edge:SetPoint("TOPRIGHT")
+    edge:SetHeight(1)
     local name = Text(row, 14)
     name:SetWordWrap(false)
-    local auto = 40
+    local auto = 38
     if desc then
         name:SetPoint("TOPLEFT", 14, -10)
         name:SetPoint("RIGHT", row, "RIGHT", -CONTROL_ROOM, 0)
         local d = Text(row, 12, T.muted)
         d:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -5)
-        -- wraps to two lines in the room left of the control; a longer text ends in "..."
+        -- one line in the room left of the control; a longer text ends in "...", whole on hover
         d:SetWidth(ROW_W - 14 - CONTROL_ROOM)
-        d:SetWordWrap(true)
-        if d.SetMaxLines then d:SetMaxLines(2) end
+        d:SetWordWrap(false)
         d:SetText(desc)
-        local lineH = 15
-        local h = tonumber(d:GetStringHeight()) or 0
-        auto = h > lineH * 1.5 and 66 or 50
+        auto = 48
         row.desc = d
         -- the whole text on hover when it does not fit
         row:EnableMouse(true)
@@ -1632,6 +1635,7 @@ local function Tick(parent, get, set)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(18, 18)
     b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    if root.UI and root.UI.Crisp then root.UI.Crisp(b) end
     local mark = b:CreateTexture(nil, "OVERLAY")
     mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
     mark:SetPoint("CENTER")
@@ -2163,61 +2167,69 @@ end
 TABS = {
     { key = "home", label = "Home", sub = "Modules on or off, and every slash command.",
         icon = "Interface\\Icons\\Ability_Druid_CatForm", build = BuildHomePage },
-    { group = "COMBAT & FORMS" },
+    { group = "COMBAT" },
     { key = "combat", label = "Combat text", icon = "Interface\\Icons\\Spell_Fire_FlameBolt", module = "CombatText", subs = {
         { key = "text", label = "Display", sub = "Damage, heals, buffs and debuffs on you: boxes, font, timing.", build = BuildTextPage },
         { key = "events", label = "Events & colors", sub = "What shows up, and in which color.", build = BuildEventsPage },
     } },
     { key = "shift", label = "Powershift", sub = "Form to form in one key press, without the action bar bug.",
         icon = "Interface\\Icons\\Ability_Druid_CatForm", module = "Powershift", build = BuildShiftPage },
+    { key = "combatlog", label = "Combat log", icon = "Interface\\Icons\\INV_Misc_Note_02", module = "CombatLog",
+        sub = "Timestamps, friend/foe names and school colors in both combat log tabs.", build = BuildCombatLogPage },
     { group = "GROUP & PLAYERS" },
     { key = "rolls", label = "Loot rolls", icon = "Interface\\Buttons\\UI-GroupLoot-Dice-Up", module = "RollList",
         sub = "Who picked what under every Need/Greed window, slide-out lists, roll history.", build = BuildRollListPage },
     { key = "marks", label = "Auto mark", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", module = "AutoMark",
         sub = "Raid marks on your own group, nobody else in it.", build = BuildMarksPage },
-    { key = "flagged", label = "Players", icon = "Interface\\Icons\\Ability_Hunter_SniperShot", module = "FlagPlates", subs = {
+    { key = "flagged", label = "Flagged players", icon = "Interface\\Icons\\Ability_Hunter_SniperShot", module = "FlagPlates", subs = {
         { key = "players", label = "Flag list", sub = "Everyone on this list gets marked nameplates, alerts and statistics.", build = BuildPlayersPage },
         { key = "alerts", label = "Plates & alerts", sub = "Plate color, sound, chat message and statistics.", build = BuildAlertsPage },
-        { key = "friends", label = "Friend tooltips", module = "FriendTips", sub = "Class, level, faction, zone and more when you hover a friend.", build = BuildFriendTipsPage },
     } },
-    { group = "QUESTS, FARMING & GOLD" },
-    { key = "weeklies", label = "Weeklies & rep", icon = "Interface\\Icons\\INV_Misc_Bag_10", subs = {
-        { key = "weekly", label = "Weekly & rep", module = "WeeklyReminder", sub = "Pix Xizzix's weekly, the Winterspring daily and rep quests: on screen, in tooltips and the quest log.", build = BuildWeeklyPage },
-        { key = "pvp", label = "PvP weeklies", module = "PvPWeekly", sub = "Field of Honor quests and your rank next to the Honor tab (H).", build = BuildPvPPage },
-    } },
-    { key = "mountgear", label = "Mount gear", icon = "Interface\\Icons\\Ability_Mount_RidingHorse", module = "MountGear",
-        sub = "Riding items on when you mount, your own back when you get off.", build = BuildMountGearPage },
+    { key = "friends", label = "Friend tooltips", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore", module = "FriendTips",
+        sub = "Class, level, faction, zone and more when you hover a friend.", build = BuildFriendTipsPage },
+    { group = "QUESTS & WORLD" },
+    { key = "weekly", label = "Weekly & rep", icon = "Interface\\Icons\\INV_Misc_Bag_10", module = "WeeklyReminder",
+        sub = "Pix Xizzix's weekly, the Winterspring daily and rep quests: on screen, in tooltips and the quest log.", build = BuildWeeklyPage },
+    { key = "pvp", label = "PvP weeklies", icon = "Interface\\Icons\\INV_BannerPVP_02", module = "PvPWeekly",
+        sub = "Field of Honor quests and your rank next to the Honor tab (H).", build = BuildPvPPage },
     { key = "find", label = "Find", icon = "Interface\\GossipFrame\\VendorGossipIcon", module = "Find",
         sub = "The nearest vendor of an item, as a map pin.", build = BuildFindPage },
-    { key = "sparkle", label = "Sparkle", icon = "Interface\\Icons\\INV_Misc_Gem_Pearl_04", module = "Sparkle", sub = "A big glow on the ore, herb, chest or quest object in front of you.", build = BuildSparklePage },
-    { key = "angler", label = "Fishing", sub = "Settings for the fishing bar (it opens with a fishing pole).",
-        icon = "Interface\\Icons\\Trade_Fishing", module = "Angler", build = BuildAnglerPage },
-    { key = "gold", label = "Gold & mail", extra = { "AHBridge" }, icon = "Interface\\Icons\\INV_Misc_Coin_04", module = "VendorCoin", subs = {
-        { key = "vendor", label = "Vendor coin", sub = "Red coin on items the vendor pays more for than the AH.", build = BuildVendorPage },
-        { key = "stockpile", label = "Stockpile", sub = "Keep raid materials for later, see cheap prices, snipe them.", build = BuildStockpilePage },
-        { key = "sniper", label = "Sniper", module = "Sniper", sub = "Bait at the AH: watch up to 5 items, buy the cheap stack with one click.", build = BuildSniperPage },
-        { key = "mail", label = "Mail", module = "MailHelper", sub = "Your other character as recipient, a subject on every mail.", build = BuildMailPage },
-    } },
+    { key = "towns", label = "Town map", icon = "Interface\\Icons\\INV_Misc_Map_01", module = "TownExtras",
+        sub = "Missing mailboxes, auction houses, banks and trainers on Naowh's town map.", build = BuildTownsPage },
+    { key = "mountgear", label = "Mount gear", icon = "Interface\\Icons\\Ability_Mount_RidingHorse", module = "MountGear",
+        sub = "Riding items on when you mount, your own back when you get off.", build = BuildMountGearPage },
+    { group = "GATHERING" },
+    { key = "sparkle", label = "Sparkle", icon = "Interface\\Icons\\INV_Misc_Gem_Pearl_04", module = "Sparkle",
+        sub = "A big glow on the ore, herb, chest or quest object in front of you.", build = BuildSparklePage },
+    { key = "angler", label = "Fishing", icon = "Interface\\Icons\\Trade_Fishing", module = "Angler",
+        sub = "Settings for the fishing bar (it opens with a fishing pole).", build = BuildAnglerPage },
+    { group = "GOLD & AUCTION HOUSE" },
+    { key = "vendor", label = "Vendor coin", icon = "Interface\\Icons\\INV_Misc_Coin_04", module = "VendorCoin", extra = { "AHBridge" },
+        sub = "Red coin on items the vendor pays more for than the AH.", build = BuildVendorPage },
+    { key = "stockpile", label = "Stockpile", icon = "Interface\\Icons\\INV_Crate_04", module = "VendorCoin",
+        sub = "Keep raid materials for later, see cheap prices, snipe them.", build = BuildStockpilePage },
+    { key = "sniper", label = "Sniper", icon = "Interface\\Icons\\INV_Weapon_Rifle_01", module = "Sniper",
+        sub = "Bait at the AH: watch up to 5 items, buy the cheap stack with one click.", build = BuildSniperPage },
+    { key = "mail", label = "Mail", icon = "Interface\\Icons\\INV_Letter_15", module = "MailHelper",
+        sub = "Your other character as recipient, a subject on every mail.", build = BuildMailPage },
+    { group = "LOOK & QUIET" },
+    { key = "graphics", label = "Graphics", icon = "Interface\\Icons\\INV_Misc_Spyglass_03", module = "Graphics",
+        sub = "Fuller grass, sharper picture, gamma: written after every login.", build = BuildGraphicsPage },
+    { key = "weather", label = "Weather", icon = "Interface\\Icons\\Spell_Nature_Cyclone", module = "Weather",
+        sub = "One click: storms low. Next click: your old weather back.", build = BuildWeatherPage },
+    { key = "quiet", label = "Login quiet", icon = "Interface\\Icons\\Spell_Holy_Silence", module = "LoginQuiet",
+        sub = "No addon spam in the chat after login or /reload.", build = BuildQuietPage },
+    { key = "bgquiet", label = "BG quiet", icon = "Interface\\Icons\\Ability_Warrior_BattleShout", module = "BGQuiet",
+        sub = "Battlegrounds without error sounds and chat spam.", build = BuildBGQuietPage },
     { group = "OTHER ADDONS" },
-    { key = "naowhgroup", label = "Naowh", extra = { "NaowhProfiles" }, icon = "Interface\\Icons\\INV_Scroll_03", subs = {
-        { key = "naowh", label = "Tweaks", module = "NaowhTweaks", sub = "Small changes to Naowh Forever, without touching its files.", build = BuildNaowhPage },
-        { key = "merge", label = "Update merge", module = "UpdateMerge", sub = "After a Naowh update: your own settings, MINE or NEW. The rest takes NEW.", build = BuildMergePage },
-    } },
+    { key = "naowh", label = "Naowh tweaks", icon = "Interface\\Icons\\INV_Scroll_03", module = "NaowhTweaks", extra = { "NaowhProfiles" },
+        sub = "Small changes to Naowh Forever, without touching its files.", build = BuildNaowhPage },
+    { key = "merge", label = "Update merge", icon = "Interface\\Icons\\INV_Scroll_05", module = "UpdateMerge",
+        sub = "After a Naowh update: your own settings, MINE or NEW. The rest takes NEW.", build = BuildMergePage },
     { key = "layer", label = "LayerSwap", icon = "Interface\\Icons\\Spell_Arcane_PortalIronForge", module = "LayerHost",
         sub = "Host off by default, on only when you turn it on.", build = BuildLayerPage },
-    { key = "fixes", label = "Addon fixes", sub = "Other addons' errors and quirks fixed at the source, without touching their files.",
-        icon = "Interface\\Icons\\INV_Misc_Wrench_01", module = "AddonFixes", build = BuildFixesPage },
-    { group = "WORLD & CHAT" },
-    { key = "world", label = "World", icon = "Interface\\Icons\\INV_Misc_Spyglass_03", subs = {
-        { key = "graphics", label = "Graphics", module = "Graphics", sub = "Fuller grass, sharper picture, gamma: written after every login.", build = BuildGraphicsPage },
-        { key = "weather", label = "Weather", module = "Weather", sub = "One click: storms low. Next click: your old weather back.", build = BuildWeatherPage },
-        { key = "towns", label = "Town map", module = "TownExtras", sub = "Missing mailboxes, auction houses, banks and trainers on Naowh's town map.", build = BuildTownsPage },
-    } },
-    { key = "chat", label = "Chat", icon = "Interface\\Icons\\INV_Misc_Note_02", subs = {
-        { key = "quiet", label = "Login quiet", module = "LoginQuiet", sub = "No addon spam in the chat after login or /reload.", build = BuildQuietPage },
-        { key = "bgquiet", label = "BG quiet", module = "BGQuiet", sub = "Battlegrounds without error sounds and chat spam.", build = BuildBGQuietPage },
-        { key = "combatlog", label = "Combat log", module = "CombatLog", sub = "Timestamps, friend/foe names and school colors in both combat log tabs.", build = BuildCombatLogPage },
-    } },
+    { key = "fixes", label = "Addon fixes", icon = "Interface\\Icons\\INV_Misc_Wrench_01", module = "AddonFixes",
+        sub = "Other addons' errors and quirks fixed at the source, without touching their files.", build = BuildFixesPage },
 }
 
 local hub, current
@@ -2250,6 +2262,7 @@ function root.RefreshSideStates()
     for _, b in pairs(tabButtons) do
         local off = b.tab and TabOff(b.tab) or false
         b.icon:SetDesaturated(off)
+        b.icon:SetAlpha(off and 0.35 or (b.marker:IsShown() and 1 or 0.85))
         b.label:SetAlpha(off and 0.45 or 1)
         b.off:SetShown(off)
     end
@@ -2285,13 +2298,15 @@ local function SelectTab(key)
         local on = tabKey == parent
         b.marker:SetShown(on)
         b.fill:SetShown(on)
-        b.label:SetTextColor(1, 1, 1, on and 1 or 0.6)
-        b.icon:SetAlpha(on and 1 or 0.6)
+        b.label:SetTextColor(1, 1, 1, on and 1 or 0.7)
+        local off = b.tab and TabOff(b.tab) or false
+        b.icon:SetDesaturated(off)
+        b.icon:SetAlpha(off and 0.35 or (on and 1 or 0.85))
     end
     for pageKey, page in pairs(pages) do page:SetShown(pageKey == key) end
     if hub and hub.crumb then
         local page = pages[key]
-        hub.crumb:SetText(page and page.path and page.path:gsub("  ›  ", "  |cff666666›|r  ") or "")
+        hub.crumb:SetText(page and page.crumb or "")
     end
 end
 
@@ -2363,6 +2378,7 @@ local function BuildPage(content, tab, spec, parentKey)
     parentOf[spec.key] = parentKey
     page.key = spec.key
     page.path = tab.subs and (tab.label .. "  ›  " .. spec.label) or tab.label
+    page.crumb = tab.groupName and (tab.groupName:sub(1, 1) .. tab.groupName:sub(2):lower() .. "  /  " .. page.path:gsub("  ›  ", "  /  ")) or ""
     local module = spec.module or tab.module
     HeaderSwitch(page, module)
     if IsStopped(module) then
@@ -2408,16 +2424,19 @@ local function BuildHub()
         if not IsControlKeyDown() then return end
         pos.scale = math.max(0.6, math.min(1.4, (pos.scale or self:GetScale()) + delta * 0.05))
         self:SetScale(pos.scale)
+        if self.sizeSlider then self.sizeSlider.Refresh() end
     end)
-    Skin(f)
+    Skin(f, 1)   -- fully opaque: nothing of the game shows through the pages
     tinsert(UISpecialFrames, "MirogaUtilitiesPanel")
 
     -- top bar over the whole width: brand on the sidebar's color, then where you are
     local top = CreateFrame("Frame", nil, f)
+    f.top = top
     top:SetPoint("TOPLEFT", 1, -1)
     top:SetPoint("TOPRIGHT", -1, -1)
     top:SetHeight(TOP_H)
-    local brandBg = Fill(top, T.panel)
+    local RAIL = { 0.072, 0.078, 0.084 }
+    local brandBg = Fill(top, RAIL)
     brandBg:SetPoint("TOPLEFT")
     brandBg:SetPoint("BOTTOMLEFT")
     brandBg:SetWidth(SIDEBAR_W)
@@ -2457,11 +2476,20 @@ local function BuildHub()
     reloadText:SetPoint("RIGHT", reloadButton, "LEFT", -12, 0)
     reloadText:SetText("Module switches changed")
     reloadText:Hide()
-    crumb:SetPoint("RIGHT", reloadText, "LEFT", -16, 0)
+    -- search sits left of the reload note while one shows, else next to the close X
+    function f.placeSearch()
+        local box = f.search
+        if not box then return end
+        local on = reloadButton:IsShown()
+        box:ClearAllPoints()
+        box:SetPoint("RIGHT", on and reloadText or close, "LEFT", on and -16 or -14, 0)
+        crumb:SetPoint("RIGHT", box, "LEFT", -16, 0)
+    end
     function root.UpdateReloadBar()
         local on = next(pending) ~= nil
         reloadButton:SetShown(on)
         reloadText:SetShown(on)
+        f.placeSearch()
         if current and pages[current] then pages[current]:Refresh() end
     end
 
@@ -2469,7 +2497,7 @@ local function BuildHub()
     side:SetPoint("TOPLEFT", top, "BOTTOMLEFT")
     side:SetPoint("BOTTOMLEFT", 1, 1)
     side:SetWidth(SIDEBAR_W)
-    Fill(side, T.panel):SetAllPoints()
+    Fill(side, RAIL):SetAllPoints()
     local sideLine = Fill(f, T.line, "ARTWORK")
     sideLine:SetPoint("TOPLEFT", SIDEBAR_W + 1, -1)
     sideLine:SetPoint("BOTTOMLEFT", SIDEBAR_W + 1, 1)
@@ -2551,12 +2579,13 @@ local function BuildHub()
         results:Finish()
         SelectTab("search")
     end
-    local search = Input(side, SIDEBAR_W - 24, "Search settings", nil, RunSearch)
-    search:SetPoint("TOPLEFT", 12, -12)
+    local search = Input(f.top, 200, "Search settings", nil, RunSearch)
+    f.search = search
+    f.placeSearch()
 
     -- the entry list scrolls when the window is short (it never runs into anything)
     local navScroll = CreateFrame("ScrollFrame", nil, side)
-    navScroll:SetPoint("TOPLEFT", 0, -48)
+    navScroll:SetPoint("TOPLEFT", 0, -6)
     navScroll:SetPoint("BOTTOMRIGHT", 0, 30)
     local nav = CreateFrame("Frame", nil, navScroll)
     nav:SetSize(SIDEBAR_W, 10)
@@ -2569,19 +2598,21 @@ local function BuildHub()
     end)
 
     local y = -4
+    local groupName
     for _, tab in ipairs(TABS) do
         if tab.group then
-            y = y - 12
-            local g = Text(nav, 10, { 1, 1, 1, 0.38 })
+            groupName = tab.group
+            y = y - 7
+            local g = Text(nav, 10, { ACCENT[1], ACCENT[2], ACCENT[3], 0.75 })
             g:SetPoint("TOPLEFT", 20, y)
             g:SetText(tab.group)
-            y = y - 18
+            y = y - 14
         else
             local b = CreateFrame("Button", nil, nav)
             b:SetPoint("TOPLEFT", 8, y)
             b:SetPoint("TOPRIGHT", -8, y)
-            b:SetHeight(30)
-            y = y - 31
+            b:SetHeight(23)
+            y = y - 24
             b.fill = Fill(b, { ACCENT[1], ACCENT[2], ACCENT[3], 0.16 })
             b.fill:SetAllPoints()
             b.marker = Fill(b, { ACCENT[1], ACCENT[2], ACCENT[3], 1 }, "ARTWORK")
@@ -2592,7 +2623,7 @@ local function BuildHub()
             hl:SetAllPoints()
             hl:SetColorTexture(1, 1, 1, 0.04)
             b.icon = b:CreateTexture(nil, "ARTWORK")
-            b.icon:SetSize(18, 18)
+            b.icon:SetSize(17, 17)
             b.icon:SetPoint("LEFT", 14, 0)
             b.icon:SetTexture(tab.icon)
             b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -2607,6 +2638,7 @@ local function BuildHub()
             b.label:SetPoint("RIGHT", b.off, "LEFT", -4, 0)
             b.label:SetWordWrap(false)
             b.tab = tab
+            tab.groupName = groupName
             for _, spec in ipairs(tab.subs or { tab }) do
                 parentOf[spec.key] = tab.key
                 lazy[spec.key] = function() BuildPage(content, tab, spec, tab.key) end
@@ -2622,9 +2654,18 @@ local function BuildHub()
     footLine:SetPoint("BOTTOMLEFT", 0, 30)
     footLine:SetPoint("BOTTOMRIGHT", 0, 30)
     footLine:SetHeight(1)
-    local hint = Text(side, 11, T.muted)
-    hint:SetPoint("BOTTOMLEFT", 16, 10)
-    hint:SetText("Ctrl + mouse wheel: window size")
+    -- window size (EUI's Window Scale), also Ctrl + mouse wheel
+    local sizeLabel = Text(side, 11, T.muted)
+    sizeLabel:SetPoint("BOTTOMLEFT", 16, 10)
+    sizeLabel:SetText("Size")
+    local size = FlatSlider(side, 110, 0.6, 1.4, 0.05, function() return pos.scale or f:GetScale() end, function(v)
+        pos.scale = v
+        f:SetScale(v)
+    end, function(v) return ("%d%%"):format(v * 100 + 0.5) end)
+    size:SetPoint("LEFT", sizeLabel, "RIGHT", 10, 0)
+    size:SetScript("OnMouseWheel", nil)   -- the wheel scrolls the list, a slip should not resize
+    size.Refresh()
+    f.sizeSlider = size
     return f
 end
 

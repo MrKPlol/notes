@@ -864,6 +864,7 @@ local function Build()
     box:SetTextColor(1, 1, 1)
     box:SetTextInsets(8, 8, 0, 0)
     box:SetBackdrop({ bgFile = UI.WHITE, edgeFile = UI.WHITE, edgeSize = 1 })
+    if root.UI and root.UI.Crisp then root.UI.Crisp(box) end
     box:SetBackdropColor(0.03, 0.023, 0.018, 0.5)
     box:SetBackdropBorderColor(1, 1, 1, 0.15)
     local hint = UI.Text(box, 12, { 1, 1, 1, 0.3 })

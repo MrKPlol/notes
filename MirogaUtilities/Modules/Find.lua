@@ -188,6 +188,7 @@ local function Build()
     box:SetSize(300, 22)
     box:SetPoint("TOP", 0, -28)
     box:SetBackdrop({ bgFile = UI.WHITE, edgeFile = UI.WHITE, edgeSize = 1 })
+    if root.UI and root.UI.Crisp then root.UI.Crisp(box) end
     box:SetBackdropColor(0, 0, 0, 0.4)
     box:SetBackdropBorderColor(1, 1, 1, 0.2)
     box:SetFont(UI.FONT, 12, "")

@@ -32,6 +32,22 @@ end
 -- ---------------------------------------------------------------------------
 -- primitives
 
+-- 1 px edges vanish on one side at fractional UI scales (0.63 here): the game
+-- rounds them to 0 px. Off the pixel grid they always draw (EllesmereUI does the same).
+local PIECES = { "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
+    "TopEdge", "BottomEdge", "LeftEdge", "RightEdge", "Center" }
+local function Unsnap(tex)
+    if tex and tex.SetSnapToPixelGrid then
+        tex:SetSnapToPixelGrid(false)
+        tex:SetTexelSnappingBias(0)
+    end
+    return tex
+end
+local function Crisp(frame)
+    for _, key in ipairs(PIECES) do Unsnap(frame[key]) end
+    return frame
+end
+
 local function Text(parent, size, color, mono)
     local fs = parent:CreateFontString(nil, "OVERLAY")
     fs:SetFont(mono and MONO or FONT, size, "")
@@ -46,19 +62,22 @@ end
 local function Fill(parent, color, layer)
     local tex = parent:CreateTexture(nil, layer or "BACKGROUND")
     tex:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
-    return tex
+    return Unsnap(tex)   -- hairlines and dividers too
 end
 
 local function FlatButton(parent, text, width, onClick, primary)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(width, 26)
     b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    Crisp(b)
     local label = Text(b, 12)
     label:SetPoint("LEFT", 8, 0)
     label:SetPoint("RIGHT", -8, 0)
     label:SetJustifyH("CENTER")
     label:SetWordWrap(false)
     label:SetText(text)
+    -- the addon fonts have no "+": the game font draws it
+    if text == "+" or text == "-" then label:SetFont(STANDARD_TEXT_FONT, 14, "") end
     b.label = label
     local function paint(hover)
         if primary then
@@ -108,9 +127,10 @@ end
 -- a flat window in the hub's look: dark, thin black edge
 local function Skin(f, alpha)
     f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    Crisp(f)
     f:SetBackdropColor(T.bg[1], T.bg[2], T.bg[3], alpha or 0.97)
     f:SetBackdropBorderColor(0, 0, 0, 1)
 end
 
 root.UI = { T = T, ACCENT = ACCENT, FONT = FONT, MONO = MONO, WHITE = WHITE, Text = Text, Fill = Fill, FlatButton = FlatButton,
-    CloseX = CloseX, Skin = Skin }
+    CloseX = CloseX, Skin = Skin, Crisp = Crisp, Unsnap = Unsnap }

@@ -54,6 +54,7 @@ end
 
 function ns.Style(f, bg, border)
     f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    if root.UI and root.UI.Crisp then root.UI.Crisp(f) end
     f:SetBackdropColor(unpack(bg))
     f:SetBackdropBorderColor(unpack(border or C.border))
 end

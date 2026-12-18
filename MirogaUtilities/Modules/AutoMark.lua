@@ -156,6 +156,7 @@ button:RegisterForDrag("RightButton")
 button:SetAttribute("type", "macro")
 button:SetAttribute("macrotext", "")
 button:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+if root.UI and root.UI.Crisp then root.UI.Crisp(button) end
 button:SetBackdropColor(0.098, 0.106, 0.114, 0.95)
 local A = root.ACCENT or { 0.25, 0.88, 0.82 }
 button:SetBackdropBorderColor(A[1], A[2], A[3], 0.9)

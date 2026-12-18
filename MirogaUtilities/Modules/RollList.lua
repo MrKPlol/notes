@@ -466,6 +466,7 @@ local function NewBack(frame)
     frame.edge = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     frame.edge:SetAllPoints()
     frame.edge:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    if root.UI and root.UI.Crisp then root.UI.Crisp(frame.edge) end
     frame.edge:SetBackdropBorderColor(0, 0, 0, 1)
     local over = CreateFrame("Frame", nil, frame)
     over:SetAllPoints()
