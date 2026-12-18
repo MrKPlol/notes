@@ -656,8 +656,15 @@ end
 -- its own SW.Import whenever the text changed. Discord defaults below; a string
 -- pasted in /mu replaces them. Feral bear/cat stay on nt.WEIGHTS above.
 nt.DISCORD_WEIGHTS = {
-    -- WoWSims stat weights (DPS EP), Hunter Lodge raid BiS set "SV Weave (Normal weave)", 18 Dec 2026
-    ["survival-hunter"] = '( WoWSims: v1: "Hunter Lodge SV Weave sim": Class=Hunter, Strength=0.12, Agility=1, Intellect=0.38, Ap=0.11, Rap=0.23, HitRating=3.21, CritRating=11.9, HasteRating=4.53, ExpertiseRating=4.46, ArmorPenetration=0.14, RangedDps=2.1 )',
+    -- WoWSims Forever EP presets (18 Dec 2026; the sim the class Discords pin): Hunter SV = Weave,
+    -- BM/MM = Turret; Warrior Pre-BiS Fury / Arms / Balanced (hit still counts while gearing); Ret = Unsealed Wrath
+    ["beast-mastery-hunter"] = '( WoWSims: v1: "WoWSims Turret EP": Class=Hunter, Agility=1, Intellect=0.81, Rap=0.34, HitRating=13.2, CritRating=12.18, HasteRating=7.1, ArmorPenetration=0.12, Mp5=0.66, RangedDps=3.29 )',
+    ["marksmanship-hunter"] = '( WoWSims: v1: "WoWSims Turret EP": Class=Hunter, Agility=1, Intellect=0.81, Rap=0.34, HitRating=13.2, CritRating=12.18, HasteRating=7.1, ArmorPenetration=0.12, Mp5=0.66, RangedDps=3.29 )',
+    ["survival-hunter"] = '( WoWSims: v1: "WoWSims Weave EP": Class=Hunter, Strength=0.22, Agility=1, Intellect=0.44, Ap=0.2, Rap=0.19, HitRating=14.3, CritRating=11.62, HasteRating=5.2, ArmorPenetration=0.14, ExpertiseRating=6.4, Mp5=0.1, MainHandDps=2.93, RangedDps=1.63 )',
+    ["arms-warrior"] = '( WoWSims: v1: "WoWSims Pre-BiS Arms EP": Class=Warrior, Strength=2.2, Agility=1.76, Ap=1, HitRating=50.3, CritRating=32.48, HasteRating=12.9, ArmorPenetration=0.46, ExpertiseRating=15.7, MainHandDps=16.71 )',
+    ["fury-warrior"] = '( WoWSims: v1: "WoWSims Pre-BiS Fury EP": Class=Warrior, Strength=2.2, Agility=1.7, Ap=1, HitRating=16.9, CritRating=31.64, HasteRating=17.6, ArmorPenetration=0.39, ExpertiseRating=23.5, MainHandDps=12.59 )',
+    ["protection-warrior"] = '( WoWSims: v1: "WoWSims Pre-BiS Balanced EP": Class=Warrior, Strength=0.63, Agility=0.58, Stamina=1.15, Ap=0.27, HitRating=0.4, CritRating=6.02, HasteRating=2.6, ArmorPenetration=0.11, ExpertiseRating=20.6, DefenseRating=0.41, BlockValue=0.8, DodgeRating=1.32, Armor=0.07, MainHandDps=1.38 )',
+    ["retribution-paladin"] = '( WoWSims: v1: "WoWSims Unsealed Wrath EP": Class=Paladin, Strength=2.4, Agility=1.91, Intellect=1.48, SpellDamage=1.95, HolySpellDamage=1.59, Ap=1, HitRating=77.6, CritRating=38.36, HasteRating=35.3, ArmorPenetration=0.23, ExpertiseRating=54.5, Mp5=0.01, MainHandDps=14.14 )',
     -- Paladin Forever and Classic Discord, thread "Pawn string (Prot, Forever)", level 40+ (9 Dec 2026)
     ["protection-paladin"] = '( Pawn: v1: "Bluedawn Prot Forever": Class=Paladin, Intellect=0.3, Dps=0.1, Agility=0.05, ExpertiseRating=0.5, MasteryRating=1, ArmorPenetration=0.3375, Strength=0.1, ParryRating=0.5, AllResist=1, Mp5=0.1, Ap=0.05, CritRating=0.1, IsMail=X, Armor=0.02, MetaSocketEffect=36, BlockRating=2, HitRating=0.5, HolySpellDamage=1, IsCloth=X, DefenseRating=0.3, IsLeather=X, DodgeRating=0.5, Stamina=1, BlockValue=0.15, Speed=-1, SpellDamage=1 )',
 }
