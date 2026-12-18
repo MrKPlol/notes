@@ -8,7 +8,11 @@ local UI = root.UI
 local T, WHITE, FONT, MONO = UI.T, UI.WHITE, UI.FONT, UI.MONO
 local Text, Fill, FlatButton, CloseX, Skin = UI.Text, UI.Fill, UI.FlatButton, UI.CloseX, UI.Skin
 local PAD = 28            -- page side padding
-local WINDOW_W, WINDOW_H, SIDEBAR_W = 840, 720, 210
+local WINDOW_W, WINDOW_H, SIDEBAR_W = 1060, 760, 230
+local TOP_H = 56          -- bar over the whole width: brand, breadcrumb, reload, close
+local CONTENT_W = WINDOW_W - SIDEBAR_W - 2
+local ROW_W = CONTENT_W - 2 * PAD
+local CONTROL_ROOM = 264  -- right part of a row kept for its control (slider + value is the widest)
 
 
 
@@ -183,34 +187,43 @@ local function SetModulePending(key, on)
     if root.RefreshSideStates then root.RefreshSideStates() end
 end
 
-local function NewPage(parent, title, subtitle)
+-- header: title with the module switch on the right, a subtitle that wraps,
+-- and for entries with sub pages a tab row of its own under it
+local HEAD_H, TABS_H = 96, 34
+local function NewPage(parent, title, subtitle, hasTabs)
     local page = CreateFrame("Frame", nil, parent)
     page:SetAllPoints()
     page:Hide()
     page.refreshers = {}
     page.rows = 0
     local head = Text(page, 22)
-    head:SetPoint("TOPLEFT", PAD, -22)
+    head:SetPoint("TOPLEFT", PAD, -20)
+    head:SetPoint("RIGHT", page, "RIGHT", -PAD - 190, 0)
+    head:SetWordWrap(false)
     head:SetText(title)
     page.head = head
     local sub = Text(page, 12, T.muted)
-    sub:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
-    sub:SetPoint("RIGHT", page, "RIGHT", -PAD - 30, 0)
+    sub:SetPoint("TOPLEFT", PAD, -52)
+    sub:SetWidth(ROW_W)
+    sub:SetWordWrap(true)
+    if sub.SetMaxLines then sub:SetMaxLines(2) end
     sub:SetText(subtitle or "")
+    local top = HEAD_H + (hasTabs and TABS_H or 0)
+    page.tabsY = -(HEAD_H - 4)
     local div = Fill(page, T.line, "ARTWORK")
-    div:SetPoint("TOPLEFT", PAD, -76)
-    div:SetPoint("TOPRIGHT", -PAD, -76)
+    div:SetPoint("TOPLEFT", PAD, -top)
+    div:SetPoint("TOPRIGHT", -PAD, -top)
     div:SetHeight(1)
     page.div = div
 
     local scroll = CreateFrame("ScrollFrame", nil, page)
-    scroll:SetPoint("TOPLEFT", 0, -78)
+    scroll:SetPoint("TOPLEFT", 0, -top - 1)
     scroll:SetPoint("BOTTOMRIGHT", 0, 6)
     local body = CreateFrame("Frame", nil, scroll)
-    body:SetSize(WINDOW_W - SIDEBAR_W - 2, 10)
+    body:SetSize(CONTENT_W, 10)
     scroll:SetScrollChild(body)
     page.body, page.scroll = body, scroll
-    page.y = -12
+    page.y = -14
 
     local bar = Fill(page, { 1, 1, 1, 0.18 }, "ARTWORK")
     bar:SetWidth(3)
@@ -222,17 +235,18 @@ local function NewPage(parent, title, subtitle)
         local offset = scroll:GetVerticalScroll() / (full - view) * (view - h)
         bar:SetHeight(h)
         bar:ClearAllPoints()
-        bar:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -8, -offset)
+        bar:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -10, -offset)
         bar:Show()
     end
+    page.UpdateBar = updateBar
     scroll:EnableMouseWheel(true)
     scroll:SetScript("OnMouseWheel", function(self, delta)
         local maxScroll = math.max(0, body:GetHeight() - self:GetHeight())
-        self:SetVerticalScroll(math.max(0, math.min(maxScroll, self:GetVerticalScroll() - delta * 48)))
+        self:SetVerticalScroll(math.max(0, math.min(maxScroll, self:GetVerticalScroll() - delta * 60)))
         updateBar()
     end)
     function page:Finish()
-        body:SetHeight(-self.y + 16)
+        body:SetHeight(-self.y + 24)
         updateBar()
     end
     page:SetScript("OnShow", function(self)
@@ -246,12 +260,16 @@ local function NewPage(parent, title, subtitle)
 end
 
 local function Section(page, text)
-    if page.y < -12 then page.y = page.y - 14 end
-    local fs = Text(page.body, 11, { 1, 1, 1, 0.45 })
+    if page.y < -14 then page.y = page.y - 20 end
+    local fs = Text(page.body, 11, { ACCENT[1], ACCENT[2], ACCENT[3], 0.9 })
     fs:SetPoint("TOPLEFT", PAD + 2, page.y)
     fs:SetText(text:upper())
+    local rule = Fill(page.body, T.line, "ARTWORK")
+    rule:SetPoint("LEFT", fs, "RIGHT", 10, 0)
+    rule:SetPoint("RIGHT", page.body, "RIGHT", -PAD, 0)
+    rule:SetHeight(1)
     page.section = text
-    page.y = page.y - 20
+    page.y = page.y - 24
     page.rows = 0
     return fs
 end
@@ -260,27 +278,46 @@ local function Row(page, label, desc, height)
     local row = CreateFrame("Frame", nil, page.body)
     row:SetPoint("TOPLEFT", PAD, page.y)
     row:SetPoint("TOPRIGHT", -PAD, page.y)
-    row:SetHeight(height or (desc and 44 or 34))
     page.rows = page.rows + 1
     Fill(row, { 0, 0, 0, page.rows % 2 == 1 and 0.12 or 0.22 }):SetAllPoints()
-    local name = Text(row, 13)
+    local name = Text(row, 14)
+    name:SetWordWrap(false)
+    local auto = 40
     if desc then
-        name:SetPoint("TOPLEFT", 12, -8)
-        local d = Text(row, 11, T.muted)
-        d:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
-        d:SetPoint("RIGHT", row, "RIGHT", -200, 0)
-        d:SetWordWrap(false)
+        name:SetPoint("TOPLEFT", 14, -10)
+        name:SetPoint("RIGHT", row, "RIGHT", -CONTROL_ROOM, 0)
+        local d = Text(row, 12, T.muted)
+        d:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -5)
+        -- wraps to two lines in the room left of the control; a longer text ends in "..."
+        d:SetWidth(ROW_W - 14 - CONTROL_ROOM)
+        d:SetWordWrap(true)
+        if d.SetMaxLines then d:SetMaxLines(2) end
         d:SetText(desc)
+        local lineH = 15
+        local h = tonumber(d:GetStringHeight()) or 0
+        auto = h > lineH * 1.5 and 66 or 50
         row.desc = d
+        -- the whole text on hover when it does not fit
+        row:EnableMouse(true)
+        row:SetScript("OnEnter", function(self)
+            if not (d.IsTruncated and d:IsTruncated()) then return end
+            GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+            GameTooltip:AddLine(label or "", 1, 1, 1)
+            GameTooltip:AddLine(desc, nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     else
-        name:SetPoint("LEFT", 12, 0)
+        name:SetPoint("LEFT", 14, 0)
+        name:SetPoint("RIGHT", row, "RIGHT", -CONTROL_ROOM, 0)
     end
+    row:SetHeight(height or auto)
     name:SetText(label or "")
     row.name = name
     if label and label ~= "" and page.key then
         SEARCH[#SEARCH + 1] = { label = label, desc = desc, page = page, y = page.y, section = page.section, row = row }
     end
-    page.y = page.y - row:GetHeight() - 2
+    page.y = page.y - (height or auto) - 2
     return row
 end
 
@@ -298,6 +335,10 @@ local function Control(page, row, widget, x)
     if row.desc and not row.descFitted then
         row.descFitted = true
         row.desc:SetPoint("RIGHT", widget, "LEFT", -12, 0)
+    end
+    if not row.nameFitted then
+        row.nameFitted = true
+        row.name:SetPoint("RIGHT", widget, "LEFT", -12, 0)
     end
     if widget.Refresh then page.refreshers[#page.refreshers + 1] = widget.Refresh end
     return widget
@@ -330,25 +371,29 @@ end
 -- two-column grid of small cells (toggles, swatches)
 local function Grid(page, count, build)
     local half = math.ceil(count / 2)
-    local width = (WINDOW_W - SIDEBAR_W - 2 - 2 * PAD - 4) / 2
+    local width = (ROW_W - 4) / 2
     for i = 1, count do
         local column = i <= half and 0 or 1
         local line = column == 0 and i or i - half
         local cell = CreateFrame("Frame", nil, page.body)
-        cell:SetSize(width, 32)
-        cell:SetPoint("TOPLEFT", PAD + column * (width + 4), page.y - (line - 1) * 34)
+        cell:SetSize(width, 36)
+        cell:SetPoint("TOPLEFT", PAD + column * (width + 4), page.y - (line - 1) * 38)
         Fill(cell, { 0, 0, 0, line % 2 == 1 and 0.12 or 0.22 }):SetAllPoints()
         build(cell, i)
     end
-    page.y = page.y - half * 34
+    page.y = page.y - half * 38
 end
 
 local function Note(page, text)
-    local fs = Text(page.body, 11, T.muted)
-    fs:SetPoint("TOPLEFT", PAD + 2, page.y - 8)
-    fs:SetPoint("RIGHT", page.body, "RIGHT", -PAD, 0)
+    local fs = Text(page.body, 12, T.muted)
+    fs:SetPoint("TOPLEFT", PAD + 2, page.y - 10)
+    fs:SetWidth(ROW_W - 4)
+    fs:SetWordWrap(true)
+    fs:SetSpacing(2)
     fs:SetText(text)
-    page.y = page.y - 44
+    -- as tall as its text: long notes no longer run into the next row
+    local h = tonumber(fs:GetStringHeight()) or 0
+    page.y = page.y - math.max(44, h + 24)
     return fs
 end
 
@@ -448,6 +493,7 @@ local function PositionRow(page, ct, name, label)
     end)
     dir:SetPoint("RIGHT", xLabel, "LEFT", -10, 0)
     row.desc:SetPoint("RIGHT", dir, "LEFT", -8, 0)
+    row.name:SetPoint("RIGHT", dir, "LEFT", -8, 0)
     page.refreshers[#page.refreshers + 1] = function()
         local x, y = ct.StreamPosition(name)
         xVal:SetText(x)
@@ -1852,7 +1898,7 @@ local function BuildHelpPage(page)
         cmd:SetPoint("LEFT", 12, 0)
         cmd:SetText(c[1])
     end
-    Note(page, "Everything else is in this window or under Keybindings > AddOns. Every setting is account-wide.")
+    Note(page, "Everything else is in this window or under Keybindings > AddOns.")
     page:Finish()
 end
 
@@ -2243,55 +2289,39 @@ local function SelectTab(key)
         b.icon:SetAlpha(on and 1 or 0.6)
     end
     for pageKey, page in pairs(pages) do page:SetShown(pageKey == key) end
+    if hub and hub.crumb then
+        local page = pages[key]
+        hub.crumb:SetText(page and page.path and page.path:gsub("  ›  ", "  |cff666666›|r  ") or "")
+    end
 end
 
--- small segmented strip at the top right of a page header; when it would run
--- into the title, its switch and the "on after reload" note, it gets its own
--- line under the subtitle and the page body moves down
-local STRIP_GAP, STRIP_LINE = 4, 32
+-- sub pages: a tab row of its own under the header, accent line under the open one
 local function SubStrip(page, tab, ownKey)
-    local buttons, total = {}, 0
-    for i, sub in ipairs(tab.subs) do
+    local last
+    for _, sub in ipairs(tab.subs) do
         local b = CreateFrame("Button", nil, page)
-        b:SetHeight(24)
-        local label = Text(b, 12)
-        label:SetPoint("CENTER")
+        b:SetHeight(30)
+        local label = Text(b, 13)
+        label:SetPoint("CENTER", 0, 1)
         label:SetText(sub.label)
         b.label = label
-        b:SetWidth(math.max(70, label:GetStringWidth() + 22))
-        buttons[i] = b
-        total = total + b:GetWidth() + (i > 1 and STRIP_GAP or 0)
-    end
-    -- right edge of the header: title + switch (14 + 40) + state note (8 + ~110)
-    local used = PAD + page.head:GetStringWidth() + 14 + 40 + 8 + 110
-    local own = total > (WINDOW_W - SIDEBAR_W - 2) - PAD - 30 - used
-    if own then
-        page.div:SetPoint("TOPLEFT", PAD, -76 - STRIP_LINE)
-        page.div:SetPoint("TOPRIGHT", -PAD, -76 - STRIP_LINE)
-        page.scroll:SetPoint("TOPLEFT", 0, -78 - STRIP_LINE)
-    end
-    for i, sub in ipairs(tab.subs) do
-        local b = buttons[i]
-        if i > 1 then
-            b:SetPoint("LEFT", buttons[i - 1], "RIGHT", STRIP_GAP, 0)
-        elseif own then
-            b:SetPoint("TOPLEFT", page, "TOPLEFT", PAD, -80)
-        else
-            b:SetPoint("TOPRIGHT", page, "TOPRIGHT", -PAD - 30 - total + b:GetWidth(), -24)
-        end
-        local fill = Fill(b, { 1, 1, 1, 0.05 })
+        b:SetWidth(math.max(80, label:GetStringWidth() + 28))
+        if last then b:SetPoint("LEFT", last, "RIGHT", 2, 0) else b:SetPoint("TOPLEFT", page, "TOPLEFT", PAD, page.tabsY) end
+        last = b
+        local fill = Fill(b, { 1, 1, 1, 0.04 })
         fill:SetAllPoints()
         local line = Fill(b, { ACCENT[1], ACCENT[2], ACCENT[3], 1 }, "ARTWORK")
         line:SetPoint("BOTTOMLEFT")
         line:SetPoint("BOTTOMRIGHT")
         line:SetHeight(2)
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.05)
+        local on = sub.key == ownKey
         local stopped = IsStopped(sub.module or tab.module)
-        function b:SetActive(on)
-            line:SetShown(on)
-            fill:SetColorTexture(on and ACCENT[1] or 1, on and ACCENT[2] or 1, on and ACCENT[3] or 1, on and 0.16 or 0.05)
-            b.label:SetTextColor(1, 1, 1, on and 1 or (stopped and 0.35 or 0.6))
-        end
-        b:SetActive(sub.key == ownKey)
+        line:SetShown(on)
+        if on then fill:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.14) end
+        label:SetTextColor(1, 1, 1, on and 1 or (stopped and 0.35 or 0.65))
         b:SetScript("OnClick", function() SelectTab(sub.key) end)
     end
 end
@@ -2307,8 +2337,10 @@ local function HeaderSwitch(page, module)
     local sw = Toggle(page, function() return not root.IsOff(module) end, function(v)
         SetModulePending(module, v)
     end)
-    sw:SetPoint("LEFT", page.head, "RIGHT", 14, -1)
-    state:SetPoint("LEFT", sw, "RIGHT", 8, 0)
+    -- right end of the title line, never in the way of a long title
+    sw:SetPoint("TOPRIGHT", page, "TOPRIGHT", -PAD, -24)
+    state:SetPoint("RIGHT", sw, "LEFT", -10, 0)
+    state:SetJustifyH("RIGHT")
     local function paint()
         sw.Refresh()
         local on = not root.IsOff(module)
@@ -2326,7 +2358,7 @@ local function HeaderSwitch(page, module)
 end
 
 local function BuildPage(content, tab, spec, parentKey)
-    local page = NewPage(content, tab.label, spec.sub)
+    local page = NewPage(content, tab.label, spec.sub, tab.subs ~= nil)
     pages[spec.key] = page
     parentOf[spec.key] = parentKey
     page.key = spec.key
@@ -2349,9 +2381,15 @@ end
 local function BuildHub()
     local f = CreateFrame("Frame", "MirogaUtilitiesPanel", UIParent, "BackdropTemplate")
     f:SetSize(WINDOW_W, WINDOW_H)
-    -- where you left it, and its size (Ctrl + mouse wheel over the sidebar), across reloads
+    -- where you left it, and its size (Ctrl + mouse wheel), across reloads.
+    -- Without a saved size it fits the screen.
     local pos = root.DB("MirogaUtilitiesDB", "hub")
-    f:SetScale(pos.scale or 1)
+    local fit = 1
+    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+    if type(sw) == "number" and type(sh) == "number" and sw > 0 and sh > 0 then
+        fit = math.min(1, (sw - 40) / WINDOW_W, (sh - 40) / WINDOW_H)
+    end
+    f:SetScale(pos.scale or fit)
     if pos.point then f:SetPoint(pos.point, UIParent, pos.relPoint, pos.x, pos.y) else f:SetPoint("CENTER") end
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
@@ -2368,72 +2406,78 @@ local function BuildHub()
     f:EnableMouseWheel(true)
     f:SetScript("OnMouseWheel", function(self, delta)
         if not IsControlKeyDown() then return end
-        pos.scale = math.max(0.7, math.min(1.4, (pos.scale or 1) + delta * 0.05))
+        pos.scale = math.max(0.6, math.min(1.4, (pos.scale or self:GetScale()) + delta * 0.05))
         self:SetScale(pos.scale)
     end)
-    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    f:SetBackdropColor(T.bg[1], T.bg[2], T.bg[3], 0.97)
-    f:SetBackdropBorderColor(0, 0, 0, 1)
+    Skin(f)
     tinsert(UISpecialFrames, "MirogaUtilitiesPanel")
 
+    -- top bar over the whole width: brand on the sidebar's color, then where you are
+    local top = CreateFrame("Frame", nil, f)
+    top:SetPoint("TOPLEFT", 1, -1)
+    top:SetPoint("TOPRIGHT", -1, -1)
+    top:SetHeight(TOP_H)
+    local brandBg = Fill(top, T.panel)
+    brandBg:SetPoint("TOPLEFT")
+    brandBg:SetPoint("BOTTOMLEFT")
+    brandBg:SetWidth(SIDEBAR_W)
+    local strip = Fill(top, { ACCENT[1], ACCENT[2], ACCENT[3], 0.05 })
+    strip:SetPoint("TOPLEFT", SIDEBAR_W, 0)
+    strip:SetPoint("BOTTOMRIGHT")
+    local topLine = Fill(top, T.line, "ARTWORK")
+    topLine:SetPoint("BOTTOMLEFT")
+    topLine:SetPoint("BOTTOMRIGHT")
+    topLine:SetHeight(1)
+
+    local logo = top:CreateTexture(nil, "ARTWORK")
+    logo:SetSize(30, 30)
+    logo:SetPoint("LEFT", 16, 0)
+    logo:SetTexture("Interface\\Icons\\Ability_Druid_CatForm")
+    logo:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local brand = Text(top, 16)
+    brand:SetPoint("TOPLEFT", logo, "TOPRIGHT", 10, -1)
+    brand:SetText("|cff" .. ACCENT_HEX .. "Miroga|r Utilities")
+    local version = Text(top, 11, T.muted)
+    version:SetPoint("TOPLEFT", brand, "BOTTOMLEFT", 0, -3)
+    version:SetText("v" .. (C_AddOns.GetAddOnMetadata("MirogaUtilities", "Version") or "?"))
+
+    local crumb = Text(top, 13, { 1, 1, 1, 0.75 })
+    crumb:SetPoint("LEFT", SIDEBAR_W + PAD, 0)
+    crumb:SetWordWrap(false)
+    f.crumb = crumb
+
+    local close = CloseX(f, function() f:Hide() end)
+    close:SetPoint("RIGHT", top, "RIGHT", -12, 0)
+
+    -- module switches changed this session: one button up here, nothing covers the page
+    local reloadButton = FlatButton(top, "Reload to apply", 150, function() ReloadUI() end, true)
+    reloadButton:SetPoint("RIGHT", close, "LEFT", -14, 0)
+    reloadButton:Hide()
+    local reloadText = Text(top, 12, { 1, 0.8, 0 })
+    reloadText:SetPoint("RIGHT", reloadButton, "LEFT", -12, 0)
+    reloadText:SetText("Module switches changed")
+    reloadText:Hide()
+    crumb:SetPoint("RIGHT", reloadText, "LEFT", -16, 0)
+    function root.UpdateReloadBar()
+        local on = next(pending) ~= nil
+        reloadButton:SetShown(on)
+        reloadText:SetShown(on)
+        if current and pages[current] then pages[current]:Refresh() end
+    end
+
     local side = CreateFrame("Frame", nil, f)
-    side:SetPoint("TOPLEFT", 1, -1)
+    side:SetPoint("TOPLEFT", top, "BOTTOMLEFT")
     side:SetPoint("BOTTOMLEFT", 1, 1)
     side:SetWidth(SIDEBAR_W)
     Fill(side, T.panel):SetAllPoints()
-    local sideLine = Fill(side, T.line, "ARTWORK")
-    sideLine:SetPoint("TOPRIGHT")
-    sideLine:SetPoint("BOTTOMRIGHT")
+    local sideLine = Fill(f, T.line, "ARTWORK")
+    sideLine:SetPoint("TOPLEFT", SIDEBAR_W + 1, -1)
+    sideLine:SetPoint("BOTTOMLEFT", SIDEBAR_W + 1, 1)
     sideLine:SetWidth(1)
 
-    local logo = side:CreateTexture(nil, "ARTWORK")
-    logo:SetSize(30, 30)
-    logo:SetPoint("TOPLEFT", 18, -18)
-    logo:SetTexture("Interface\\Icons\\Ability_Druid_CatForm")
-    logo:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    local brand = Text(side, 16)
-    brand:SetPoint("TOPLEFT", logo, "TOPRIGHT", 10, -1)
-    brand:SetText("|cff" .. ACCENT_HEX .. "Miroga|r Utilities")
-    local version = Text(side, 11, T.muted)
-    version:SetPoint("TOPLEFT", brand, "BOTTOMLEFT", 0, -3)
-    version:SetText("v" .. (C_AddOns.GetAddOnMetadata("MirogaUtilities", "Version") or "?"))
-    local brandLine = Fill(side, T.line, "ARTWORK")
-    brandLine:SetPoint("TOPLEFT", 0, -66)
-    brandLine:SetPoint("TOPRIGHT", -1, -66)
-    brandLine:SetHeight(1)
-
     local content = CreateFrame("Frame", nil, f)
-    content:SetPoint("TOPLEFT", side, "TOPRIGHT")
+    content:SetPoint("TOPLEFT", top, "BOTTOMLEFT", SIDEBAR_W + 1, 0)
     content:SetPoint("BOTTOMRIGHT", -1, 1)
-
-    local close = CreateFrame("Button", nil, f)
-    close:SetSize(28, 28)
-    close:SetPoint("TOPRIGHT", -10, -10)
-    close:SetFrameLevel(f:GetFrameLevel() + 20)
-    local x = Text(close, 16, { 1, 1, 1, 0.5 })
-    x:SetPoint("CENTER")
-    x:SetText("X")
-    close:SetScript("OnEnter", function() x:SetTextColor(1, 1, 1, 1) end)
-    close:SetScript("OnLeave", function() x:SetTextColor(1, 1, 1, 0.5) end)
-    close:SetScript("OnClick", function() f:Hide() end)
-
-    -- reload bar: module switches changed this session
-    local reloadBar = CreateFrame("Frame", nil, content)
-    reloadBar:SetPoint("BOTTOMLEFT", 0, 0)
-    reloadBar:SetPoint("BOTTOMRIGHT", 0, 0)
-    reloadBar:SetHeight(42)
-    reloadBar:SetFrameLevel(content:GetFrameLevel() + 30)
-    Fill(reloadBar, { 0.16, 0.14, 0.05, 0.97 }):SetAllPoints()
-    local reloadText = Text(reloadBar, 12, { 1, 0.8, 0 })
-    reloadText:SetPoint("LEFT", PAD, 0)
-    reloadText:SetText("Changes waiting: they take effect after a reload.")
-    local reloadButton = FlatButton(reloadBar, "Reload now", 130, function() ReloadUI() end, true)
-    reloadButton:SetPoint("RIGHT", -PAD, 0)
-    reloadBar:Hide()
-    function root.UpdateReloadBar()
-        reloadBar:SetShown(next(pending) ~= nil)
-        if current and pages[current] then pages[current]:Refresh() end
-    end
 
     -- search: results page plus the box at the top of the sidebar
     local results = NewPage(content, "Search", "Settings that match. Click one to go there.")
@@ -2507,23 +2551,37 @@ local function BuildHub()
         results:Finish()
         SelectTab("search")
     end
-    local search = Input(side, SIDEBAR_W - 26, "Search settings", nil, RunSearch)
-    search:SetPoint("TOPLEFT", 12, -76)
+    local search = Input(side, SIDEBAR_W - 24, "Search settings", nil, RunSearch)
+    search:SetPoint("TOPLEFT", 12, -12)
 
-    local y = -114
+    -- the entry list scrolls when the window is short (it never runs into anything)
+    local navScroll = CreateFrame("ScrollFrame", nil, side)
+    navScroll:SetPoint("TOPLEFT", 0, -48)
+    navScroll:SetPoint("BOTTOMRIGHT", 0, 30)
+    local nav = CreateFrame("Frame", nil, navScroll)
+    nav:SetSize(SIDEBAR_W, 10)
+    navScroll:SetScrollChild(nav)
+    navScroll:EnableMouseWheel(true)
+    navScroll:SetScript("OnMouseWheel", function(self, delta)
+        if IsControlKeyDown() then return f:GetScript("OnMouseWheel")(f, delta) end
+        local maxScroll = math.max(0, nav:GetHeight() - self:GetHeight())
+        self:SetVerticalScroll(math.max(0, math.min(maxScroll, self:GetVerticalScroll() - delta * 40)))
+    end)
+
+    local y = -4
     for _, tab in ipairs(TABS) do
         if tab.group then
-            if y < -114 then y = y - 8 end
-            local g = Text(side, 11, { 1, 1, 1, 0.4 })
+            y = y - 12
+            local g = Text(nav, 10, { 1, 1, 1, 0.38 })
             g:SetPoint("TOPLEFT", 20, y)
             g:SetText(tab.group)
-            y = y - 17
+            y = y - 18
         else
-            local b = CreateFrame("Button", nil, side)
+            local b = CreateFrame("Button", nil, nav)
             b:SetPoint("TOPLEFT", 8, y)
-            b:SetPoint("TOPRIGHT", -9, y)
-            b:SetHeight(27)
-            y = y - 29
+            b:SetPoint("TOPRIGHT", -8, y)
+            b:SetHeight(30)
+            y = y - 31
             b.fill = Fill(b, { ACCENT[1], ACCENT[2], ACCENT[3], 0.16 })
             b.fill:SetAllPoints()
             b.marker = Fill(b, { ACCENT[1], ACCENT[2], ACCENT[3], 1 }, "ARTWORK")
@@ -2538,7 +2596,7 @@ local function BuildHub()
             b.icon:SetPoint("LEFT", 14, 0)
             b.icon:SetTexture(tab.icon)
             b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            b.label = Text(b, 13)
+            b.label = Text(b, 14)
             b.label:SetPoint("LEFT", b.icon, "RIGHT", 10, 0)
             b.label:SetText(tab.label)
             tabButtons[tab.key] = b
@@ -2557,11 +2615,16 @@ local function BuildHub()
         end
     end
 
+    nav:SetHeight(-y + 8)
     root.RefreshSideStates()
 
-    local hint = Text(side, 11, T.muted, MONO ~= nil)
-    hint:SetPoint("BOTTOMLEFT", 20, 14)
-    hint:SetText("/mu  ·  /mu t  ·  /mu fish  ·  /mu find")
+    local footLine = Fill(side, T.line, "ARTWORK")
+    footLine:SetPoint("BOTTOMLEFT", 0, 30)
+    footLine:SetPoint("BOTTOMRIGHT", 0, 30)
+    footLine:SetHeight(1)
+    local hint = Text(side, 11, T.muted)
+    hint:SetPoint("BOTTOMLEFT", 16, 10)
+    hint:SetText("Ctrl + mouse wheel: window size")
     return f
 end
 
