@@ -43,8 +43,36 @@ local function Unsnap(tex)
     end
     return tex
 end
+-- The backdrop's own edge pieces stay snapped and lose a side, so the edge is
+-- drawn here as four plain strips (EllesmereUI's way) and the backdrop's is
+-- hidden. SetBackdropBorderColor keeps working: it colors the strips.
 local function Crisp(frame)
+    if frame.mirogaEdges then return frame end
     for _, key in ipairs(PIECES) do Unsnap(frame[key]) end
+    local r, g, b, a = 1, 1, 1, 0.25
+    if frame.GetBackdropBorderColor then
+        local cr, cg, cb, ca = frame:GetBackdropBorderColor()
+        if cr then r, g, b, a = cr, cg, cb, ca end
+    end
+    local setBorder = frame.SetBackdropBorderColor
+    if setBorder then setBorder(frame, 0, 0, 0, 0) end
+    local edges = {}
+    local function strip(p1, p2, horizontal)
+        local t = Unsnap(frame:CreateTexture(nil, "BORDER", nil, 7))
+        t:SetPoint(p1)
+        t:SetPoint(p2)
+        if horizontal then t:SetHeight(1) else t:SetWidth(1) end
+        edges[#edges + 1] = t
+    end
+    strip("TOPLEFT", "TOPRIGHT", true)
+    strip("BOTTOMLEFT", "BOTTOMRIGHT", true)
+    strip("TOPLEFT", "BOTTOMLEFT", false)
+    strip("TOPRIGHT", "BOTTOMRIGHT", false)
+    frame.mirogaEdges = edges
+    function frame:SetBackdropBorderColor(cr, cg, cb, ca)
+        for _, t in ipairs(edges) do t:SetColorTexture(cr or 1, cg or 1, cb or 1, ca or 1) end
+    end
+    frame:SetBackdropBorderColor(r, g, b, a)
     return frame
 end
 

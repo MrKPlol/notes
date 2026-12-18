@@ -1594,8 +1594,44 @@ local function BuildNaowhPage(page)
             local ok, msg = nt.ImportWeights(true)
             root.Say(ok and "Discord feral weights imported into Naowh's Stat Weights." or ("Import failed: " .. tostring(msg)))
         end)
-    ToggleRow(page, "Better feral BiS rankings", "Naowh's Feral Tank and Feral DPS BiS rankings start with the wowsims preset and Wowhead's lists (18 Nov), Naowh's own after them. Press Generate BiS List again in Naowh to rebuild your Auto list.",
+    ToggleRow(page, "Better BiS rankings", "Feral Tank and Feral DPS (wowsims + Wowhead, 18 Nov) and Protection Paladin (Discord P1 raid list, 15 Dec) come first in Naowh's BiS rankings, Naowh's own after them. Press Generate BiS List in Naowh to rebuild your Auto list.",
         function() return db().bisFeral end, function(v) nt.Set("bisFeral", v) end)
+
+    Section(page, "Stat weights per spec")
+    local specs = nt.ClassSpecs()
+    if #specs == 0 then
+        Note(page, "Naowh's Stat Weights are not loaded.")
+    end
+    for _, spec in ipairs(specs) do
+        local key = spec.key
+        local row = Row(page, spec.name, "")
+        local show = Toggle(row, function() return nt.TipSpecOn(key) end, function(v) nt.SetTipSpec(key, v) end)
+        show:SetPoint("RIGHT", -12, 0)
+        page.refreshers[#page.refreshers + 1] = show.Refresh
+        local box
+        local apply = FlatButton(row, "Apply", 64, function()
+            local ok, err = nt.SetWeights(key, box:GetText())
+            root.Say(ok and (spec.name .. ": weights put into Naowh.") or (spec.name .. ": " .. tostring(err or "nothing to import")))
+            box:ClearFocus()
+            page:Refresh()
+        end, true)
+        apply:SetPoint("RIGHT", show, "LEFT", -14, 0)
+        box = Input(row, 250, "Paste a Pawn string", function() apply:Click() end)
+        box:SetMaxLetters(0)
+        box:SetPoint("RIGHT", apply, "LEFT", -6, 0)
+        row.desc:SetPoint("RIGHT", box, "LEFT", -12, 0)
+        row.name:SetPoint("RIGHT", box, "LEFT", -12, 0)
+        page.refreshers[#page.refreshers + 1] = function()
+            local own = nt.db and nt.db.weights and nt.db.weights[key]
+            if not box:HasFocus() then box:SetText(own or "") end
+            row.desc:SetText(own and "Your pasted string." or (nt.DISCORD_WEIGHTS[key] and "Discord string built in." or "Naowh's own weights."))
+        end
+    end
+    Note(page, "Paste a Pawn string from the class Discord (a WoWSims EP export or Naowh's own export works too) and press Apply: it replaces Naowh's weights for that spec. Empty + Apply: back to the built-in one. The switch on the right: that spec's upgrade line on gear tooltips (with Naowh's All Specs on Tooltips).")
+
+    Section(page, "Group Finder")
+    ToggleRow(page, "Friendlier Ask to Join whispers", "Naowh's Ask to Join sends one of six friendly lines at random instead of \"Hi! I am a ... Inv please\".",
+        function() return db().askRandom end, function(v) nt.Set("askRandom", v) end)
     Section(page, "XP and reputation bar")
     ToggleRow(page, "XP and reputation bar only on mouseover", "Naowh's XP bar and the reputation bar stay invisible until you move the mouse over either; Naowh itself only fades its texts.",
         function() return db().xpMouseover end, function(v) nt.Set("xpMouseover", v) end)

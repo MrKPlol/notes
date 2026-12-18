@@ -13,7 +13,7 @@ root.NaowhTweaks = nt
 
 nt.DEFAULTS = { scrollsInstanceOnly = true, drinksInstanceOnly = true, rxpHide = true, noneInPvP = true,
     druidSelfOnly = true, dualUpgrades = true, bisFeral = true, xpMouseover = true,
-    marketLedgerOnly = true, marketNoDock = true }
+    marketLedgerOnly = true, marketNoDock = true, askRandom = true }
 
 -- Druid buffs with another druid around: Naowh's group buff row (Mark of the
 -- Wild) shows as soon as anyone in the group lacks it. With a second druid in
@@ -316,6 +316,14 @@ nt.BIS = {
         [18] = { 272427, 220606 },
     },
 }
+-- Paladin Forever and Classic Discord: "Forever Prot Phase 1 BiS Lists (Raid)",
+-- the pinned first post (WoWSims link, 15 Dec 2026), one item per slot
+nt.BIS["protection-paladin"] = {
+    [1] = { 250599 }, [2] = { 19426 }, [3] = { 226969 }, [15] = { 272411 }, [5] = { 226992 }, [9] = { 226985 },
+    [10] = { 226990 }, [6] = { 226986 }, [7] = { 226988 }, [8] = { 287033 }, [11] = { 272409, 22339 },
+    [13] = { 14557, 272437 }, [16] = { 22383 }, [17] = { 19321 }, [18] = { 23203 },
+}
+nt.BIS_UPDATED = { ["protection-paladin"] = "15 Dec 2026 (Discord P1 raid)" }
 -- rings and trinkets: the second slot ranks the same items
 for _, picks in pairs(nt.BIS) do picks[12], picks[14] = picks[11], picks[13] end
 -- where they come from, for items Naowh has no source for
@@ -371,7 +379,7 @@ function nt.ApplyBiS(on)
                 bisSaved[spec.key] = old
                 for slot, first in pairs(picks) do spec.slots[slot] = Merge(first, old.slots[slot]) end
                 if spec.trinkets then spec.trinkets = Merge(picks[13], spec.trinkets) end
-                spec.updated = nt.BIS_SOURCE
+                spec.updated = nt.BIS_UPDATED[spec.key] or nt.BIS_SOURCE
             elseif not on and bisSaved and bisSaved[spec.key] then
                 local old = bisSaved[spec.key]
                 for slot in pairs(picks) do spec.slots[slot] = old.slots[slot] end
@@ -618,6 +626,117 @@ function nt.Set(key, value)
     if key == "xpMouseover" then nt.SyncXPBar() end
 end
 
+-- ---------------------------------------------------------------------------
+-- Stat weights from the class Discords: a Pawn string (or WoWSims EP export, or
+-- Naowh's own NFSW1 line) per spec, written into Naowh's Stat Weights through
+-- its own SW.Import whenever the text changed. Discord defaults below; a string
+-- pasted in /mu replaces them. Feral bear/cat stay on nt.WEIGHTS above.
+nt.DISCORD_WEIGHTS = {
+    -- Paladin Forever and Classic Discord, thread "Pawn string (Prot, Forever)", level 40+ (9 Dec 2026)
+    ["protection-paladin"] = '( Pawn: v1: "Bluedawn Prot Forever": Class=Paladin, Intellect=0.3, Dps=0.1, Agility=0.05, ExpertiseRating=0.5, MasteryRating=1, ArmorPenetration=0.3375, Strength=0.1, ParryRating=0.5, AllResist=1, Mp5=0.1, Ap=0.05, CritRating=0.1, IsMail=X, Armor=0.02, MetaSocketEffect=36, BlockRating=2, HitRating=0.5, HolySpellDamage=1, IsCloth=X, DefenseRating=0.3, IsLeather=X, DodgeRating=0.5, Stamina=1, BlockValue=0.15, Speed=-1, SpellDamage=1 )',
+}
+
+function nt.ClassSpecs()
+    local sw = SW()
+    return sw and type(sw.ClassSpecs) == "function" and sw.ClassSpecs() or {}
+end
+
+function nt.WeightText(key)
+    local own = nt.db and nt.db.weights and nt.db.weights[key]
+    if own and own ~= "" then return own end
+    return nt.DISCORD_WEIGHTS[key]
+end
+
+-- writes every changed text into Naowh; returns how many took
+function nt.ApplyWeights(force, only)
+    local sw = SW()
+    if not (sw and type(sw.Import) == "function" and nt.db) then return 0, "Naowh Stat Weights not loaded" end
+    nt.db.weightsApplied = nt.db.weightsApplied or {}
+    local n, err = 0, nil
+    for _, spec in ipairs(nt.ClassSpecs()) do
+        local key, text = spec.key, nt.WeightText(spec.key)
+        if text and (not only or only == key) and (force or nt.db.weightsApplied[key] ~= text) then
+            local ok, msg = sw.Import(text, key)
+            if ok then nt.db.weightsApplied[key] = text; n = n + 1 else err = msg end
+        end
+    end
+    return n, err
+end
+
+function nt.SetWeights(key, text)
+    if not nt.db then return false, "off" end
+    text = strtrim(text or "")
+    nt.db.weights = nt.db.weights or {}
+    nt.db.weights[key] = text ~= "" and text or nil
+    local n, err = nt.ApplyWeights(true, key)
+    return n > 0, err
+end
+
+-- Which of your class's specs get a line on gear tooltips (Naowh's "All Specs
+-- on Tooltips"): Naowh asks SW.ClassSpecs() for them while it builds the
+-- tooltip, so for that moment only (a pre-call on, our post-call off) the list
+-- leaves out the specs you switched off. Your active spec always shows.
+local inTooltip, classSpecsHooked = false, false
+function nt.TipSpecOn(key) return not (nt.db and nt.db.tipHidden and nt.db.tipHidden[key]) end
+function nt.SetTipSpec(key, on)
+    if not nt.db then return end
+    nt.db.tipHidden = nt.db.tipHidden or {}
+    nt.db.tipHidden[key] = (not on) or nil
+end
+local function HookClassSpecs()
+    local sw = SW()
+    if classSpecsHooked or not (sw and type(sw.ClassSpecs) == "function") then return end
+    if not (TooltipDataProcessor and TooltipDataProcessor.AddTooltipPreCall) then return end
+    classSpecsHooked = true
+    local original = sw.ClassSpecs
+    local filtered = {}
+    sw.ClassSpecs = function(...)
+        local list = original(...)
+        if not inTooltip or not (nt.db and nt.db.tipHidden) or not next(nt.db.tipHidden) then return list end
+        wipe(filtered)
+        for _, spec in ipairs(list) do
+            if not nt.db.tipHidden[spec.key] then filtered[#filtered + 1] = spec end
+        end
+        return filtered
+    end
+    TooltipDataProcessor.AddTooltipPreCall(Enum.TooltipDataType.Item, function() inTooltip = true end)
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function() inTooltip = false end)
+end
+
+-- ---------------------------------------------------------------------------
+-- Group Finder "Ask to Join": Naowh whispers one fixed line. With askRandom a
+-- friendlier one is picked at random each time; Naowh fills %spec%, %class%,
+-- %level% and %role% as before. Its own text comes back right after.
+nt.ASK_LINES = {
+    "Hey! %spec% %class% here, level %level%. Got room for one more? :)",
+    "Hi there! Level %level% %spec% %class%, happy to join if you still have a spot.",
+    "Hey, still looking for a %role%? %spec% %class%, %level%, ready to go.",
+    "Hi! Would love to tag along: %spec% %class%, level %level%.",
+    "Heya, %level% %spec% %class% here. Mind if I join? Ready when you are!",
+    "Hey! If there's a spot left, I'm in: %spec% %class%, level %level%.",
+}
+local askHooked, lastAsk = false, nil
+function nt.HookAsk()
+    local ns = _G.NaowhForever
+    local gf = type(ns) == "table" and ns.GroupFinder
+    local w, set = gf and gf.Whispers, gf and gf.Settings
+    if askHooked or not (w and type(w.Ask) == "function" and set and type(set.Get) == "function") then return end
+    askHooked = true
+    local original = w.Ask
+    w.Ask = function(entry, ...)
+        if not (nt.db and nt.db.askRandom) or type(set.Set) ~= "function" then return original(entry, ...) end
+        local own = set.Get("askMessage")
+        local pick
+        repeat pick = math.random(#nt.ASK_LINES) until pick ~= lastAsk or #nt.ASK_LINES < 2
+        lastAsk = pick
+        set.Set("askMessage", nt.ASK_LINES[pick])
+        local ok, a, b = pcall(original, entry, ...)
+        set.Set("askMessage", own)
+        if not ok then error(a, 0) end
+        return a, b
+    end
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
@@ -628,6 +747,8 @@ events:SetScript("OnEvent", function(self, event, addon)
             nt.db = root.DB("MirogaUtilitiesDB", "naowh", nt.DEFAULTS)
         elseif addon == "NaowhForever_Combat" then
             Wrap()
+        elseif addon == "NaowhForever_Utilities" then
+            if nt.db then nt.HookAsk() end
         elseif addon == "NaowhForever_BiS" then
             if nt.db and nt.db.bisFeral then nt.ApplyBiS(true) end
         end
@@ -642,6 +763,10 @@ events:SetScript("OnEvent", function(self, event, addon)
     HookRXP()
     C_Timer.After(2, function()
         HookTooltips()
+        HookClassSpecs()
+        nt.HookAsk()
+        local n = nt.ApplyWeights(false)
+        if n > 0 then root.Say(("Discord stat weights put into Naowh's Stat Weights (%d spec%s)."):format(n, n == 1 and "" or "s")) end
         local ok, msg = nt.ImportWeights(false)
         if ok and msg == "imported" then root.Say("Discord feral weights (bear + cat) imported into Naowh's Stat Weights.") end
     end)
