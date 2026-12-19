@@ -428,11 +428,11 @@ end
 -- frame at alpha 0 still takes the mouse, so Naowh's own hover breakdown and
 -- buttons work as before.
 --
--- Naowh has no reputation bar: EllesmereUI's own one (EllesmereEAB_RepBar)
--- fades together with it, over either both show. EUI sets its alpha on every
--- update, so a SetAlpha hook puts ours back. No polling while hidden: OnEnter
--- of either bar wakes the fade (EUI's bar gets mouse motion only, clicks still
--- go through it); while shown or fading the mouse is checked every frame, and
+-- The reputation bars fade together with it, over any of them all show:
+-- Naowh's own (NaowhForeverRepBar, newer NaowhForever_QoL) and EllesmereUI's
+-- (EllesmereEAB_RepBar). EUI sets its alpha on every update, so a SetAlpha
+-- hook puts ours back. No polling while hidden: OnEnter of any bar wakes the
+-- fade (the rep bars get mouse motion only, clicks still go through them); while shown or fading the mouse is checked every frame, and
 -- the watch stops once both are hidden again.
 nt.XP_FADE = 0.15
 
@@ -442,9 +442,15 @@ local settingAlpha = false
 
 local function XPBar() return _G.NaowhForeverXPBar end
 
-local function RepBar()
-    local f = _G.EllesmereEAB_RepBar
-    return type(f) == "table" and f.SetAlpha and f or nil
+local REP_BARS = { "NaowhForeverRepBar", "EllesmereEAB_RepBar" }
+
+local function RepBars()
+    local list = {}
+    for _, name in ipairs(REP_BARS) do
+        local f = _G[name]
+        if type(f) == "table" and f.SetAlpha then list[#list + 1] = f end
+    end
+    return list
 end
 
 local function MouseOverBar(bar)
@@ -456,17 +462,20 @@ end
 local function On() return nt.db and nt.db.xpMouseover end
 
 local function MouseOverAny()
-    local bar, rep = XPBar(), RepBar()
+    local bar = XPBar()
     if bar and bar:IsShown() and MouseOverBar(bar) then return true end
-    return rep ~= nil and rep:IsShown() and rep:IsMouseOver() or false
+    for _, rep in ipairs(RepBars()) do
+        if rep:IsShown() and rep:IsMouseOver() then return true end
+    end
+    return false
 end
 
 local function Apply(a)
     xpAlpha = a
     settingAlpha = true
-    local bar, rep = XPBar(), RepBar()
+    local bar = XPBar()
     if bar then bar:SetAlpha(a) end
-    if rep then rep:SetAlpha(a) end
+    for _, rep in ipairs(RepBars()) do rep:SetAlpha(a) end
     settingAlpha = false
 end
 
@@ -499,20 +508,20 @@ local function HookEnter(f)
 end
 
 function nt.SyncXPBar()
-    local bar, rep = XPBar(), RepBar()
-    if not bar and not rep then return false end
+    local bar, reps = XPBar(), RepBars()
+    if not bar and #reps == 0 then return false end
     if not xpWatch then xpWatch = CreateFrame("Frame") end
     if bar and not xpHooked then
         xpHooked = true
         bar:HookScript("OnShow", function(self) if On() then self:SetAlpha(xpAlpha) end end)
     end
-    if rep and not alphaHooked[rep] and hooksecurefunc then
-        alphaHooked[rep] = true
-        hooksecurefunc(rep, "SetAlpha", KeepAlpha)
-    end
     if bar then HookEnter(bar) end
-    if rep then
-        -- EUI's bar may not take the mouse: motion only, so OnEnter fires
+    for _, rep in ipairs(reps) do
+        if not alphaHooked[rep] and hooksecurefunc then
+            alphaHooked[rep] = true
+            hooksecurefunc(rep, "SetAlpha", KeepAlpha)
+        end
+        -- the rep bars may not take the mouse: motion only, so OnEnter fires
         if rep.SetMouseMotionEnabled then pcall(rep.SetMouseMotionEnabled, rep, true) end
         HookEnter(rep)
     end
