@@ -32,11 +32,11 @@ gx.SETTINGS = {
         desc = "Sky clouds, 3 = full." },
     { cvar = "ffxGlow", label = "Full-screen glow", bool = true, value = 1,
         desc = "Soft glow on bright light." },
-    { cvar = "reflectionMode", label = "Water reflections", min = 0, max = 3, step = 1, value = 3,
-        desc = "What water mirrors: 3 = the full scenery. Not in the menu." },
+    { cvar = "reflectionMode", label = "Water reflections", min = 0, max = 3, step = 1, value = 2,
+        desc = "What water mirrors: 3 = the full scenery (draws the world twice near water), 2 = big objects. Not in the menu." },
     { cvar = "rippleDetail", label = "Water ripples", min = 0, max = 2, step = 1, value = 2,
         desc = "Ripple detail on water, 2 = full. Not in the menu." },
-    { cvar = "entityLodDist", label = "Character detail distance", min = 1, max = 50, step = 1, value = 10,
+    { cvar = "entityLodDist", label = "Character detail distance", min = 1, max = 50, step = 1, value = 7,
         desc = "How far players and creatures keep full detail. Game default 5." },
     { cvar = "screenshotQuality", label = "Screenshot quality", min = 1, max = 10, step = 1, value = 10,
         desc = "Free: only affects saved screenshots." },
@@ -48,7 +48,28 @@ gx.SETTINGS = {
         desc = "Game default 50." },
 }
 
-gx.DEFAULTS = { on = true, values = {}, saved = {} }
+gx.DEFAULTS = { on = true, values = {}, saved = {}, city = { on = true, values = {} }, citySaved = {} }
+
+-- City mode: in a capital the main thread is the limit (hundreds of players), not the
+-- graphics card (measured in Ironforge 19.12.: main thread 96 %, GPU 55 %). These go
+-- down there and come back outside. Never raised above your own value; settings that
+-- freeze the game when changed (textures, shadow map size, filtering) are left out.
+-- City test as Forever Smart Graphics does it: C_Map.IsCityMap on the map or its parent, held 3 s.
+gx.CITY = {
+    { cvar = "graphicsViewDistance", label = "View distance", min = 0, max = 9, value = 5,
+        desc = "The biggest saver in towns: less of the city behind walls is drawn." },
+    { cvar = "graphicsEnvironmentDetail", label = "Environment detail", min = 0, max = 9, value = 6,
+        desc = "Props and scenery." },
+    { cvar = "graphicsShadowQuality", label = "Shadows", min = 0, max = 5, value = 2,
+        desc = "Every player casts one; 2 = Good." },
+    { cvar = "entityLodDist", label = "Character detail distance", min = 1, max = 50, value = 3,
+        desc = "Players further away get the simple model." },
+    { cvar = "graphicsSpellDensity", label = "Spell effects", min = 0, max = 2, value = 0,
+        desc = "Other players' spells: 0 = essential only." },
+    { cvar = "graphicsParticleDensity", label = "Particles", min = 1, max = 5, value = 3,
+        desc = "Smoke, sparks, magic." },
+}
+local CITY_HOLD = 3
 
 local SETTLE = 4.35
 
@@ -86,6 +107,9 @@ end
 function gx.ApplyAll(quiet)
     local db = gx.db
     if not db or not db.on then return end
+    -- town values off first, so your own values are what gets kept for Restore
+    local inTown = gx.CityActive and gx.CityActive()
+    if inTown then gx.CityOff() end
     local failed
     for _, s in ipairs(gx.SETTINGS) do
         local want = gx.Wanted(s)
@@ -95,6 +119,7 @@ function gx.ApplyAll(quiet)
             if tonumber(now) ~= tonumber(want) and not Set(s.cvar, want) then failed = s.cvar end
         end
     end
+    if inTown then gx.CityCheck(true) end
     if failed then
         root.Say("The game refused " .. failed .. ".")
     elseif not quiet then
@@ -118,11 +143,98 @@ end
 function gx.Restore()
     local db = gx.db
     if not db then return end
+    gx.CityOff()
     for name, value in pairs(db.saved) do Set(name, value) end
     db.saved = {}
     db.on = false
     root.Say("Graphics back to your values from before. Writing stopped.")
     if gx.OnChange then gx.OnChange() end
+end
+
+-- ---------------------------------------------------------------------------
+-- city mode
+
+function gx.CityWanted(c)
+    local v = gx.db and gx.db.city.values[c.cvar]
+    if v == nil then v = c.value end
+    return v
+end
+
+function gx.InCity()
+    if IsInInstance() then return false end
+    local id = C_Map.GetBestMapForUnit("player")
+    if not id or not C_Map.IsCityMap then return IsResting() end
+    if C_Map.IsCityMap(id) then return true end
+    local info = C_Map.GetMapInfo(id)
+    return info and info.parentMapID and info.parentMapID > 0 and C_Map.IsCityMap(info.parentMapID) or false
+end
+
+function gx.CityActive() return gx.db and next(gx.db.citySaved) ~= nil or false end
+
+local function CityOn()
+    local db = gx.db
+    for _, c in ipairs(gx.CITY) do
+        local now = tonumber(Get(c.cvar))
+        local want = tonumber(gx.CityWanted(c))
+        if now and want and want < now then
+            if db.citySaved[c.cvar] == nil then db.citySaved[c.cvar] = Get(c.cvar) end
+            Set(c.cvar, want)
+        end
+    end
+end
+
+-- your own values back (also at logout, so the game saves those, not the town ones)
+function gx.CityOff()
+    local db = gx.db
+    if not db then return end
+    for name, value in pairs(db.citySaved) do Set(name, value) end
+    db.citySaved = {}
+end
+
+local cityToken, cityWaiting
+function gx.CityCheck(now)
+    local db = gx.db
+    if not db then return end
+    local want = db.city.on and gx.InCity()
+    if want == gx.CityActive() and not now then return end
+    local token = {}
+    cityToken = token
+    C_Timer.After(now and 0 or CITY_HOLD, function()
+        if cityToken ~= token then return end
+        if InCombatLockdown() then cityWaiting = true; return end
+        if db.city.on and gx.InCity() then CityOn() else gx.CityOff() end
+        if gx.OnChange then gx.OnChange() end
+    end)
+end
+
+function gx.SetCityValue(c, v)
+    if not gx.db then return end
+    gx.db.city.values[c.cvar] = v
+    if gx.CityActive() then gx.CityOff(); gx.CityCheck(true) end
+end
+
+-- ---------------------------------------------------------------------------
+-- measure: FPS and what the addons cost, over a few seconds (the game's own AddOn profiler)
+
+function gx.Measure(seconds, done)
+    local fps, n, t = 0, 0, 0
+    local ticker
+    ticker = C_Timer.NewTicker(0.5, function()
+        fps, n, t = fps + GetFramerate(), n + 1, t + 0.5
+        if t < seconds then return end
+        ticker:Cancel()
+        local r = { fps = fps / n, top = {} }
+        local P, M = C_AddOnProfiler, Enum.AddOnProfilerMetric
+        if P and P.IsEnabled and P.IsEnabled() and M then
+            local app = P.GetApplicationMetric(M.RecentAverageTime)
+            local all = P.GetOverallMetric(M.RecentAverageTime)
+            r.frameMs, r.addonMs = app, all
+            for _, e in ipairs(P.GetTopKAddOnsForMetric(M.RecentAverageTime, 5) or {}) do
+                r.top[#r.top + 1] = { name = e.addOnName, ms = e.metricValue }
+            end
+        end
+        done(r)
+    end)
 end
 
 function gx.SetOn(on)
@@ -134,6 +246,7 @@ end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
+local CITY_EVENTS = { "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT" }
 events:SetScript("OnEvent", function(self, event, addon)
     if event == "ADDON_LOADED" then
         if addon ~= "MirogaUtilities" then return end
@@ -141,11 +254,21 @@ events:SetScript("OnEvent", function(self, event, addon)
         if root.Off("Graphics", self) then return end
         local db = root.DB("MirogaGraphicsDB", nil, gx.DEFAULTS)
         gx.db = db
+        gx.CityOff()   -- left over from a crash: your values first
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
+        for _, e in ipairs(CITY_EVENTS) do self:RegisterEvent(e) end
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then
-        self:UnregisterEvent("PLAYER_ENTERING_WORLD")
-        C_Timer.After(SETTLE, function() gx.ApplyAll(true) end)
+        C_Timer.After(SETTLE, function()
+            if not gx.applied then gx.applied = true; gx.ApplyAll(true) end
+            gx.CityCheck()
+        end)
+    elseif event == "PLAYER_LOGOUT" then
+        gx.CityOff()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if cityWaiting then cityWaiting = nil; gx.CityCheck(true) end
+    else
+        gx.CityCheck()
     end
 end)

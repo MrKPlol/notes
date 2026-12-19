@@ -1046,6 +1046,26 @@ local function BuildGraphicsPage(page)
     rows(false)
     Section(page, "Picture")
     rows(true)
+    Section(page, "City mode")
+    ToggleRow(page, "Lower in capitals", "In a capital the values below go down (never above your own); outside, yours come back. Switches 3 s after you arrive, never in combat, no reload.",
+        function() return db().city.on end, function(v) db().city.on = v; if v then gx.CityCheck(true) else gx.CityOff() end end)
+    StatusRow(page, "Now", "Whether the town values are in right now.", function()
+        return gx.CityActive() and "Town values in" or (gx.InCity() and "In a capital" or "Your own values")
+    end)
+    for _, c in ipairs(gx.CITY) do
+        SliderRow(page, c.label, c.desc, c.min, c.max, 1, function() return tonumber(gx.CityWanted(c)) end, function(v) gx.SetCityValue(c, v) end)
+    end
+    Section(page, "Measure")
+    ButtonRow(page, "FPS and addons", "10 s: average FPS, how much of each frame the addons take, and the 5 costliest addons (the game's AddOn profiler). Result in the chat.", "Measure", function()
+        root.Say("Measuring 10 s - stay where you are.")
+        gx.Measure(10, function(r)
+            root.Say(("FPS %.0f"):format(r.fps))
+            if r.frameMs and r.frameMs > 0 then
+                root.Say(("Addons: %.1f ms of %.1f ms per frame (%.0f %%)"):format(r.addonMs, r.frameMs, r.addonMs / r.frameMs * 100))
+                for i, e in ipairs(r.top) do root.Say(("%d. %s %.2f ms"):format(i, e.name, e.ms)) end
+            end
+        end)
+    end, true)
     ButtonBar(page, {
         { "Apply now", 110, function() gx.ApplyAll() end, true },
         { "Restore", 100, function() gx.Restore() end },
@@ -2306,7 +2326,7 @@ TABS = {
         sub = "Your other character as recipient, a subject on every mail.", build = BuildMailPage },
     { group = "LOOK & QUIET" },
     { key = "graphics", label = "Graphics", icon = "Interface\\Icons\\INV_Misc_Spyglass_03", module = "Graphics",
-        sub = "Fuller grass, sharper picture, gamma: written after every login.", build = BuildGraphicsPage },
+        sub = "Fuller grass, sharper picture, gamma; lower values in capitals; FPS and addon measuring.", build = BuildGraphicsPage },
     { key = "weather", label = "Weather", icon = "Interface\\Icons\\Spell_Nature_Cyclone", module = "Weather",
         sub = "One click: storms low. Next click: your old weather back.", build = BuildWeatherPage },
     { key = "quiet", label = "Login quiet", icon = "Interface\\Icons\\Spell_Holy_Silence", module = "LoginQuiet",
