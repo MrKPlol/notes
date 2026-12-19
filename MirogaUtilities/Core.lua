@@ -46,6 +46,7 @@ root.MODULES = {
     { key = "Sniper", label = "Sniper", desc = "In the auction house: items that often get baited, up to 5 watched live, the cheap stack bought with one click." },
     { key = "Find", label = "Find", desc = "Type an item (or Alt-click one): the nearest vendor who sells it gets a map pin (Questie data)." },
     { key = "MountGear", label = "Mount gear", desc = "Riding items (feet, hands, trinket) on when you mount, your own back when you get off." },
+    { key = "Keys", label = "Keys", desc = "L = Interact key (NPCs, gates, chests near you, players skipped); Alt+middle mouse = ping wheel. This session only, your key bindings stay." },
     { key = "Sparkle", label = "Sparkle", desc = "Big glow on the ore, herb, chest or quest object your Interact key would use (Lueur-style). Turns Naowh Glimmer off." },
     { key = "Weather", label = "Weather", desc = "Heavy weather and listed zones: weather, fog and particles off; again: your weather back." },
     { key = "Graphics", label = "Graphics", desc = "Hidden graphics values (grass, sharpening, gamma) written after every login." },
