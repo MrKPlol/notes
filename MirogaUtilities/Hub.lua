@@ -2010,6 +2010,60 @@ end
 -- mount gear: one box per slot, drag an item in from your bags
 local MOUNT_SLOT_NAMES = { [8] = "FeetSlot", [10] = "HandsSlot", [14] = "Trinket1Slot" }
 local MOUNT_SLOT_LABELS = { [8] = "Feet", [10] = "Hands", [14] = "Trinket 2" }
+local MOUSE = { LeftButton = "BUTTON1", RightButton = "BUTTON2", MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
+local MODIFIER = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, LMETA = true, RMETA = true }
+
+-- click, then press the key (or a mouse button with a modifier); Esc cancels
+local function KeyButton(parent, get, set)
+    local b = FlatButton(parent, "", 150)
+    local function Show() b.label:SetText(get() and GetBindingText(get()) or "Off") end
+    local function Stop() b.waiting = nil; b:EnableKeyboard(false); Show() end
+    local function Take(key)
+        local mods = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "")
+        Stop()
+        set(mods .. key)
+        Show()
+    end
+    b:RegisterForClicks("AnyUp")
+    b:SetScript("OnClick", function(_, button)
+        if b.waiting then
+            local key = MOUSE[button]
+            -- plain left/right click stay the game's
+            if key and (key ~= "BUTTON1" and key ~= "BUTTON2" or IsModifierKeyDown()) then Take(key) end
+            return
+        end
+        b.waiting = true
+        b.label:SetText("Press a key...")
+        b:EnableKeyboard(true)
+    end)
+    b:SetScript("OnKeyDown", function(self, key)
+        if not InCombatLockdown() then self:SetPropagateKeyboardInput(false) end
+        if MODIFIER[key] then return end
+        if key == "ESCAPE" then return Stop() end
+        Take(key)
+    end)
+    b:SetScript("OnHide", Stop)
+    b.Refresh = Show
+    Show()
+    return b
+end
+
+local function BuildKeysPage(page)
+    local ky = root.Keys
+    local function KeyRow(which, label, desc)
+        local row = Row(page, label, desc)
+        local kb = KeyButton(row, function() return ky.Get(which) end, function(k)
+            if not ky.Set(which, k) then root.Say("In combat: the key changes when combat ends.") end
+        end)
+        Control(page, row, kb)
+        Control(page, row, FlatButton(row, "Off", 50, function() ky.Set(which, false); kb.Refresh() end), -170)
+    end
+    Section(page, "Keys")
+    KeyRow("interact", "Interact key", "Talks to the NPC, opens the gate, chest or herb in front of you. Players standing on it are skipped.")
+    KeyRow("ping", "Ping wheel", "Hold: the wheel opens, point at attack, warning, on my way or assist, let go. Quick tap: pings what is under the cursor. Only your group sees pings.")
+    Note(page, "Click a key box, then press the key (mouse buttons with Alt, Ctrl or Shift work too). Esc cancels. Only while this module runs; your own key bindings stay as they are.")
+end
+
 local function BuildMountGearPage(page)
     local mg = root.MountGear
     Section(page, "Riding items")
@@ -2232,6 +2286,8 @@ TABS = {
         sub = "The nearest vendor of an item, as a map pin.", build = BuildFindPage },
     { key = "towns", label = "Town map", icon = "Interface\\Icons\\INV_Misc_Map_01", module = "TownExtras",
         sub = "Missing mailboxes, auction houses, banks and trainers on Naowh's town map.", build = BuildTownsPage },
+    { key = "keys", label = "Keys", icon = "Interface\\Icons\\INV_Misc_Key_03", module = "Keys",
+        sub = "Interact key and ping wheel, on any key you like.", build = BuildKeysPage },
     { key = "mountgear", label = "Mount gear", icon = "Interface\\Icons\\Ability_Mount_RidingHorse", module = "MountGear",
         sub = "Riding items on when you mount, your own back when you get off.", build = BuildMountGearPage },
     { group = "GATHERING" },
