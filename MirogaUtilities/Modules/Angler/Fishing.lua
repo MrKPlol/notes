@@ -76,6 +76,7 @@ local function IsPole(item)
     local _, _, _, _, _, classID, subclassID = GetInstant(item)
     return classID == 2 and subclassID == 20
 end
+ns.IsFishingPole = IsPole
 local function PoleOn() return IsPole(GetInventoryItemID and GetInventoryItemID("player", MAIN)) end
 ns.FishingPoleOn = PoleOn
 
@@ -123,7 +124,6 @@ local function Store()
     local s = ns.db.fishing
     s.caught = s.caught or {}       -- [itemID] = { n, first (time), by (character) }
     s.sessions = s.sessions or {}   -- [charKey] = the session
-    s.swap = s.swap or {}           -- [charKey] = { [slot] = item link } - what goes back on
     s.cvars = s.cvars or {}         -- [cvar] = { old, set } - while fishing
     s.need = s.need or {}           -- [zone name] = the Fishing the game asked for there
     s.zones = s.zones or {}         -- [zone name] = { casts, escapes } - yours
@@ -152,7 +152,7 @@ local function Beat()
     end
     lastBeat = now
 end
-local function Swap() local s = Store(); s.swap[ns.charKey] = s.swap[ns.charKey] or {}; return s.swap[ns.charKey] end
+ns.FishStore = Store
 
 local function NewSession()
     session = { start = time(), casts = 0, catches = 0, escapes = 0, gained = {}, skill0 = ns.FishingSkill(), seconds = 0,
@@ -182,7 +182,9 @@ local function Session()
     session.last = time()
     return session
 end
-function ns.EndFishSession()
+-- byUser (End session on the bar): what you wore before fishing goes back on, the pole off
+function ns.EndFishSession(byUser)
+    if byUser and ns.FishGearBack then ns.FishGearBack() end
     if not session then return end
     EndSession()
     if ns.FishModeOff and not (ns.FishCasting and ns.FishCasting()) then ns.FishModeOff() end -- (1.9.6: your own sounds back now)
@@ -953,12 +955,8 @@ ns.On("NAME_PLATE_UNIT_ADDED", function() UpdateMark() end)
 ns.On("NAME_PLATE_UNIT_REMOVED", function() UpdateMark() end)
 
 ---------------------------------------------------------------------------
--- Your fishing gear: the best pole in your bags (and fishing hat, boots...) on; your weapons and the rest
--- back. A pole you put on yourself remembers what you held, so "Weapons" brings it back too. In combat
--- only weapons can change: the rest follows when the fight ends.
+-- Your fishing gear: what goes on and comes back is FishGear.lua; here the bag helpers and the Gear menu
 ---------------------------------------------------------------------------
-local recent = {}      -- [slot] = { link, at } - what just left a slot
-local held = {}        -- [slot] = link now
 local function Link(slot) return GetInventoryItemLink and GetInventoryItemLink("player", slot) end
 
 local function BagItems()
@@ -984,118 +982,8 @@ local function FreeSlots()
 end
 
 local function IDOf(link) return link and tonumber(tostring(link):match("item:(%d+)")) end
+ns.FishBagItems = BagItems
 
--- Your own sets (/mu > Fishing): what you wear to fish, and what you wear to fight - your weapons, head, hands
--- and feet (what fishing changes). { [slot] = link, or false: nothing there }, for each character.
-local SET_SLOTS = { MAIN, OFF, 1, 10, 8 }
-ns.FISH_SET_SLOTS = SET_SLOTS
-local function Sets()
-    local s = Store()
-    s.sets = s.sets or {}
-    s.sets[ns.charKey] = s.sets[ns.charKey] or {}
-    return s.sets[ns.charKey]
-end
-local function MySet(kind) local set = Sets()[kind]; return (set and next(set)) and set or nil end
-ns.FishSet = MySet
-local fought = false -- a fight came while you held your pole: your combat weapons went on
-
--- what fishing gear would go on now: { [slot] = link } (empty: you wear your best already)
-local function GearPlan()
-    local skill = ns.FishingSkill() or 0
-    local F = ns.FISH or {}
-    local plan = {}
-    local level = UnitLevel and UnitLevel("player") or 60
-    -- your fishing set: what of it isn't on yet (and is in your bags)
-    local mine = MySet("fishing")
-    if mine then
-        for _, slot in ipairs(SET_SLOTS) do
-            local l = mine[slot]
-            if l and IDOf(Link(slot)) ~= IDOf(l) and ItemCount(IDOf(l)) > 0 then plan[slot] = l end
-        end
-        return plan
-    end
-    -- POLES[id] = { + Fishing, Fishing needed, level needed } (FishData.lua)
-    local function Bonus(id) local p = F.POLES and F.POLES[id]; return p and p[1] or 0 end
-    local function Usable(id) local p = F.POLES and F.POLES[id]; return not p or (skill >= (p[2] or 0) and level >= (p[3] or 0)) end
-    local curPole = GetInventoryItemID("player", MAIN)
-    local best = IsPole(curPole) and curPole or nil
-    local bestLink
-    for _, l in ipairs(BagItems()) do
-        local id = IDOf(l)
-        if IsPole(id) and Usable(id) and (not best or Bonus(id) > Bonus(best)) then best, bestLink = id, l end
-    end
-    if bestLink then plan[MAIN] = bestLink end
-    -- GEAR[id] = { slot, + Fishing, Fishing needed, level needed }
-    for _, l in ipairs(BagItems()) do
-        local id = IDOf(l)
-        local g = id and F.GEAR and F.GEAR[id]
-        if g and skill >= (g[3] or 0) and level >= (g[4] or 0) then
-            local slot = g[1]
-            local wearing = GetInventoryItemID("player", slot)
-            local have = wearing and F.GEAR[wearing]
-            if not have or (have[2] or 0) < (g[2] or 0) then plan[slot] = l end
-        end
-    end
-    return plan
-end
-
-local function InFishingGear() return PoleOn() and (next(Swap()) ~= nil or MySet("combat") ~= nil) end
-
-function ns.FishGearState()
-    if InFishingGear() then return "back" end
-    local plan = GearPlan()
-    if next(plan) then return "on", plan end
-    return PoleOn() and "best" or "nopole"
-end
-
--- (a player: the Ley Orb stayed in the bags) the off hand still waiting for a fight to end: a fight while
--- fishing put the weapons back but the off hand waits (the game is locked); when the fight ends your pole goes on
--- again (fishAfterFight) and that wait is dropped - the off hand must still be the one to come back later
-local waitingOff
-
-local function GearOn()
-    local plan = GearPlan()
-    if not next(plan) then return end
-    if Combat() then ns.Print(ns.ChatText("Not in combat - your fishing gear goes on after the fight.")) return end
-    local swap = Swap()
-    if plan[MAIN] then
-        -- the off hand goes to your bags (fishing poles take both hands)
-        if Link(OFF) and FreeSlots() < 1 then
-            ns.Print(ns.ChatText("Make room for one item in your bags first - your off hand goes there."))
-            return
-        end
-        if not IsPole(GetInventoryItemID("player", MAIN)) then
-            swap[MAIN] = swap[MAIN] or Link(MAIN) or false
-            swap[OFF] = swap[OFF] or Link(OFF) or waitingOff or false
-            waitingOff = nil
-        end
-    end
-    -- (the pole first: it takes both hands)
-    if plan[MAIN] then EquipByName(plan[MAIN], MAIN) end
-    for slot, l in pairs(plan) do
-        if slot ~= MAIN then
-            if swap[slot] == nil then swap[slot] = Link(slot) or false end
-            EquipByName(l, slot)
-        end
-    end
-end
-
--- (right-click on Gear) one piece on: what it replaces is remembered, so Weapons puts it back like the rest
-function ns.FishEquipPick(l, slot)
-    if Combat() then ns.Print(ns.ChatText("Not in combat - change your fishing gear after the fight.")) return end
-    local swap = Swap()
-    if slot == MAIN and not PoleOn() then
-        if Link(OFF) and FreeSlots() < 1 then
-            ns.Print(ns.ChatText("Make room for one item in your bags first - your off hand goes there."))
-            return
-        end
-        swap[MAIN] = swap[MAIN] or Link(MAIN) or false
-        swap[OFF] = swap[OFF] or Link(OFF) or false
-    elseif slot ~= MAIN and swap[slot] == nil then
-        swap[slot] = Link(slot) or false
-    end
-    EquipByName(l, slot)
-end
 -- what you have to fish with, worn or in your bags: { slot = { { link, id, bonus, usable, worn }, ... } }
 function ns.FishGearChoices()
     local F, skill = ns.FISH or {}, ns.FishingSkill() or 0
@@ -1143,76 +1031,6 @@ function ns.FishGearMenu(owner)
     end)
 end
 
--- (a player's comment: the off hand stayed in the bags): the pole takes both hands, and the game swaps a
--- weapon a moment after it's asked - the off hand goes on once the weapon is in your hand (a few tries, 3 s at most;
--- not if you take up your pole again)
-local function OffHandLater(l, tries)
-    tries = tries or 10
-    C_Timer.After(0.3, function()
-        local id = IDOf(l)
-        if not id or IDOf(Link(OFF)) == id or ItemCount(id) < 1 then
-            if waitingOff and IDOf(waitingOff) == id then waitingOff = nil end
-            return
-        end
-        -- (a player's error report) a fight locks the game: no gear change from a timer - after it ends
-        if Combat() then waitingOff = l; return Later("offhand", function() OffHandLater(l) end) end
-        if not IsPole(GetInventoryItemID("player", MAIN)) then EquipByName(l, OFF) end
-        if tries > 1 then OffHandLater(l, tries - 1) end
-    end)
-end
-ns.FishOffHandLater = OffHandLater -- (for the tests)
-
--- your combat set where it has something, else what you wore before fishing. In a fight (fight: it just began)
--- only weapons can change: the rest follows when it ends.
-local function GearBack(fight)
-    local swap = Swap()
-    -- (armour can't change while you're in a fight, even a moment before the game locks its buttons)
-    local inCombat = fight == true or Combat() or (UnitAffectingCombat and UnitAffectingCombat("player")) or false
-    local set = MySet("combat") or {}
-    local function Want(slot)
-        -- (a set's empty hand stays empty: a two-handed weapon)
-        if (slot == MAIN or slot == OFF) and set[slot] ~= nil then return set[slot] end
-        return set[slot] or swap[slot]
-    end
-    for _, slot in ipairs({ MAIN, OFF }) do
-        local l = Want(slot)
-        if l and IDOf(Link(slot)) ~= IDOf(l) and ItemCount(IDOf(l)) > 0 then
-            -- (the pole still in your hands: the off hand once the weapon is there)
-            if slot == OFF and IsPole(GetInventoryItemID("player", MAIN)) then OffHandLater(l)
-            else EquipByName(l, slot) end
-        end
-        swap[slot] = nil
-    end
-    if inCombat then
-        if next(swap) or next(set) then Later("gear", GearBack) end
-        return
-    end
-    local slots = {}
-    for slot in pairs(swap) do slots[slot] = true end
-    for slot in pairs(set) do slots[slot] = true end
-    for slot in pairs(slots) do
-        if slot ~= MAIN and slot ~= OFF then
-            local l = Want(slot)
-            if l and IDOf(Link(slot)) ~= IDOf(l) and ItemCount(IDOf(l)) > 0 then EquipByName(l, slot) end
-        end
-        swap[slot] = nil
-    end
-end
-ns.FishGearOn, ns.FishGearBack = GearOn, function() return GearBack() end
-ns.FishGearPlan, ns.FishSwap = GearPlan, Swap
-
--- (/mu > Fishing) something attacks you while you hold your pole: your combat weapons at once - in a fight
--- the game lets only weapons change. When it ends, your fishing gear goes back on (PLAYER_REGEN_ENABLED, below).
-ns.On("PLAYER_REGEN_DISABLED", function()
-    if not (On() and Setting("fishCombatGear") and PoleOn()) then return end
-    fought = true
-    GearBack(true)
-end)
-
-function ns.ToggleFishGear()
-    if InFishingGear() then GearBack() else GearOn() end
-end
-
 ---------------------------------------------------------------------------
 -- The bar
 ---------------------------------------------------------------------------
@@ -1232,13 +1050,13 @@ local function ApplyShown()
         bar:Show()
         bar:Refresh()
         -- (/mu > Fishing) your fishing gear on as it opens
-        if opening and Setting("fishGearAuto") then GearOn() end
+        if opening and Setting("fishGearAuto") then ns.FishGearOn(true) end
     elseif bar then
         local closing = barOpen
         barOpen = false
         bar:Hide()
         -- (/mu > Fishing) and your own gear back as it closes
-        if closing and Setting("fishGearBack") and InFishingGear() then GearBack() end
+        if closing and Setting("fishGearBack") and ns.FishInGear() then ns.FishGearBack() end
         -- the bar closed: fishing's over - your sounds back now (with the line still out: as it comes in)
         if closing and modeOn then
             if fishing then LootFlow.offAtLineIn = true else ModeOff() end
@@ -1591,7 +1409,7 @@ Build = function()
     -- 1.9.5: End session (a player's comment) - the next cast starts a new one
     local endIt = ns.IconButton(f, "clock", 20, function()
         ns.Click()
-        if ns.EndFishSession then ns.EndFishSession() end
+        if ns.EndFishSession then ns.EndFishSession(true) end
     end, nil, 0.6)
     endIt:SetPoint("RIGHT", fold, "LEFT", -2, 0)
     endIt:HookScript("OnEnter", function(self)
@@ -1786,10 +1604,10 @@ Build = function()
         local state, plan = ns.FishGearState()
         if state == "back" then
             GameTooltip:AddLine("Weapons")
-            GameTooltip:AddLine(MySet("combat") and "Puts on your combat gear." or "Puts back what you wore before fishing.", 1, 1, 1, true)
+            GameTooltip:AddLine("Puts back what you wore before fishing.", 1, 1, 1, true)
             if Combat() then GameTooltip:AddLine("In combat: your weapons now, the rest after the fight.", 1, 0.82, 0.25, true) end
         elseif state == "on" then
-            GameTooltip:AddLine(MySet("fishing") and "Your fishing gear" or "Fishing gear")
+            GameTooltip:AddLine("Fishing gear")
             for _, l in pairs(plan) do GameTooltip:AddLine("  " .. (ns.ItemName(IDOf(l)) or l), 1, 1, 1) end
             GameTooltip:AddLine("Click again later to put your weapons back.", 0.6, 0.63, 0.7, true)
         elseif state == "best" then
@@ -1997,7 +1815,7 @@ Build = function()
     endBtn:SetScript("OnLeave", function(self) self:SetBackdropColor(C.accent[1], C.accent[2], C.accent[3], 0.14) end)
     endBtn:SetScript("OnClick", function()
         ns.Click()
-        if ns.EndFishSession then ns.EndFishSession() end
+        if ns.EndFishSession then ns.EndFishSession(true) end
     end)
     f.endBtn = endBtn
 
@@ -2140,7 +1958,7 @@ Build = function()
         -- gear: on, or your weapons back
         local state = ns.FishGearState()
         if state == "back" then
-            local was = (MySet("combat") or {})[MAIN] or Swap()[MAIN]
+            local was = ns.FishGearOrig(MAIN)
             self.gear.icon:SetTexture(was and ns.ItemIcon(IDOf(was)) or "Interface\\Icons\\INV_Sword_04")
             self.gear.label:SetText("Weapons")
         else
@@ -2499,31 +2317,8 @@ end)
 
 ns.On("PLAYER_EQUIPMENT_CHANGED", function(slot)
     if slot == MAIN or slot == OFF then
-        local now = Link(slot)
-        if held[slot] and held[slot] ~= now then recent[slot] = { link = held[slot], at = GetTime() } end
-        held[slot] = now
+        -- (what goes on and comes back with the pole: FishGear.lua)
         local pole = PoleOn()
-        local swap = Swap()
-        if pole and swap[MAIN] == nil then
-            -- a pole you put on yourself: what you held a moment ago comes back with "Weapons"
-            local function Was(s) local r = recent[s]; return r and GetTime() - r.at < 3 and r.link or nil end
-            local main = Was(MAIN)
-            if main and not IsPole(IDOf(main)) then
-                swap[MAIN] = main
-                -- (a player: the off hand never came back) the game may report slot 16 before 17: the
-                -- off hand it took is still the one we held
-                swap[OFF] = Was(OFF) or (not Link(OFF) and held[OFF]) or false
-            end
-        elseif pole and slot == OFF and swap[OFF] == false then
-            -- slot 17's news after slot 16's: the off hand that just left
-            local r = recent[OFF]
-            if r and GetTime() - r.at < 3 and r.link and not IsPole(IDOf(r.link)) then swap[OFF] = r.link end
-        elseif not pole and slot == MAIN and next(swap) then
-            -- the pole came off: fishing's over - your other fishing gear comes off too (out of combat)
-            swap[MAIN], swap[OFF] = nil, nil
-            -- (a fight that came while you fished: only weapons now - /mu > Fishing)
-            if next(swap) then GearBack(fought) end
-        end
         if not pole then
             if fishing then fishing = false end
             if modeOn then ModeOff() end
@@ -2554,15 +2349,9 @@ end)
 ns.On("PLAYER_REGEN_ENABLED", function()
     local todo = afterCombat
     afterCombat = {}
-    -- (/mu > Fishing) a fight that came while you fished is over: your fishing gear back on, to keep fishing -
-    -- the rest of your combat gear needn't go on now
-    local wasFight = fought
-    fought = false
-    local back = wasFight and Setting("fishAfterFight") and not (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player"))
-    if back then todo.gear, todo.offhand = nil, nil end -- (the pole goes on again - no off hand)
+    -- (a fight while you fished: FishGear.lua puts your pole or your gear back)
     for _, fn in pairs(todo) do fn() end
     if LootFlow.offPending and not fishing then ModeOff() end -- one the fight put off
-    if back then GearOn() end
     ApplyKeys()
     RefreshBar()
 end)
@@ -2630,9 +2419,6 @@ ns.On("PLAYER_LOGIN", function()
     -- again (Bindings.xml) - it erased a controller button a player had bound there at every login, with a
     -- SetBinding + SaveBindings from our code while the Controller UI's own bindings were being set up
 
-    for _, slot in ipairs({ MAIN, OFF }) do held[slot] = Link(slot) end
-    -- the swap only stands while a pole is on
-    if not PoleOn() then s.swap[ns.charKey] = nil end
     MakeCast()
     HookWorld()
     ReadFishing()
@@ -3006,9 +2792,7 @@ ns.On("CHAT_MSG_BN_WHISPER", Whispered)
 ns.FishTest = {
     Arm = Arm, Disarm = Disarm, Armed = function() return armed end, EasyReady = EasyReady,
     Interacting = function() return interacting end, ModeOn = ModeOn, ModeOff = ModeOff,
-    Fishing = function() return fishing end, Bar = function() return bar end, GearPlan = GearPlan,
-    GearOn = GearOn, GearBack = GearBack, Fought = function() return fought end, Sets = Sets,
-    Swap = Swap, Info = function() return info end,
+    Fishing = function() return fishing end, Bar = function() return bar end, Info = function() return info end,
     Recap = function() return recap end, Reminded = function() return reminded end,
     Mark = function() return markFrame end,
     Keys = function() return keysOn, keysJump, keysLure, keysGear end,

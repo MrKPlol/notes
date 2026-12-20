@@ -24,6 +24,10 @@ local function Riding() return IsMounted() and not UnitOnTaxi("player") end
 local function Busy() return InCombatLockdown() or UnitAffectingCombat("player") end
 
 function mg.Item(slot) return db().items[slot] end
+-- for Angler's fishing gear: what you get back here when you get off, and telling it something else
+function mg.Own(slot) return db().own[slot] end
+function mg.SetOwn(slot, link) db().own[slot] = link end
+mg.Riding = Riding
 
 -- true when the item fits the slot (or nil clears it)
 function mg.SetItem(slot, id)
@@ -65,7 +69,9 @@ function mg.Sync()
             elseif id and now == id then
                 -- shortcut: a slot that was empty keeps the riding item, add PutItemInBag if that ever matters
                 local own = d.own[slot]
-                if own and C_Item.GetItemCount(own) > 0 then want = own end
+                -- fishing wants this very item here (Nat Pagle's boots ride and fish): it stays on
+                local fishing = root.Angler and root.Angler.FishGearHolds and root.Angler.FishGearHolds(slot, id)
+                if own and not fishing and C_Item.GetItemCount(own) > 0 then want = own end
             end
             if want then
                 pending = true
@@ -89,6 +95,7 @@ f:SetScript("OnEvent", function(self, event, slot)
     if event == "PLAYER_ENTERING_WORLD" then
         self:UnregisterEvent(event)
         if root.Off("MountGear", self) then return end
+        mg.on = true
         local d = db()
         for s, link in pairs(d.worn or {}) do if d.own[s] == nil then d.own[s] = link end end
         d.worn = nil -- 1.76.0 kept it here

@@ -2027,9 +2027,14 @@ local function BuildRollListPage(page)
     ToggleRow(page, "Hide roll spam", "Hides the pick and roll lines in chat. Who won stays.", opt("hideSpam"), set("hideSpam"))
 end
 
--- mount gear: one box per slot, drag an item in from your bags
+-- mount and fishing gear: one box per slot, drag an item in from your bags
 local MOUNT_SLOT_NAMES = { [8] = "FeetSlot", [10] = "HandsSlot", [14] = "Trinket1Slot" }
 local MOUNT_SLOT_LABELS = { [8] = "Feet", [10] = "Hands", [14] = "Trinket 2" }
+local FISH_SLOTS = { [16] = { "MainHandSlot", "Fishing pole" }, [1] = { "HeadSlot", "Head" }, [2] = { "NeckSlot", "Neck" },
+    [3] = { "ShoulderSlot", "Shoulder" }, [15] = { "BackSlot", "Back" }, [5] = { "ChestSlot", "Chest" },
+    [9] = { "WristSlot", "Wrist" }, [10] = { "HandsSlot", "Hands" }, [6] = { "WaistSlot", "Waist" }, [7] = { "LegsSlot", "Legs" },
+    [8] = { "FeetSlot", "Feet" }, [11] = { "Finger0Slot", "Ring 1" }, [12] = { "Finger1Slot", "Ring 2" },
+    [13] = { "Trinket0Slot", "Trinket 1" }, [14] = { "Trinket1Slot", "Trinket 2" } }
 local MOUSE = { LeftButton = "BUTTON1", RightButton = "BUTTON2", MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
 local MODIFIER = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, LMETA = true, RMETA = true }
 
@@ -2106,42 +2111,50 @@ local function BuildGamepadPage(page)
     Note(page, "RT + A/X/B/Y: rotation (A = most used). RT + d-pad: AoE (down), more rotation, short cooldown (up). LT + X/Y/B/A: interrupt, taunt, crowd control, charge. LT + d-pad: big defensive (up), self heal (down), slow (left), escape (right). LT+RT: big cooldowns, resurrect, dispel. D-pad alone: forms, stances, aspects. Page 2: buffs and the rest. Cat, bear, stances and stealth get their own bar in RT's place, same positions. Slots you or the game filled are never changed; keyboard bars and key bindings stay as they are.")
 end
 
+-- one gear slot: drag an item in from your bags, click = what you wear there now, right-click = empty.
+-- get() -> id, link; set(id, link) -> false when it does not fit
+local function GearSlotRow(page, label, slotName, slot, get, set)
+    local row = Row(page, label, "Drag an item here from your bags. Click: what you wear there now. Right-click: empty.")
+    local b = CreateFrame("Button", nil, row)
+    b:SetSize(30, 30)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints()
+    local empty = select(2, GetInventorySlotInfo(slotName))
+    function b.Refresh()
+        local id = get()
+        icon:SetTexture(id and C_Item.GetItemIconByID(id) or empty)
+        icon:SetDesaturated(not id)
+    end
+    local function Take(button)
+        local kind, id, link = GetCursorInfo()
+        if button == "RightButton" then id, link = nil, nil
+        elseif kind == "item" then ClearCursor()
+        elseif not kind then id, link = GetInventoryItemID("player", slot), GetInventoryItemLink("player", slot)
+        else return end
+        if not set(id, link) then root.Say("That item does not go in " .. label .. ".") end
+        b.Refresh()
+    end
+    b:SetScript("OnClick", function(_, button) Take(button) end)
+    b:SetScript("OnReceiveDrag", function() Take("LeftButton") end)
+    b:SetScript("OnEnter", function(self)
+        local id, link = get()
+        if not id then return end
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        if link and link:find("|H") then GameTooltip:SetHyperlink(link) else GameTooltip:SetItemByID(id) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b.Refresh()
+    Control(page, row, b)
+end
+
 local function BuildMountGearPage(page)
     local mg = root.MountGear
     Section(page, "Riding items")
     for _, slot in ipairs(mg.SLOTS) do
-        local row = Row(page, MOUNT_SLOT_LABELS[slot], "Drag an item here from your bags. Click: what you wear there now. Right-click: empty.")
-        local b = CreateFrame("Button", nil, row)
-        b:SetSize(30, 30)
-        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        local icon = b:CreateTexture(nil, "ARTWORK")
-        icon:SetAllPoints()
-        local empty = select(2, GetInventorySlotInfo(MOUNT_SLOT_NAMES[slot]))
-        function b.Refresh()
-            local id = mg.Item(slot)
-            icon:SetTexture(id and C_Item.GetItemIconByID(id) or empty)
-            icon:SetDesaturated(not id)
-        end
-        local function Take(button)
-            local kind, id = GetCursorInfo()
-            if button == "RightButton" then id = nil
-            elseif kind == "item" then ClearCursor()
-            elseif not kind then id = GetInventoryItemID("player", slot)
-            else return end
-            if not mg.SetItem(slot, id) then root.Say("That item does not go in " .. MOUNT_SLOT_LABELS[slot] .. ".") end
-            b.Refresh()
-        end
-        b:SetScript("OnClick", function(_, button) Take(button) end)
-        b:SetScript("OnReceiveDrag", function() Take("LeftButton") end)
-        b:SetScript("OnEnter", function(self)
-            local id = mg.Item(slot)
-            if not id then return end
-            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-            GameTooltip:SetItemByID(id)
-            GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        Control(page, row, b)
+        GearSlotRow(page, MOUNT_SLOT_LABELS[slot], MOUNT_SLOT_NAMES[slot], slot, function() return mg.Item(slot) end,
+            function(id) return mg.SetItem(slot, id) end)
     end
     Note(page, "Mount: the items above go on. Get off: what you wore there comes back. Not on flight paths; in combat it waits until combat ends.")
 end
@@ -2228,8 +2241,8 @@ local function BuildAnglerPage(page)
     Opt("fishSoundBG", "Sound in the background", "With the louder splash: sound while the game is in the background.")
     Opt("fishAutoLoot", "Auto loot", "Only while fishing.")
     Opt("fishAutoLure", "Lure first", "The fishing key puts a lure on first when your pole has none.")
-    Opt("fishGearAuto", "Fishing gear on", "Your best pole, hat and boots go on when the bar opens.")
-    Opt("fishGearBack", "Own gear back", "...and your own gear back when it closes.")
+    Opt("fishGearAuto", "Fishing gear on", "A fishing pole in your hands (yours or the bar's): your fishing items below go on. Opening the bar puts the pole on.")
+    Opt("fishGearBack", "Own gear back when the bar closes", "End session, taking the pole off or taking up a weapon always bring it back.")
     Opt("fishCombatGear", "Weapons when attacked", "Something attacks you while you hold the pole: your weapons at once.")
     Opt("fishAfterFight", "Pole again after the fight", "Your fishing gear goes back on when the fight is over.")
     MenuRow(page, "Hide the interface", "The game's UI out of sight.",
@@ -2240,6 +2253,15 @@ local function BuildAnglerPage(page)
         { { value = "north", text = an.ROUTE_NAMES.north }, { value = "west", text = an.ROUTE_NAMES.west } },
         function() return set().fishRoute or "north" end,
         function(v) if an.settings then an.settings.fishRoute = v; if an.SetRoute then an.SetRoute(v) end; Changed() end end)
+    Section(page, "Fishing gear")
+    if an.SetFishGearItem then
+        for _, slot in ipairs(an.FISH_GEAR_SLOTS) do
+            local info = FISH_SLOTS[slot]
+            GearSlotRow(page, info[2], info[1], slot, function() return an.FishGearItem(slot) end,
+                function(id, link) return an.SetFishGearItem(slot, id, link) end)
+        end
+        Note(page, "Only slots you fill here change; empty ones stay as they are. Nothing set for your armour: your best fishing hat and boots. No pole set: the best one in your bags. What you wore comes back exactly, also after a reload or logout. While you ride, Mount gear's items stay.")
+    end
     Section(page, "Alert sounds")
     Opt("fishSndCatch", "On a catch", "")
     Opt("fishSndEscape", "When one gets away", "")
