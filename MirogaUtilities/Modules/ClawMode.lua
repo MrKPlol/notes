@@ -157,13 +157,29 @@ function cm.SideOff()
     return true
 end
 
-local function ReloadPopup()
-    local E = EllesmereUI
-    if E.ShowConfirmPopup then
-        E:ShowConfirmPopup({ title = "MSI Claw", reload = true, confirmText = "Reload Now", cancelText = "Later",
-            message = "The \"MSI Claw\" profile was created. Reload once so every frame takes its new place." })
-    else
-        root.Say("\"MSI Claw\" profile created: /reload once so every frame takes its new place.")
+-- the handheld layout on top of the copy (EUI units, ~1.4 px each on the Claw):
+-- chat smaller and fading, player/target closer to the middle so they clear the
+-- chat, quest list half as tall. Absolute values: safe to apply again.
+cm.LAYOUT_VER = 1
+function cm.Layout(p)
+    local a = p.addons or {}
+    local chat = type(a.EllesmereUIChat) == "table" and a.EllesmereUIChat.chat
+    if type(chat) == "table" then
+        chat.chatSize = type(chat.chatSize) == "table" and chat.chatSize or {}
+        chat.chatSize.w, chat.chatSize.h = 260, 140
+        chat.idleFadeEnabled, chat.idleFadeDelay = true, 8
+    end
+    local qt = type(a.EllesmereUIQuestTracker) == "table" and a.EllesmereUIQuestTracker.questTracker
+    if type(qt) == "table" then qt.height, qt.customMaxHeight = 330, 330 end
+    local spec = type(p.specUnlockOverrides) == "table" and p.specUnlockOverrides.baselineLayout
+    for _, layout in ipairs({ p.unlockLayout, spec }) do
+        local an = type(layout) == "table" and layout.anchors
+        if type(an) == "table" then
+            for unit, x in pairs({ player = -250, target = 250 }) do
+                local q = an[unit]
+                if type(q) == "table" and q.target == "CDM_cooldowns" then q.offsetX = x end
+            end
+        end
     end
 end
 
@@ -180,14 +196,25 @@ function cm.On()
     end
     local ids = E.FOREVER_CLASS_SPEC
     local created = D.profiles[cm.NAME] == nil
+    local source = d.desktop.active
+    if not (source and D.profiles[source] and source ~= cm.NAME) then source = nil end
     if created then
-        local source = D.activeProfile or "Default"
-        E.SaveCurrentAsProfile(cm.NAME)
+        source = D.activeProfile or "Default"
+        E.SaveCurrentAsProfile(cm.NAME) -- copies and switches to it
+        if not D.profiles[cm.NAME] then return false end
+    end
+    -- EUI keeps what is live: edit the Claw profile only while the desktop one is
+    -- live, then switch to it so the edits are what gets drawn (and saved)
+    if (created or d.layout ~= cm.LAYOUT_VER) and source then
+        if D.activeProfile == cm.NAME then E.SwitchProfile(source) end
         local p = D.profiles[cm.NAME]
-        if not p then return false end
-        local desk = tonumber(d.desktop.scale) or (UIParent and UIParent:GetScale()) or cm.SCALE
-        cm.Prepare(p, desk / cm.SCALE)
-        cm.MergeCDM(D, d.desktop.spec, source)
+        if created then
+            local desk = tonumber(d.desktop.scale) or (UIParent and UIParent:GetScale()) or cm.SCALE
+            cm.Prepare(p, desk / cm.SCALE)
+            cm.MergeCDM(D, d.desktop.spec, source)
+        end
+        cm.Layout(p)
+        d.layout = cm.LAYOUT_VER
     end
     -- every class, so EUI's own login resolve keeps the Claw profile
     D.specProfiles = D.specProfiles or {}
@@ -196,7 +223,6 @@ function cm.On()
     D.ppUIScaleAuto = false -- auto would put the screen's pixel scale back at login
     E.PP.SetUIScale(tonumber(d.scale) or cm.SCALE)
     cm.SideOn()
-    if created then ReloadPopup() end
     return true
 end
 
