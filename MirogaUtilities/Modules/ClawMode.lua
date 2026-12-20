@@ -17,7 +17,7 @@ local cm = {}
 root.ClawMode = cm
 
 cm.NAME = "MSI Claw"
-cm.SCALE = 1.0 -- 7" at arm's length: ~1.6x the desktop's 0.63 on 27"
+cm.SCALE = 0.9 -- 7" at arm's length; 1.0 left too little room (tested on the Claw 20.12.)
 
 -- retail spec ids (EUI's Cooldown Manager store keys) by class
 local SPEC_CLASS = {
@@ -158,9 +158,10 @@ function cm.SideOff()
 end
 
 -- the handheld layout on top of the copy (EUI units, ~1.4 px each on the Claw):
--- chat smaller, fading and up in the free left middle, player/target closer to the middle so they clear the
+-- chat smaller, fading and up in the free left middle, player/target above the
+-- gamepad crossbar beside the character to the middle so they clear the
 -- chat, quest list half as tall. Absolute values: safe to apply again.
-cm.LAYOUT_VER = 2
+cm.LAYOUT_VER = 3
 function cm.Layout(p)
     local a = p.addons or {}
     local chat = type(a.EllesmereUIChat) == "table" and a.EllesmereUIChat.chat
@@ -179,7 +180,7 @@ function cm.Layout(p)
         if type(an) == "table" then
             for unit, x in pairs({ player = -250, target = 250 }) do
                 local q = an[unit]
-                if type(q) == "table" and q.target == "CDM_cooldowns" then q.offsetX = x end
+                if type(q) == "table" and q.target == "CDM_cooldowns" then q.offsetX, q.offsetY = x, 230 end
             end
         end
     end

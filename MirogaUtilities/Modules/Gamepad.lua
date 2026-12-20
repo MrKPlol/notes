@@ -231,7 +231,7 @@ local FORM_KEY = { [1] = "cat", [5] = "bear", [8] = "bear", [31] = "moonkin", [3
 
 local f = CreateFrame("Frame")
 local function db()
-    return root.DB("MirogaUtilitiesDB", "gamepad", { placed = {}, stanceCVarSaved = false })
+    return root.DB("MirogaUtilitiesDB", "gamepad", { placed = {}, stanceCVarSaved = false, backup = {}, takenOver = false })
 end
 
 local function api()
@@ -378,6 +378,7 @@ function gp.Fill()
     local book = SpellBook()
     local slots, base = gp.Layout(class, book)
     if not slots then return nil, "class" end
+    if not db().takenOver then gp.TakeOver() end
     local std = StandardIndexes()
     local have = Present(std)
     local now = {}
@@ -430,6 +431,63 @@ function gp.Fill()
         end
     end
     return placed
+end
+
+-- every gamepad storage index: 3 pages and the 5 form/stance bars behind them
+local STANCE_BARS = 5
+local function AllIndexes()
+    local list = StandardIndexes()
+    local g = api()
+    local start = g.GetFirstGamepadActionStorageSlotIndex() + PAGES * PER_PAGE
+    for i = 0, STANCE_BARS * 8 - 1 do list[#list + 1] = start + i end
+    return list
+end
+
+-- once per character: what the game pushed onto the pad by itself makes room
+-- for the layout. Kept in db().backup (kind, id) for gp.RestoreBackup.
+function gp.TakeOver()
+    if InCombatLockdown() then f:RegisterEvent("PLAYER_REGEN_ENABLED"); return nil, "combat" end
+    if not api() then return nil, "nogamepad" end
+    local d = db()
+    local n = 0
+    for _, idx in ipairs(AllIndexes()) do
+        if HasAction(idx) then
+            local kind, id = GetActionInfo(idx)
+            if d.backup[idx] == nil and kind then d.backup[idx] = { kind, id } end
+            ClearCursor()
+            PickupAction(idx)
+            ClearCursor()
+            n = n + 1
+        end
+    end
+    d.placed = {}
+    d.takenOver = true
+    return n
+end
+
+-- the pad as it was before the takeover
+function gp.RestoreBackup()
+    if InCombatLockdown() then return nil end
+    if not api() then return 0 end
+    local d = db()
+    local PICK = {
+        spell = C_Spell and C_Spell.PickupSpell or _G.PickupSpell,
+        item = C_Item and C_Item.PickupItem or _G.PickupItem,
+        macro = _G.PickupMacro,
+    }
+    local n = 0
+    for idx, b in pairs(d.backup) do
+        local pick = PICK[b[1]]
+        if pick then
+            ClearCursor()
+            if HasAction(idx) then PickupAction(idx); ClearCursor() end
+            pick(b[2])
+            if GetCursorInfo() then PlaceAction(idx); n = n + 1 end
+            ClearCursor()
+        end
+    end
+    d.backup, d.placed, d.takenOver = {}, {}, false
+    return n
 end
 
 -- what the layout would put where, for the chat (this character, now)
