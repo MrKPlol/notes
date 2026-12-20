@@ -158,9 +158,9 @@ function cm.SideOff()
 end
 
 -- the handheld layout on top of the copy (EUI units, ~1.4 px each on the Claw):
--- chat smaller and fading, player/target closer to the middle so they clear the
+-- chat smaller, fading and up in the free left middle, player/target closer to the middle so they clear the
 -- chat, quest list half as tall. Absolute values: safe to apply again.
-cm.LAYOUT_VER = 1
+cm.LAYOUT_VER = 2
 function cm.Layout(p)
     local a = p.addons or {}
     local chat = type(a.EllesmereUIChat) == "table" and a.EllesmereUIChat.chat
@@ -168,6 +168,8 @@ function cm.Layout(p)
         chat.chatSize = type(chat.chatSize) == "table" and chat.chatSize or {}
         chat.chatSize.w, chat.chatSize.h = 260, 140
         chat.idleFadeEnabled, chat.idleFadeDelay = true, 8
+        local pos = type(chat.chatPosition) == "table" and chat.chatPosition
+        if pos and pos.point == "BOTTOMLEFT" then pos.y = 470 end
     end
     local qt = type(a.EllesmereUIQuestTracker) == "table" and a.EllesmereUIQuestTracker.questTracker
     if type(qt) == "table" then qt.height, qt.customMaxHeight = 330, 330 end
