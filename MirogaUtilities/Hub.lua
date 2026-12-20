@@ -2084,6 +2084,28 @@ local function BuildKeysPage(page)
     Note(page, "Click a key box, then press the key (mouse buttons with Alt, Ctrl or Shift work too). Esc cancels. Only while this module runs; your own key bindings stay as they are.")
 end
 
+local function BuildGamepadPage(page)
+    local gp = root.Gamepad
+    local REASON = { combat = "In combat: it fills when combat ends.", nogamepad = "This client has no gamepad bars.",
+        class = "No layout for this class yet." }
+    Section(page, "Gamepad layout")
+    ButtonRow(page, "Fill now", "Puts this character's layout into every EMPTY gamepad slot. Runs by itself after login, new spells and form changes.",
+        "Fill", function()
+            local n, why = gp.Fill()
+            root.Say(n and (n .. " spells placed on the gamepad bars.") or REASON[why] or "Nothing to do.")
+        end, true)
+    ButtonRow(page, "Show layout", "This character's layout in the chat, button by button.", "Show", function()
+        local lines = gp.Describe()
+        root.Say(#lines > 0 and "Gamepad layout:" or "No layout for this character.")
+        for _, l in ipairs(lines) do root.Chat("   " .. l) end
+    end)
+    ButtonRow(page, "Take mine back", "Empties only the slots this module filled and you did not change since.", "Remove", function()
+        local n = gp.RemoveMine()
+        root.Say(n and (n .. " gamepad slots emptied.") or "In combat: try again after combat.")
+    end)
+    Note(page, "RT + A/X/B/Y: rotation (A = most used). RT + d-pad: AoE (down), more rotation, short cooldown (up). LT + X/Y/B/A: interrupt, taunt, crowd control, charge. LT + d-pad: big defensive (up), self heal (down), slow (left), escape (right). LT+RT: big cooldowns, resurrect, dispel. D-pad alone: forms, stances, aspects. Page 2: buffs and the rest. Cat, bear, stances and stealth get their own bar in RT's place, same positions. Slots you or the game filled are never changed; keyboard bars and key bindings stay as they are.")
+end
+
 local function BuildMountGearPage(page)
     local mg = root.MountGear
     Section(page, "Riding items")
@@ -2284,6 +2306,8 @@ TABS = {
     } },
     { key = "shift", label = "Powershift", sub = "Form to form in one key press, without the action bar bug.",
         icon = "Interface\\Icons\\Ability_Druid_CatForm", module = "Powershift", build = BuildShiftPage },
+    { key = "gamepad", label = "Gamepad", icon = "Interface\\Icons\\INV_Misc_Gear_01", module = "Gamepad",
+        sub = "A ready gamepad layout per character for the MSI Claw.", build = BuildGamepadPage },
     { key = "combatlog", label = "Combat log", icon = "Interface\\Icons\\INV_Misc_Note_02", module = "CombatLog",
         sub = "Timestamps, friend/foe names and school colors in both combat log tabs.", build = BuildCombatLogPage },
     { group = "GROUP & PLAYERS" },
