@@ -10,6 +10,7 @@
 --     (Blizzard's gamepad crossbars and cast bar take over)
 --   * every class keeps its own Cooldown Manager spells (the copy carries
 --     only the source profile's, so the others come from their own profile)
+-- BigWigs and Details get their own "MSI Claw" profile per character too.
 -- The desktop profiles are never written. Nothing happens in combat.
 local _, root = ...
 local cm = {}
@@ -104,6 +105,58 @@ function cm.Prepare(p, k)
     if type(rb) == "table" and type(rb.castBar) == "table" then rb.castBar.gamepadHide = true end
 end
 
+local function CharKey() return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?") end
+
+-- BigWigs and Details keep their profile per character: each one gets
+-- "MSI Claw" (a copy of its own the first time) and its old one back later
+local function BW()
+    local l = _G.BigWigsLoader
+    local x = type(l) == "table" and l.db
+    return type(x) == "table" and type(x.SetProfile) == "function" and type(x.CopyProfile) == "function" and x or nil
+end
+local function DT()
+    local x = _G.Details
+    return type(x) == "table" and type(x.ApplyProfile) == "function" and type(x.SaveProfile) == "function"
+        and type(x.GetCurrentProfileName) == "function" and type(x.GetProfile) == "function" and x or nil
+end
+
+function cm.SideOn()
+    local d = db()
+    d.side = d.side or {}
+    local me = d.side[CharKey()] or {}
+    d.side[CharKey()] = me
+    local bw = BW()
+    if bw then
+        local cur = bw:GetCurrentProfile()
+        if cur ~= cm.NAME then
+            local exists = type(bw.sv) == "table" and type(bw.sv.profiles) == "table" and bw.sv.profiles[cm.NAME] ~= nil
+            me.bigwigs = cur
+            bw:SetProfile(cm.NAME)
+            if not exists then bw:CopyProfile(cur, true) end
+        end
+    end
+    local dt = DT()
+    if dt then
+        local cur = dt:GetCurrentProfileName()
+        if cur ~= cm.NAME then
+            me.details = cur
+            if not dt:GetProfile(cm.NAME) then dt:SaveProfile(cm.NAME) end
+            dt:ApplyProfile(cm.NAME)
+        end
+    end
+end
+
+function cm.SideOff()
+    local d = db()
+    local me = d.side and d.side[CharKey()]
+    if not me then return false end
+    local bw, dt = BW(), DT()
+    if bw and me.bigwigs then bw:SetProfile(me.bigwigs) end
+    if dt and me.details then dt:ApplyProfile(me.details) end
+    d.side[CharKey()] = nil
+    return true
+end
+
 local function ReloadPopup()
     local E = EllesmereUI
     if E.ShowConfirmPopup then
@@ -142,6 +195,7 @@ function cm.On()
     if D.activeProfile ~= cm.NAME then E.SwitchProfile(cm.NAME) end
     D.ppUIScaleAuto = false -- auto would put the screen's pixel scale back at login
     E.PP.SetUIScale(tonumber(d.scale) or cm.SCALE)
+    cm.SideOn()
     if created then ReloadPopup() end
     return true
 end
@@ -149,8 +203,13 @@ end
 -- gamepad off: the desktop exactly as it was; returns true when switched back
 function cm.Off()
     local d = db()
-    if not (Ready() and d.desktop) then return false end
-    if InCombatLockdown() then waiting = "off"; f:RegisterEvent("PLAYER_REGEN_ENABLED"); return false end
+    if not Ready() then return false end
+    if InCombatLockdown() then
+        if d.desktop or (d.side and d.side[CharKey()]) then waiting = "off"; f:RegisterEvent("PLAYER_REGEN_ENABLED") end
+        return false
+    end
+    local side = cm.SideOff() -- every character on its own, also after the account part is back
+    if not d.desktop then return side end
     local E, D, desk = EllesmereUI, EllesmereUIDB, d.desktop
     if D.activeProfile == cm.NAME then d.scale = D.ppUIScale end -- the Claw keeps what you tuned there
     D.specProfiles = Copy(desk.spec) or {}
