@@ -2149,6 +2149,20 @@ local function GearSlotRow(page, label, slotName, slot, get, set)
     Control(page, row, b)
 end
 
+local function BuildClawPage(page)
+    local cm = root.ClawMode
+    Section(page, "MSI Claw")
+    ButtonRow(page, "Claw profile now", "Switches to \"MSI Claw\" without the gamepad (first time: creates it from this profile). Happens by itself when the Gamepad interface turns on.",
+        "Claw", function()
+            root.Say(cm.On() and "MSI Claw profile on." or "Not now: in combat (runs after combat) or EllesmereUI is not loaded.")
+        end, true)
+    ButtonRow(page, "Back to desktop", "Your desktop profiles, class assignments and UI scale, exactly as before. Happens by itself when the Gamepad interface turns off.",
+        "Desktop", function()
+            root.Say(cm.Off() and "Desktop profile back." or (cm.Active() and "In combat: switches after combat." or "Already on the desktop profile."))
+        end)
+    Note(page, "Gamepad interface (Options > Gameplay > Gamepad) on = \"MSI Claw\", off = desktop. For every character on this computer, also new ones. The desktop profiles are never changed; the Claw profile is yours to move in EllesmereUI's unlock mode. Nothing switches in combat.")
+end
+
 local function BuildMountGearPage(page)
     local mg = root.MountGear
     Section(page, "Riding items")
@@ -2330,6 +2344,8 @@ TABS = {
         icon = "Interface\\Icons\\Ability_Druid_CatForm", module = "Powershift", build = BuildShiftPage },
     { key = "gamepad", label = "Gamepad", icon = "Interface\\Icons\\INV_Misc_Gear_01", module = "Gamepad",
         sub = "A ready gamepad layout per character for the MSI Claw.", build = BuildGamepadPage },
+    { key = "claw", label = "Claw mode", icon = "Interface\\Icons\\INV_Misc_Gear_02", module = "ClawMode",
+        sub = "EllesmereUI profile \"MSI Claw\" while the Gamepad interface is on.", build = BuildClawPage },
     { key = "combatlog", label = "Combat log", icon = "Interface\\Icons\\INV_Misc_Note_02", module = "CombatLog",
         sub = "Timestamps, friend/foe names and school colors in both combat log tabs.", build = BuildCombatLogPage },
     { group = "GROUP & PLAYERS" },
