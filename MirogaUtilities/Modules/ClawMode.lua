@@ -186,6 +186,28 @@ function cm.Layout(p)
     end
 end
 
+-- measuring instead of guessing: on the Claw profile, a few seconds after login,
+-- every visible named frame's place in screen pixels goes to MirogaClawDB.probe
+function cm.Probe()
+    local d = db()
+    local sw, sh = GetPhysicalScreenSize()
+    local out = { screen = { sw, sh }, ui = UIParent:GetEffectiveScale(), scale = EllesmereUIDB and EllesmereUIDB.ppUIScale, frames = {} }
+    local f0 = EnumerateFrames()
+    while f0 do
+        local ok, name, vis = pcall(function() return f0:GetName(), f0:IsVisible() end)
+        if ok and name and vis and not name:match("^DropDown") then
+            local ok2, l, b, w, h = pcall(f0.GetRect, f0)
+            if ok2 and l and w and w >= 16 and h >= 8 then
+                local s = f0:GetEffectiveScale()
+                local px = sw / (GetScreenWidth() * UIParent:GetEffectiveScale()) -- UI units -> physical pixels
+                out.frames[name] = string.format("%d,%d,%d,%d", l * s * px, sh - (b + h) * s * px, w * s * px, h * s * px)
+            end
+        end
+        f0 = EnumerateFrames(f0)
+    end
+    d.probe = out
+end
+
 local waiting -- combat: the last wish runs when combat ends
 local f = CreateFrame("Frame")
 
@@ -263,9 +285,15 @@ f:SetScript("OnEvent", function(self, event)
         if root.Off("ClawMode", self) then return end
         C_Timer.After(1, function()
             if not Ready() then return end
+            f:RegisterEvent("PLAYER_LOGOUT") -- also on /reload: the probe of the final layout is saved
             EllesmereUI.WatchPad(cm, Follow)
             Follow(EllesmereUI.PadModeOn())
+            C_Timer.After(8, function()
+                if EllesmereUIDB.activeProfile == cm.NAME and not InCombatLockdown() then pcall(cm.Probe) end
+            end)
         end)
+    elseif event == "PLAYER_LOGOUT" then
+        if EllesmereUIDB and EllesmereUIDB.activeProfile == cm.NAME then pcall(cm.Probe) end
     elseif event == "PLAYER_REGEN_ENABLED" then
         self:UnregisterEvent("PLAYER_REGEN_ENABLED")
         local w = waiting
