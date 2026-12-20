@@ -1,0 +1,187 @@
+-- Claw mode: Forever's Gamepad interface on (MSI Claw) -> EllesmereUI profile
+-- "MSI Claw" at a handheld UI scale; Gamepad interface off -> the desktop
+-- profiles, class assignments and UI scale come back exactly as they were.
+--
+-- First time on the gamepad the "MSI Claw" profile is made as a copy of the
+-- desktop profile (EUI's own Save as Profile), then made handheld-ready:
+--   * things anchored to a screen edge keep their place on screen at the
+--     bigger scale (their offsets shrink by desktop scale / Claw scale)
+--   * EUI's keyboard bars and cast bars hide while the gamepad is on
+--     (Blizzard's gamepad crossbars and cast bar take over)
+--   * every class keeps its own Cooldown Manager spells (the copy carries
+--     only the source profile's, so the others come from their own profile)
+-- The desktop profiles are never written. Nothing happens in combat.
+local _, root = ...
+local cm = {}
+root.ClawMode = cm
+
+cm.NAME = "MSI Claw"
+cm.SCALE = 1.0 -- 7" at arm's length: ~1.6x the desktop's 0.63 on 27"
+
+-- retail spec ids (EUI's Cooldown Manager store keys) by class
+local SPEC_CLASS = {
+    [62] = "MAGE", [63] = "MAGE", [64] = "MAGE", [65] = "PALADIN", [66] = "PALADIN", [70] = "PALADIN",
+    [71] = "WARRIOR", [72] = "WARRIOR", [73] = "WARRIOR", [102] = "DRUID", [103] = "DRUID", [104] = "DRUID",
+    [105] = "DRUID", [253] = "HUNTER", [254] = "HUNTER", [255] = "HUNTER", [256] = "PRIEST", [257] = "PRIEST",
+    [258] = "PRIEST", [259] = "ROGUE", [260] = "ROGUE", [261] = "ROGUE", [262] = "SHAMAN", [263] = "SHAMAN",
+    [264] = "SHAMAN", [265] = "WARLOCK", [266] = "WARLOCK", [267] = "WARLOCK",
+}
+
+-- account-wide (EUI's profiles are account-wide too)
+local function db()
+    if type(MirogaClawDB) ~= "table" then MirogaClawDB = {} end
+    return MirogaClawDB
+end
+
+local function Copy(t)
+    if type(t) ~= "table" then return t end
+    local o = {}
+    for k, v in pairs(t) do o[k] = Copy(v) end
+    return o
+end
+
+local function Ready()
+    local E, D = EllesmereUI, EllesmereUIDB
+    return type(E) == "table" and type(D) == "table" and type(D.profiles) == "table"
+        and type(E.SwitchProfile) == "function" and type(E.SaveCurrentAsProfile) == "function"
+        and type(E.PadModeOn) == "function" and type(E.PP) == "table" and type(E.PP.SetUIScale) == "function"
+end
+
+local function IsScreen(s) return type(s) == "string" and s:match("^SCREEN_") ~= nil end
+
+-- anchors on a screen edge: same place on screen after the scale grows by 1/k
+function cm.ScaleEdges(t, k, seen)
+    seen = seen or {}
+    if seen[t] then return end
+    seen[t] = true
+    local onScreen, edge = IsScreen(t.target), IsScreen(t.key)
+    for key, v in pairs(t) do
+        if type(v) == "table" then
+            cm.ScaleEdges(v, k, seen)
+        elseif type(v) == "number" then
+            if onScreen and (key == "offsetX" or key == "offsetY" or key == "edgeOffX" or key == "edgeOffY") then
+                t[key] = v * k
+            elseif edge and key == "offset" then
+                t[key] = v * k
+            end
+        end
+    end
+end
+
+-- each class's Cooldown Manager spells from the profile it uses on the desktop
+function cm.MergeCDM(D, deskSpec, source)
+    local sa = D.spellAssignments
+    local ids = EllesmereUI.FOREVER_CLASS_SPEC
+    if not (type(sa) == "table" and type(sa.profiles) == "table" and type(ids) == "table" and type(deskSpec) == "table") then return end
+    local claw = sa.profiles[cm.NAME]
+    if type(claw) ~= "table" then return end
+    claw.specProfiles = claw.specProfiles or {}
+    for spec, class in pairs(SPEC_CLASS) do
+        local prof = deskSpec[ids[class]]
+        local from = prof and prof ~= source and sa.profiles[prof]
+        local bucket = type(from) == "table" and type(from.specProfiles) == "table" and from.specProfiles[spec]
+        if bucket then claw.specProfiles[spec] = Copy(bucket) end
+    end
+end
+
+-- the copy, made handheld-ready (k = desktop scale / Claw scale)
+function cm.Prepare(p, k)
+    cm.ScaleEdges(p, k)
+    local a = p.addons or {}
+    local uf, ab, rb = a.EllesmereUIUnitFrames, a.EllesmereUIActionBars, a.EllesmereUIResourceBars
+    if type(uf) == "table" and type(uf.positions) == "table" then
+        for _, pos in pairs(uf.positions) do
+            if type(pos) == "table" then
+                if type(pos.x) == "number" then pos.x = pos.x * k end
+                if type(pos.y) == "number" then pos.y = pos.y * k end
+            end
+        end
+    end
+    if type(ab) == "table" and type(ab.bars) == "table" then
+        for _, b in pairs(ab.bars) do if type(b) == "table" then b.gamepadHideBar = true end end
+    end
+    if type(uf) == "table" and type(uf.player) == "table" then uf.player.castbarGamepadHide = true end
+    if type(rb) == "table" and type(rb.castBar) == "table" then rb.castBar.gamepadHide = true end
+end
+
+local function ReloadPopup()
+    local E = EllesmereUI
+    if E.ShowConfirmPopup then
+        E:ShowConfirmPopup({ title = "MSI Claw", reload = true, confirmText = "Reload Now", cancelText = "Later",
+            message = "The \"MSI Claw\" profile was created. Reload once so every frame takes its new place." })
+    else
+        root.Say("\"MSI Claw\" profile created: /reload once so every frame takes its new place.")
+    end
+end
+
+local waiting -- combat: the last wish runs when combat ends
+local f = CreateFrame("Frame")
+
+-- gamepad on: Claw profile everywhere; returns true when switched
+function cm.On()
+    if not Ready() then return false end
+    if InCombatLockdown() then waiting = "on"; f:RegisterEvent("PLAYER_REGEN_ENABLED"); return false end
+    local E, D, d = EllesmereUI, EllesmereUIDB, db()
+    if not d.desktop then
+        d.desktop = { active = D.activeProfile, spec = Copy(D.specProfiles) or {}, scale = D.ppUIScale, auto = D.ppUIScaleAuto }
+    end
+    local ids = E.FOREVER_CLASS_SPEC
+    local created = D.profiles[cm.NAME] == nil
+    if created then
+        local source = D.activeProfile or "Default"
+        E.SaveCurrentAsProfile(cm.NAME)
+        local p = D.profiles[cm.NAME]
+        if not p then return false end
+        local desk = tonumber(d.desktop.scale) or (UIParent and UIParent:GetScale()) or cm.SCALE
+        cm.Prepare(p, desk / cm.SCALE)
+        cm.MergeCDM(D, d.desktop.spec, source)
+    end
+    -- every class, so EUI's own login resolve keeps the Claw profile
+    D.specProfiles = D.specProfiles or {}
+    if type(ids) == "table" then for _, id in pairs(ids) do D.specProfiles[id] = cm.NAME end end
+    if D.activeProfile ~= cm.NAME then E.SwitchProfile(cm.NAME) end
+    D.ppUIScaleAuto = false -- auto would put the screen's pixel scale back at login
+    E.PP.SetUIScale(tonumber(d.scale) or cm.SCALE)
+    if created then ReloadPopup() end
+    return true
+end
+
+-- gamepad off: the desktop exactly as it was; returns true when switched back
+function cm.Off()
+    local d = db()
+    if not (Ready() and d.desktop) then return false end
+    if InCombatLockdown() then waiting = "off"; f:RegisterEvent("PLAYER_REGEN_ENABLED"); return false end
+    local E, D, desk = EllesmereUI, EllesmereUIDB, d.desktop
+    if D.activeProfile == cm.NAME then d.scale = D.ppUIScale end -- the Claw keeps what you tuned there
+    D.specProfiles = Copy(desk.spec) or {}
+    local ids = E.FOREVER_CLASS_SPEC
+    local mine = type(ids) == "table" and ids[select(2, UnitClass("player")) or ""]
+    local target = mine and D.specProfiles[mine] or desk.active
+    if not (target and D.profiles[target]) then target = desk.active end
+    if target and D.profiles[target] and D.activeProfile ~= target then E.SwitchProfile(target) end
+    if type(desk.scale) == "number" then E.PP.SetUIScale(desk.scale) end
+    D.ppUIScaleAuto = desk.auto
+    d.desktop = nil
+    return true
+end
+
+function cm.Active() return db().desktop ~= nil end
+
+local function Follow(padOn) if padOn then cm.On() else cm.Off() end end
+
+f:RegisterEvent("PLAYER_LOGIN")
+f:SetScript("OnEvent", function(self, event)
+    if event == "PLAYER_LOGIN" then
+        if root.Off("ClawMode", self) then return end
+        C_Timer.After(1, function()
+            if not Ready() then return end
+            EllesmereUI.WatchPad(cm, Follow)
+            Follow(EllesmereUI.PadModeOn())
+        end)
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        local w = waiting
+        waiting = nil
+        if w == "on" then cm.On() elseif w == "off" then cm.Off() end
+    end
+end)
