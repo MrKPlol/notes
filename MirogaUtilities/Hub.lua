@@ -2108,6 +2108,10 @@ local function BuildGamepadPage(page)
         local n = gp.RemoveMine()
         root.Say(n and (n .. " gamepad slots emptied.") or "In combat: try again after combat.")
     end)
+    ButtonRow(page, "Game's pad back", "The first time on a character the layout replaces what the game pushed onto the pad by itself (kept as a backup). This puts the game's pad back.", "Restore", function()
+        local n = gp.RestoreBackup()
+        root.Say(n and (n .. " gamepad slots put back.") or "In combat: try again after combat.")
+    end)
     Note(page, "RT + A/X/B/Y: rotation (A = most used). RT + d-pad: AoE (down), more rotation, short cooldown (up). LT + X/Y/B/A: interrupt, taunt, crowd control, charge. LT + d-pad: big defensive (up), self heal (down), slow (left), escape (right). LT+RT: big cooldowns, resurrect, dispel. D-pad alone: forms, stances, aspects. Page 2: buffs and the rest. Cat, bear, stances and stealth get their own bar in RT's place, same positions. Slots you or the game filled are never changed; keyboard bars and key bindings stay as they are.")
 end
 

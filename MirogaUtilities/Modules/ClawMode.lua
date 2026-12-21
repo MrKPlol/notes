@@ -10,13 +10,14 @@
 --     (Blizzard's gamepad crossbars and cast bar take over)
 --   * every class keeps its own Cooldown Manager spells (the copy carries
 --     only the source profile's, so the others come from their own profile)
+-- BigWigs and Details get their own "MSI Claw" profile per character too.
 -- The desktop profiles are never written. Nothing happens in combat.
 local _, root = ...
 local cm = {}
 root.ClawMode = cm
 
 cm.NAME = "MSI Claw"
-cm.SCALE = 1.0 -- 7" at arm's length: ~1.6x the desktop's 0.63 on 27"
+cm.SCALE = 0.9 -- 7" at arm's length; 1.0 left too little room (tested on the Claw 20.12.)
 
 -- retail spec ids (EUI's Cooldown Manager store keys) by class
 local SPEC_CLASS = {
@@ -104,14 +105,107 @@ function cm.Prepare(p, k)
     if type(rb) == "table" and type(rb.castBar) == "table" then rb.castBar.gamepadHide = true end
 end
 
-local function ReloadPopup()
-    local E = EllesmereUI
-    if E.ShowConfirmPopup then
-        E:ShowConfirmPopup({ title = "MSI Claw", reload = true, confirmText = "Reload Now", cancelText = "Later",
-            message = "The \"MSI Claw\" profile was created. Reload once so every frame takes its new place." })
-    else
-        root.Say("\"MSI Claw\" profile created: /reload once so every frame takes its new place.")
+local function CharKey() return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?") end
+
+-- BigWigs and Details keep their profile per character: each one gets
+-- "MSI Claw" (a copy of its own the first time) and its old one back later
+local function BW()
+    local l = _G.BigWigsLoader
+    local x = type(l) == "table" and l.db
+    return type(x) == "table" and type(x.SetProfile) == "function" and type(x.CopyProfile) == "function" and x or nil
+end
+local function DT()
+    local x = _G.Details
+    return type(x) == "table" and type(x.ApplyProfile) == "function" and type(x.SaveProfile) == "function"
+        and type(x.GetCurrentProfileName) == "function" and type(x.GetProfile) == "function" and x or nil
+end
+
+function cm.SideOn()
+    local d = db()
+    d.side = d.side or {}
+    local me = d.side[CharKey()] or {}
+    d.side[CharKey()] = me
+    local bw = BW()
+    if bw then
+        local cur = bw:GetCurrentProfile()
+        if cur ~= cm.NAME then
+            local exists = type(bw.sv) == "table" and type(bw.sv.profiles) == "table" and bw.sv.profiles[cm.NAME] ~= nil
+            me.bigwigs = cur
+            bw:SetProfile(cm.NAME)
+            if not exists then bw:CopyProfile(cur, true) end
+        end
     end
+    local dt = DT()
+    if dt then
+        local cur = dt:GetCurrentProfileName()
+        if cur ~= cm.NAME then
+            me.details = cur
+            if not dt:GetProfile(cm.NAME) then dt:SaveProfile(cm.NAME) end
+            dt:ApplyProfile(cm.NAME)
+        end
+    end
+end
+
+function cm.SideOff()
+    local d = db()
+    local me = d.side and d.side[CharKey()]
+    if not me then return false end
+    local bw, dt = BW(), DT()
+    if bw and me.bigwigs then bw:SetProfile(me.bigwigs) end
+    if dt and me.details then dt:ApplyProfile(me.details) end
+    d.side[CharKey()] = nil
+    return true
+end
+
+-- the handheld layout on top of the copy (EUI units, ~1.4 px each on the Claw):
+-- chat smaller, fading and up in the free left middle, player/target above the
+-- gamepad crossbar beside the character to the middle so they clear the
+-- chat, quest list half as tall. Absolute values: safe to apply again.
+cm.LAYOUT_VER = 3
+function cm.Layout(p)
+    local a = p.addons or {}
+    local chat = type(a.EllesmereUIChat) == "table" and a.EllesmereUIChat.chat
+    if type(chat) == "table" then
+        chat.chatSize = type(chat.chatSize) == "table" and chat.chatSize or {}
+        chat.chatSize.w, chat.chatSize.h = 260, 140
+        chat.idleFadeEnabled, chat.idleFadeDelay = true, 8
+        local pos = type(chat.chatPosition) == "table" and chat.chatPosition
+        if pos and pos.point == "BOTTOMLEFT" then pos.y = 470 end
+    end
+    local qt = type(a.EllesmereUIQuestTracker) == "table" and a.EllesmereUIQuestTracker.questTracker
+    if type(qt) == "table" then qt.height, qt.customMaxHeight = 330, 330 end
+    local spec = type(p.specUnlockOverrides) == "table" and p.specUnlockOverrides.baselineLayout
+    for _, layout in ipairs({ p.unlockLayout, spec }) do
+        local an = type(layout) == "table" and layout.anchors
+        if type(an) == "table" then
+            for unit, x in pairs({ player = -250, target = 250 }) do
+                local q = an[unit]
+                if type(q) == "table" and q.target == "CDM_cooldowns" then q.offsetX, q.offsetY = x, 230 end
+            end
+        end
+    end
+end
+
+-- measuring instead of guessing: on the Claw profile, a few seconds after login,
+-- every visible named frame's place in screen pixels goes to MirogaClawDB.probe
+function cm.Probe()
+    local d = db()
+    local sw, sh = GetPhysicalScreenSize()
+    local out = { screen = { sw, sh }, ui = UIParent:GetEffectiveScale(), scale = EllesmereUIDB and EllesmereUIDB.ppUIScale, frames = {} }
+    local f0 = EnumerateFrames()
+    while f0 do
+        local ok, name, vis = pcall(function() return f0:GetName(), f0:IsVisible() end)
+        if ok and name and vis and not name:match("^DropDown") then
+            local ok2, l, b, w, h = pcall(f0.GetRect, f0)
+            if ok2 and l and w and w >= 16 and h >= 8 then
+                local s = f0:GetEffectiveScale()
+                local px = sw / (GetScreenWidth() * UIParent:GetEffectiveScale()) -- UI units -> physical pixels
+                out.frames[name] = string.format("%d,%d,%d,%d", l * s * px, sh - (b + h) * s * px, w * s * px, h * s * px)
+            end
+        end
+        f0 = EnumerateFrames(f0)
+    end
+    d.probe = out
 end
 
 local waiting -- combat: the last wish runs when combat ends
@@ -127,14 +221,25 @@ function cm.On()
     end
     local ids = E.FOREVER_CLASS_SPEC
     local created = D.profiles[cm.NAME] == nil
+    local source = d.desktop.active
+    if not (source and D.profiles[source] and source ~= cm.NAME) then source = nil end
     if created then
-        local source = D.activeProfile or "Default"
-        E.SaveCurrentAsProfile(cm.NAME)
+        source = D.activeProfile or "Default"
+        E.SaveCurrentAsProfile(cm.NAME) -- copies and switches to it
+        if not D.profiles[cm.NAME] then return false end
+    end
+    -- EUI keeps what is live: edit the Claw profile only while the desktop one is
+    -- live, then switch to it so the edits are what gets drawn (and saved)
+    if (created or d.layout ~= cm.LAYOUT_VER) and source then
+        if D.activeProfile == cm.NAME then E.SwitchProfile(source) end
         local p = D.profiles[cm.NAME]
-        if not p then return false end
-        local desk = tonumber(d.desktop.scale) or (UIParent and UIParent:GetScale()) or cm.SCALE
-        cm.Prepare(p, desk / cm.SCALE)
-        cm.MergeCDM(D, d.desktop.spec, source)
+        if created then
+            local desk = tonumber(d.desktop.scale) or (UIParent and UIParent:GetScale()) or cm.SCALE
+            cm.Prepare(p, desk / cm.SCALE)
+            cm.MergeCDM(D, d.desktop.spec, source)
+        end
+        cm.Layout(p)
+        d.layout = cm.LAYOUT_VER
     end
     -- every class, so EUI's own login resolve keeps the Claw profile
     D.specProfiles = D.specProfiles or {}
@@ -142,15 +247,20 @@ function cm.On()
     if D.activeProfile ~= cm.NAME then E.SwitchProfile(cm.NAME) end
     D.ppUIScaleAuto = false -- auto would put the screen's pixel scale back at login
     E.PP.SetUIScale(tonumber(d.scale) or cm.SCALE)
-    if created then ReloadPopup() end
+    cm.SideOn()
     return true
 end
 
 -- gamepad off: the desktop exactly as it was; returns true when switched back
 function cm.Off()
     local d = db()
-    if not (Ready() and d.desktop) then return false end
-    if InCombatLockdown() then waiting = "off"; f:RegisterEvent("PLAYER_REGEN_ENABLED"); return false end
+    if not Ready() then return false end
+    if InCombatLockdown() then
+        if d.desktop or (d.side and d.side[CharKey()]) then waiting = "off"; f:RegisterEvent("PLAYER_REGEN_ENABLED") end
+        return false
+    end
+    local side = cm.SideOff() -- every character on its own, also after the account part is back
+    if not d.desktop then return side end
     local E, D, desk = EllesmereUI, EllesmereUIDB, d.desktop
     if D.activeProfile == cm.NAME then d.scale = D.ppUIScale end -- the Claw keeps what you tuned there
     D.specProfiles = Copy(desk.spec) or {}
@@ -175,9 +285,15 @@ f:SetScript("OnEvent", function(self, event)
         if root.Off("ClawMode", self) then return end
         C_Timer.After(1, function()
             if not Ready() then return end
+            f:RegisterEvent("PLAYER_LOGOUT") -- also on /reload: the probe of the final layout is saved
             EllesmereUI.WatchPad(cm, Follow)
             Follow(EllesmereUI.PadModeOn())
+            C_Timer.After(8, function()
+                if EllesmereUIDB.activeProfile == cm.NAME and not InCombatLockdown() then pcall(cm.Probe) end
+            end)
         end)
+    elseif event == "PLAYER_LOGOUT" then
+        if EllesmereUIDB and EllesmereUIDB.activeProfile == cm.NAME then pcall(cm.Probe) end
     elseif event == "PLAYER_REGEN_ENABLED" then
         self:UnregisterEvent("PLAYER_REGEN_ENABLED")
         local w = waiting

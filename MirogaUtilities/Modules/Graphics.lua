@@ -103,6 +103,17 @@ function gx.Current(s)
     return tonumber(Get(s.cvar))
 end
 
+-- a handheld (MSI Claw: only an integrated, low-power GPU) keeps its own light
+-- settings; these values are tuned for the desktop's graphics card
+function gx.Handheld()
+    local ok, list = pcall(function() return C_VideoOptions and C_VideoOptions.GetGxAdapterInfo() end)
+    if not ok or type(list) ~= "table" or #list == 0 then return false end
+    for _, a in ipairs(list) do
+        if not (a.isLowPower or a.name == "Intel(R) Arc(TM) Graphics") then return false end
+    end
+    return true
+end
+
 -- writes every wanted value; keeps the first value seen for Restore
 function gx.ApplyAll(quiet)
     local db = gx.db
@@ -261,7 +272,7 @@ events:SetScript("OnEvent", function(self, event, addon)
     end
     if event == "PLAYER_ENTERING_WORLD" then
         C_Timer.After(SETTLE, function()
-            if not gx.applied then gx.applied = true; gx.ApplyAll(true) end
+            if not gx.applied then gx.applied = true; if not gx.Handheld() then gx.ApplyAll(true) end end
             gx.CityCheck()
         end)
     elseif event == "PLAYER_LOGOUT" then
