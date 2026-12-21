@@ -1,11 +1,15 @@
 -- Claw mode: Forever's Gamepad interface on (MSI Claw) -> EllesmereUI profile
--- "MSI Claw" at a handheld UI scale; Gamepad interface off -> the desktop
--- profiles, class assignments and UI scale come back exactly as they were.
+-- "MSI Claw"; Gamepad interface off -> the desktop profiles, class assignments
+-- and UI scale come back exactly as they were.
 --
+-- The Claw (7", 1920x1080) and the desktop monitor (27", 1920x1080) have the
+-- same pixel grid, so the desktop's UI scale draws the desktop layout 1:1.
 -- First time on the gamepad the "MSI Claw" profile is made as a copy of the
 -- desktop profile (EUI's own Save as Profile), then made handheld-ready:
---   * things anchored to a screen edge keep their place on screen at the
---     bigger scale (their offsets shrink by desktop scale / Claw scale)
+--   * reading text 1.4x (chat, quest list, tooltips, quest/gossip windows):
+--     at 315 PPI and ~36 cm, 12-unit text is ~8 arcmin, legible starts at 16
+--   * the Cooldown Manager rows under the cooldowns move below Blizzard's
+--     gamepad crossbar (656x202 units, it sits where they were)
 --   * EUI's keyboard bars and cast bars hide while the gamepad is on
 --     (Blizzard's gamepad crossbars and cast bar take over)
 --   * every class keeps its own Cooldown Manager spells (the copy carries
@@ -17,7 +21,8 @@ local cm = {}
 root.ClawMode = cm
 
 cm.NAME = "MSI Claw"
-cm.SCALE = 0.9 -- 7" at arm's length; 1.0 left too little room (tested on the Claw 20.12.)
+cm.SCALE = 0.63 -- only without a saved desktop scale: the desktop's own scale is used
+cm.READ = 1.4
 
 -- retail spec ids (EUI's Cooldown Manager store keys) by class
 local SPEC_CLASS = {
@@ -45,28 +50,8 @@ local function Ready()
     local E, D = EllesmereUI, EllesmereUIDB
     return type(E) == "table" and type(D) == "table" and type(D.profiles) == "table"
         and type(E.SwitchProfile) == "function" and type(E.SaveCurrentAsProfile) == "function"
+        and type(E.DeleteProfile) == "function"
         and type(E.PadModeOn) == "function" and type(E.PP) == "table" and type(E.PP.SetUIScale) == "function"
-end
-
-local function IsScreen(s) return type(s) == "string" and s:match("^SCREEN_") ~= nil end
-
--- anchors on a screen edge: same place on screen after the scale grows by 1/k
-function cm.ScaleEdges(t, k, seen)
-    seen = seen or {}
-    if seen[t] then return end
-    seen[t] = true
-    local onScreen, edge = IsScreen(t.target), IsScreen(t.key)
-    for key, v in pairs(t) do
-        if type(v) == "table" then
-            cm.ScaleEdges(v, k, seen)
-        elseif type(v) == "number" then
-            if onScreen and (key == "offsetX" or key == "offsetY" or key == "edgeOffX" or key == "edgeOffY") then
-                t[key] = v * k
-            elseif edge and key == "offset" then
-                t[key] = v * k
-            end
-        end
-    end
 end
 
 -- each class's Cooldown Manager spells from the profile it uses on the desktop
@@ -85,19 +70,10 @@ function cm.MergeCDM(D, deskSpec, source)
     end
 end
 
--- the copy, made handheld-ready (k = desktop scale / Claw scale)
-function cm.Prepare(p, k)
-    cm.ScaleEdges(p, k)
+-- Blizzard's gamepad crossbars and cast bar take over from EUI's keyboard ones
+function cm.Prepare(p)
     local a = p.addons or {}
     local uf, ab, rb = a.EllesmereUIUnitFrames, a.EllesmereUIActionBars, a.EllesmereUIResourceBars
-    if type(uf) == "table" and type(uf.positions) == "table" then
-        for _, pos in pairs(uf.positions) do
-            if type(pos) == "table" then
-                if type(pos.x) == "number" then pos.x = pos.x * k end
-                if type(pos.y) == "number" then pos.y = pos.y * k end
-            end
-        end
-    end
     if type(ab) == "table" and type(ab.bars) == "table" then
         for _, b in pairs(ab.bars) do if type(b) == "table" then b.gamepadHideBar = true end end
     end
@@ -157,33 +133,63 @@ function cm.SideOff()
     return true
 end
 
--- the handheld layout on top of the copy (EUI units, ~1.4 px each on the Claw):
--- chat smaller, fading and up in the free left middle, player/target above the
--- gamepad crossbar beside the character to the middle so they clear the
--- chat, quest list half as tall. Absolute values: safe to apply again.
-cm.LAYOUT_VER = 3
+-- the handheld layout on top of the copy: reading text 1.4x, and what hangs
+-- under the cooldowns goes below the gamepad crossbar (utility on the screen
+-- bottom, the rest stacked on it). Positions stay the desktop's otherwise.
+cm.LAYOUT_VER = 4
+local FONTS = {
+    { "EllesmereUIChat", "chat", { "chatFontSize", "editBoxFontSize" } },
+    { "EllesmereUIQuestTracker", "questTracker", { "headerFontSize", "titleFontSize", "objectiveFontSize", "customZoneFontSize" } },
+}
+
+local function BelowCrossbar(an)
+    local u = an.CDM_utility
+    if type(u) ~= "table" or u.target ~= "CDM_cooldowns" then return end
+    an.CDM_utility = { target = "SCREEN_BOTTOM", side = "TOP", offsetX = 0, offsetY = 4 }
+    local below = "CDM_utility"
+    for key, q in pairs(an) do
+        if key ~= "CDM_utility" and type(q) == "table" and q.target == "CDM_cooldowns" and q.side == "BOTTOM" then
+            an[key] = { target = below, side = "TOP", offsetX = 0, offsetY = 2 }
+            below = key
+        end
+    end
+end
+
 function cm.Layout(p)
     local a = p.addons or {}
-    local chat = type(a.EllesmereUIChat) == "table" and a.EllesmereUIChat.chat
-    if type(chat) == "table" then
-        chat.chatSize = type(chat.chatSize) == "table" and chat.chatSize or {}
-        chat.chatSize.w, chat.chatSize.h = 260, 140
-        chat.idleFadeEnabled, chat.idleFadeDelay = true, 8
-        local pos = type(chat.chatPosition) == "table" and chat.chatPosition
-        if pos and pos.point == "BOTTOMLEFT" then pos.y = 470 end
-    end
-    local qt = type(a.EllesmereUIQuestTracker) == "table" and a.EllesmereUIQuestTracker.questTracker
-    if type(qt) == "table" then qt.height, qt.customMaxHeight = 330, 330 end
-    local spec = type(p.specUnlockOverrides) == "table" and p.specUnlockOverrides.baselineLayout
-    for _, layout in ipairs({ p.unlockLayout, spec }) do
-        local an = type(layout) == "table" and layout.anchors
-        if type(an) == "table" then
-            for unit, x in pairs({ player = -250, target = 250 }) do
-                local q = an[unit]
-                if type(q) == "table" and q.target == "CDM_cooldowns" then q.offsetX, q.offsetY = x, 230 end
+    for _, f in ipairs(FONTS) do
+        local t = type(a[f[1]]) == "table" and a[f[1]][f[2]]
+        if type(t) == "table" then
+            for _, k in ipairs(f[3]) do
+                if type(t[k]) == "number" then t[k] = math.floor(t[k] * cm.READ + 0.5) end
             end
         end
     end
+    local layouts = { p.unlockLayout }
+    local so = type(p.specUnlockOverrides) == "table" and p.specUnlockOverrides
+    if so then
+        layouts[#layouts + 1] = so.baselineLayout
+        if type(so.layouts) == "table" then for _, l in pairs(so.layouts) do layouts[#layouts + 1] = l end end
+    end
+    for _, l in pairs(layouts) do
+        if type(l) == "table" and type(l.anchors) == "table" then BelowCrossbar(l.anchors) end
+    end
+end
+
+-- tooltips and quest texts: bigger only while the Claw profile is live.
+-- shortcut: frames of addons loaded later (load on demand) are not scaled; hook ADDON_LOADED if one matters
+local READ_FRAMES = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2",
+    "QuestFrame", "GossipFrame", "ItemTextFrame" }
+local readScaled = false
+function cm.ReadScale(on)
+    if on == readScaled then return end
+    for _, n in ipairs(READ_FRAMES) do
+        local fr = _G[n]
+        if type(fr) == "table" and fr.SetScale and not (fr.IsProtected and fr:IsProtected()) then
+            fr:SetScale(on and cm.READ or 1)
+        end
+    end
+    readScaled = on
 end
 
 -- measuring instead of guessing: on the Claw profile, a few seconds after login,
@@ -192,17 +198,19 @@ function cm.Probe()
     local d = db()
     local sw, sh = GetPhysicalScreenSize()
     local out = { screen = { sw, sh }, ui = UIParent:GetEffectiveScale(), scale = EllesmereUIDB and EllesmereUIDB.ppUIScale, frames = {} }
+    local px = sw / (GetScreenWidth() * UIParent:GetEffectiveScale()) -- UI units -> physical pixels
+    local function One(fr)
+        if not fr:IsVisible() then return end
+        local name = fr:GetName()
+        if not name or name:match("^DropDown") then return end
+        local l, b, w, h = fr:GetRect()
+        if not (l and w and w >= 16 and h >= 8) then return end
+        local s = fr:GetEffectiveScale() * px
+        out.frames[name] = string.format("%d,%d,%d,%d", l * s, sh - (b + h) * s, w * s, h * s)
+    end
     local f0 = EnumerateFrames()
     while f0 do
-        local ok, name, vis = pcall(function() return f0:GetName(), f0:IsVisible() end)
-        if ok and name and vis and not name:match("^DropDown") then
-            local ok2, l, b, w, h = pcall(f0.GetRect, f0)
-            if ok2 and l and w and w >= 16 and h >= 8 then
-                local s = f0:GetEffectiveScale()
-                local px = sw / (GetScreenWidth() * UIParent:GetEffectiveScale()) -- UI units -> physical pixels
-                out.frames[name] = string.format("%d,%d,%d,%d", l * s * px, sh - (b + h) * s * px, w * s * px, h * s * px)
-            end
-        end
+        pcall(One, f0) -- secret values and forbidden frames: skipped
         f0 = EnumerateFrames(f0)
     end
     d.probe = out
@@ -223,6 +231,13 @@ function cm.On()
     local created = D.profiles[cm.NAME] == nil
     local source = d.desktop.active
     if not (source and D.profiles[source] and source ~= cm.NAME) then source = nil end
+    -- a new layout version: the Claw profile once more as a fresh desktop copy
+    if not created and source and d.layout ~= cm.LAYOUT_VER then
+        if D.activeProfile == cm.NAME then E.SwitchProfile(source) end
+        E.DeleteProfile(cm.NAME)
+        d.scale = nil
+        created = true
+    end
     if created then
         source = D.activeProfile or "Default"
         E.SaveCurrentAsProfile(cm.NAME) -- copies and switches to it
@@ -234,8 +249,7 @@ function cm.On()
         if D.activeProfile == cm.NAME then E.SwitchProfile(source) end
         local p = D.profiles[cm.NAME]
         if created then
-            local desk = tonumber(d.desktop.scale) or (UIParent and UIParent:GetScale()) or cm.SCALE
-            cm.Prepare(p, desk / cm.SCALE)
+            cm.Prepare(p)
             cm.MergeCDM(D, d.desktop.spec, source)
         end
         cm.Layout(p)
@@ -246,7 +260,8 @@ function cm.On()
     if type(ids) == "table" then for _, id in pairs(ids) do D.specProfiles[id] = cm.NAME end end
     if D.activeProfile ~= cm.NAME then E.SwitchProfile(cm.NAME) end
     D.ppUIScaleAuto = false -- auto would put the screen's pixel scale back at login
-    E.PP.SetUIScale(tonumber(d.scale) or cm.SCALE)
+    E.PP.SetUIScale(tonumber(d.scale) or tonumber(d.desktop.scale) or cm.SCALE)
+    cm.ReadScale(true)
     cm.SideOn()
     return true
 end
@@ -271,6 +286,7 @@ function cm.Off()
     if target and D.profiles[target] and D.activeProfile ~= target then E.SwitchProfile(target) end
     if type(desk.scale) == "number" then E.PP.SetUIScale(desk.scale) end
     D.ppUIScaleAuto = desk.auto
+    cm.ReadScale(false)
     d.desktop = nil
     return true
 end
