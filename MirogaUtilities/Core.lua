@@ -130,6 +130,9 @@ swap:SetScript("OnEvent", function(self, event, name)
         self:RegisterEvent("PLAYER_LOGIN")
     elseif event == "PLAYER_LOGIN" then
         self:UnregisterEvent("PLAYER_LOGIN")
+        -- full camera zoom-out (2.6 = game maximum) every login; something kept lowering it to 2.
+        -- After a second, so another addon's login defaults don't overwrite it.
+        C_Timer.After(1, function() SetCVar("cameraDistanceMaxZoomFactor", "2.6") end)
         -- registered late, so it runs after the modules' own logout handlers
         C_Timer.After(2, function()
             local back = CreateFrame("Frame")
