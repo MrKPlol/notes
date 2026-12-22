@@ -165,7 +165,8 @@ local function Build(frame)
     local dd = CreateFrame("DropdownButton", nil, frame, "WowStyle1DropdownTemplate")
     dd:SetWidth(230)
     -- top of the window, beside the search box: the bottom bar (Apply Changes) lay over the arrow there
-    dd:SetFrameLevel(frame:GetFrameLevel() + 50)
+    -- own strata above the window: its header bar takes the clicks at any frame level within its strata
+    dd:SetFrameStrata("DIALOG")
     if frame.SearchBox then
         dd:SetPoint("RIGHT", frame.SearchBox, "LEFT", -16, 0)
     else
