@@ -47,6 +47,7 @@ root.MODULES = {
     { key = "TownExtras", label = "Town map", desc = "Mailboxes, auction houses, banks and trainers Naowh's town map is missing (Wowhead Forever data)." },
     { key = "Sniper", label = "Sniper", desc = "In the auction house: items that often get baited, up to 5 watched live, the cheap stack bought with one click." },
     { key = "Find", label = "Find", desc = "Type an item (or Alt-click one): the nearest vendor who sells it gets a map pin (Questie data)." },
+    { key = "TalentPlan", label = "Talent plan", desc = "Talents window (N): pick a ready spec (leveling, raid, dungeon, farm, PvP) for Paladin, Druid or Hunter; every free point is staged on the plan, you click Apply Changes." },
     { key = "MountGear", label = "Mount gear", desc = "Riding items (feet, hands, trinket) on when you mount, your own back when you get off." },
     { key = "Keys", label = "Keys", desc = "L = Interact key (NPCs, gates, chests near you, players skipped); Alt+middle mouse = ping wheel. This session only, your key bindings stay." },
     { key = "Sparkle", label = "Sparkle", desc = "Big glow on the ore, herb, chest or quest object your Interact key would use (Lueur-style). Turns Naowh Glimmer off." },

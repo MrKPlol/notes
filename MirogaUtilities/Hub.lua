@@ -2177,6 +2177,22 @@ local function BuildMountGearPage(page)
     Note(page, "Mount: the items above go on. Get off: what you wore there comes back. Not on flight paths; in combat it waits until combat ends.")
 end
 
+local function BuildTalentPlanPage(page)
+    local tp = root.TalentPlan
+    local function db() return MirogaUtilitiesDB and MirogaUtilitiesDB.talentPlan or tp.DEFAULTS end
+    Section(page, "Plan")
+    local choices = { { value = "", text = "None" } }
+    for _, spec in ipairs(tp.Specs()) do choices[#choices + 1] = { value = spec.name, text = spec.name } end
+    MenuRow(page, "Spec", "Same list as the dropdown in the Talents window (N). Paladin, Druid and Hunter.", choices,
+        function() return db().pick or "" end, function(v) tp.Set("pick", v ~= "" and v or nil) end)
+    ToggleRow(page, "Stage points for me", "Free points go on the plan's talents at once (staged only). Off: the next talent just glows.",
+        function() return db().stage end, function(v) tp.Set("stage", v) end)
+    ToggleRow(page, "Glow on the next talent", nil, function() return db().glow end, function(v) tp.Set("glow", v) end)
+    ToggleRow(page, "Chat line on a new point", "When a point comes with the window closed: which talent it is for.",
+        function() return db().chat end, function(v) tp.Set("chat", v) end)
+    Note(page, "Talent order from the Wowhead Forever guides. Legacy \"Talented\" points come earlier by themselves; the plan follows every free point. Points you put elsewhere are kept, the plan goes on around them. Nothing is learned before you click Apply Changes.")
+end
+
 local function BuildFindPage(page)
     local fd = root.Find
     Section(page, "Find a vendor")
@@ -2374,6 +2390,8 @@ TABS = {
         sub = "Missing mailboxes, auction houses, banks and trainers on Naowh's town map.", build = BuildTownsPage },
     { key = "keys", label = "Keys", icon = "Interface\\Icons\\INV_Misc_Key_03", module = "Keys",
         sub = "Interact key and ping wheel, on any key you like.", build = BuildKeysPage },
+    { key = "talents", label = "Talent plan", icon = "Interface\\Icons\\Ability_Marksmanship", module = "TalentPlan",
+        sub = "Ready specs in the Talents window (N): points staged, you click Apply Changes.", build = BuildTalentPlanPage },
     { key = "mountgear", label = "Mount gear", icon = "Interface\\Icons\\Ability_Mount_RidingHorse", module = "MountGear",
         sub = "Riding items on when you mount, your own back when you get off.", build = BuildMountGearPage },
     { group = "GATHERING" },
