@@ -1,12 +1,14 @@
 -- Talent plan: a dropdown in the game's Talents window (N) with ready specs for
 -- this class (leveling, raid, dungeon, farm, PvP; talent order from the
 -- Wowhead Forever guides, see TalentPlanData.lua). Every free point is staged
--- on the plan's next talent; nothing is learned until you click Apply Changes.
+-- on the plan's next talent, also on level up with the window closed; nothing
+-- is learned until you click Apply Changes. Each talent of the plan shows its
+-- target rank on its button.
 -- Legacy "Talented" ranks need nothing extra: the game hands out the points
 -- earlier (rank 3 = first point at level 7) and the plan simply follows the
 -- free points it sees.
 -- Light: one frame; events only while the Talents window is open, plus the
--- talent currency event for the chat hint.
+-- talent currency event for staging on level up.
 local _, root = ...
 
 local tp = {
@@ -40,17 +42,63 @@ end
 
 local function Config() return C_ClassTalents.GetActiveConfigID() end
 
--- the plan's next point: walks the order, skips ranks you already have (staged ones too).
--- Points you put elsewhere are simply not counted; the plan goes on where it stands.
+-- points spent in the whole tree, staged ones included
+local function Spent(config, spec)
+    local info = C_Traits.GetConfigInfo(config)
+    local treeID = info and info.treeIDs and info.treeIDs[1]
+    local nodes = treeID and C_Traits.GetTreeNodes and C_Traits.GetTreeNodes(treeID)
+    if not nodes then -- no tree list: the plan's own nodes only
+        nodes = {}
+        local seen = {}
+        for _, n in ipairs(spec.seq) do if not seen[n] then seen[n] = true; nodes[#nodes + 1] = n end end
+    end
+    local sum = 0
+    for _, n in ipairs(nodes) do
+        local ni = C_Traits.GetNodeInfo(config, n)
+        if ni then sum = sum + math.max(0, (ni.currentRank or 0) - (ni.ranksGranted or 0)) end
+    end
+    return sum
+end
+
+-- the plan's next point, in order. A point you put off the plan (another
+-- talent, or a rank past the plan's) stands for the plan's next open step:
+-- that step counts as skipped and the plan goes on behind it. A plan talent
+-- you took early counts as done when its turn comes. A step the game won't
+-- take yet (row not open) is passed for the next one it will; skipped steps
+-- come back only when nothing ahead can be taken.
 function tp.Next(spec, config)
     if not spec or not config then return nil end
-    local need = {}
+    local need, open, done = {}, {}, 0
     for _, node in ipairs(spec.seq) do
         need[node] = (need[node] or 0) + 1
         local info = C_Traits.GetNodeInfo(config, node)
-        if info and (info.currentRank or 0) < need[node] then return node, need[node], info end
+        if info and (info.currentRank or 0) < need[node] then
+            open[#open + 1] = { node, need[node], info }
+        else
+            done = done + 1
+        end
     end
-    return nil
+    if #open == 0 then return nil end
+    local skipped = math.max(0, Spent(config, spec) - done)
+    local function first(from, to, buyable)
+        for i = from, to do
+            local s = open[i]
+            if not buyable or s[3].canPurchaseRank then return s[1], s[2], s[3] end
+        end
+    end
+    local ahead = math.min(skipped, #open) + 1
+    local node, rank, info = first(ahead, #open, true)
+    if not node then node, rank, info = first(1, ahead - 1, true) end
+    if not node then node, rank, info = first(ahead, #open) end
+    if not node then node, rank, info = first(1, #open) end
+    return node, rank, info
+end
+
+-- each plan talent's final rank
+function tp.Targets(spec)
+    local t = {}
+    for _, node in ipairs(spec.seq) do t[node] = (t[node] or 0) + 1 end
+    return t
 end
 
 function tp.TalentName(config, node)
@@ -116,11 +164,12 @@ local function Build(frame)
     ui = {}
     local dd = CreateFrame("DropdownButton", nil, frame, "WowStyle1DropdownTemplate")
     dd:SetWidth(230)
-    dd:SetFrameLevel((frame.LoadSystem and frame.LoadSystem:GetFrameLevel() or frame:GetFrameLevel()) + 5)
-    if frame.LoadSystem then
-        dd:SetPoint("BOTTOMLEFT", frame.LoadSystem, "TOPLEFT", 0, 6)
+    -- top of the window, beside the search box: the bottom bar (Apply Changes) lay over the arrow there
+    dd:SetFrameLevel(frame:GetFrameLevel() + 50)
+    if frame.SearchBox then
+        dd:SetPoint("RIGHT", frame.SearchBox, "LEFT", -16, 0)
     else
-        dd:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 48, 44)
+        dd:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -40, -8)
     end
     dd:SetDefaultText("Talent plan: none")
     dd:SetupMenu(function(_, menu)
@@ -135,10 +184,37 @@ local function Build(frame)
     end)
     ui.dd = dd
     local hint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    hint:SetPoint("LEFT", dd, "RIGHT", 10, 0)
-    hint:SetJustifyH("LEFT")
+    hint:SetPoint("RIGHT", dd, "LEFT", -10, 0)
+    hint:SetJustifyH("RIGHT")
     ui.hint = hint
     ui.glow = MakeGlow()
+    ui.badges = {}
+end
+
+-- target rank on every plan talent: gold while open, green once reached
+local function Badges(frame, spec, config)
+    for _, b in pairs(ui.badges) do b:Hide() end
+    if not spec then return end
+    for node, want in pairs(tp.Targets(spec)) do
+        local b = ButtonOf(frame, node)
+        if b then
+            local badge = ui.badges[b]
+            if not badge then
+                badge = CreateFrame("Frame", nil, b)
+                badge:SetAllPoints()
+                badge.text = badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                badge.text:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
+                badge.text:SetShadowOffset(1, -1)
+                ui.badges[b] = badge
+            end
+            badge:SetFrameLevel(b:GetFrameLevel() + 10)
+            local info = C_Traits.GetNodeInfo(config, node)
+            local have = info and info.currentRank or 0
+            badge.text:SetText(want)
+            if have >= want then badge.text:SetTextColor(0.25, 1, 0.25) else badge.text:SetTextColor(1, 0.82, 0) end
+            badge:Show()
+        end
+    end
 end
 
 function tp.Refresh()
@@ -147,8 +223,9 @@ function tp.Refresh()
     ui.dd:GenerateMenu()
     local spec, config = tp.Current(), Config()
     ui.glow:Hide()
-    if not spec then ui.hint:SetText(""); return end
+    if not spec then ui.hint:SetText(""); Badges(frame); return end
     tp.Fill()
+    Badges(frame, spec, config)
     local node, rank = tp.Next(spec, config)
     if not node then
         ui.hint:SetText("|cff40ff40Plan done.|r")
@@ -198,19 +275,30 @@ local function Hook(frame)
     if frame:IsVisible() then frame:GetScript("OnShow")(frame) end
 end
 
--- chat hint when a new point arrives with the window closed
+-- a new point with the window closed (level up): staged on the plan right away, plus a chat line.
+-- In a fight the game takes no talent changes: it waits for the fight's end.
 local lastFree
-local function ChatHint()
+local function Say(spec, text)
+    if db().chat then print(("|cff00c8c8Miroga|r talent plan (%s): %s"):format(spec.name, text)) end
+end
+
+local function StageClosed(force)
     local spec, config = tp.Current(), Config()
-    if not spec or not config or not db().chat then return end
+    if not spec or not config then return end
     local free = Unspent(config)
-    if lastFree and free > lastFree then
-        local node, rank = tp.Next(spec, config)
-        if node then
-            local name, max = tp.TalentName(config, node)
-            print(("|cff00c8c8Miroga|r talent plan (%s): next point |cffffd100%s|r %d/%d. Press N, then Apply Changes.")
-                :format(spec.name, name, rank, max))
+    if force or (lastFree and free > lastFree) then
+        if InCombatLockdown() then f:RegisterEvent("PLAYER_REGEN_ENABLED"); return end
+        local n = tp.Fill()
+        if n > 0 then
+            Say(spec, ("%d point%s staged. Press N, then Apply Changes."):format(n, n > 1 and "s" or ""))
+        elseif free > 0 then
+            local node, rank = tp.Next(spec, config)
+            if node then
+                local name, max = tp.TalentName(config, node)
+                Say(spec, ("next point |cffffd100%s|r %d/%d. Press N, then Apply Changes."):format(name, rank, max))
+            end
         end
+        free = Unspent(config)
     end
     lastFree = free
 end
@@ -223,6 +311,7 @@ f:SetScript("OnEvent", function(self, event, arg)
         tp.on = true
         self:RegisterEvent("TRAIT_TREE_CURRENCY_INFO_UPDATED")
         lastFree = Config() and Unspent(Config()) or nil
+        if lastFree and lastFree > 0 then StageClosed(true) end -- points left from before
         if C_AddOns.IsAddOnLoaded("Blizzard_PlayerSpells") then Hook(TalentsFrame())
         else self:RegisterEvent("ADDON_LOADED") end
         return
@@ -233,8 +322,12 @@ f:SetScript("OnEvent", function(self, event, arg)
     end
     if event == "TRAIT_TREE_CURRENCY_INFO_UPDATED" then
         local frame = TalentsFrame()
-        if not (frame and frame:IsVisible()) then return ChatHint() end
+        if not (frame and frame:IsVisible()) then return StageClosed() end
         lastFree = nil -- staging in the window lowers the count; start fresh after it closes
+    end
+    if event == "PLAYER_REGEN_ENABLED" then
+        local frame = TalentsFrame()
+        if not (frame and frame:IsVisible()) then self:UnregisterEvent(event); return StageClosed(true) end
     end
     Queue()
 end)
