@@ -2316,6 +2316,11 @@ local function BuildHomePage(page)
             function() return not root.IsOff(key) end,
             function(v) SetModulePending(key, v) end)
     end
+    if root.MinimapButton then
+        Section(page, "Minimap")
+        ToggleRow(page, "Minimap button", "Click opens this window; drag it around the minimap edge.",
+            function() return root.MinimapButton.Shown() end, function(v) root.MinimapButton.SetShown(v) end)
+    end
     local group, entries = nil, {}
     local function Flush()
         local ms = {}
