@@ -400,9 +400,38 @@ local PAGE_ORDER = {}
 for _, k in ipairs(gp.RT_ORDER) do PAGE_ORDER[#PAGE_ORDER + 1] = k end
 for _, k in ipairs(gp.REST_ORDER) do PAGE_ORDER[#PAGE_ORDER + 1] = k end
 
+-- a macro's name: the id GetActionInfo gives for a macro that shows a spell or
+-- item is that spell's or item's id (and changes with it), not the macro's index
+local function MacroName(slot)
+    local fn = C_ActionBar and C_ActionBar.GetActionText or _G.GetActionText
+    return fn and fn(slot) or nil
+end
+
+-- the macro on a slot: index by name, same-named macros told apart by their icon
+local function MacroIndex(slot)
+    local name = MacroName(slot)
+    if not name then return nil end
+    local tex = C_ActionBar and C_ActionBar.GetActionTexture or _G.GetActionTexture
+    local want = tex and tex(slot)
+    local numAccount, numChar = GetNumMacros()
+    local base = Constants and Constants.MacroConsts and Constants.MacroConsts.MAX_ACCOUNT_MACROS or 120
+    local first
+    local function Look(from, to)
+        for i = from, to do
+            local n, icon = GetMacroInfo(i)
+            if n == name then
+                if icon == want then return i end
+                first = first or i
+            end
+        end
+    end
+    return Look(1, numAccount or 0) or Look(base + 1, base + (numChar or 0)) or first
+end
+
 local function Sig(slot)
     if not HasAction(slot) then return nil end
     local kind, id = GetActionInfo(slot)
+    if kind == "macro" then id = MacroName(slot) or id end
     return kind and id and (kind .. ":" .. tostring(id)) or nil
 end
 
@@ -424,8 +453,9 @@ local function Copy(src, idx)
     d.placed[idx] = nil
     if not want then return true end
     local kind, id = GetActionInfo(src)
+    if kind == "macro" then id = MacroIndex(src) end
     local pick = PICKUP[kind]
-    if not pick then return false end
+    if not (pick and id) then return false end
     pick(id)
     if not GetCursorInfo() then ClearCursor(); return false end
     PlaceAction(idx)
@@ -582,7 +612,8 @@ function gp.TakeOver()
     for _, idx in ipairs(AllIndexes()) do
         if HasAction(idx) then
             local kind, id = GetActionInfo(idx)
-            if d.backup[idx] == nil and kind then d.backup[idx] = { kind, id } end
+            if kind == "macro" then id = MacroIndex(idx) end
+            if d.backup[idx] == nil and kind and id then d.backup[idx] = { kind, id } end
             ClearCursor()
             PickupAction(idx)
             ClearCursor()
