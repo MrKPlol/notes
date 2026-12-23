@@ -1263,6 +1263,33 @@ local function BuildSniperPage(page)
     page:Finish()
 end
 
+local function BuildShopPage(page)
+    local sl = root.ShopLists
+    local function db() return sl.db() end
+    local function Slider(label, desc, min, max, key)
+        SliderRow(page, label, desc, min, max, 1, function() return db()[key] end,
+            function(v) db()[key] = v; page:Refresh() end)
+    end
+    Section(page, "Search in Auctionator")
+    ButtonRow(page, "Potions", "Everything below that is not in your bags yet, with the amount. The auction house must be open.", "Search", sl.SearchPotions, true)
+    ButtonRow(page, "Tank gear", "Paladin: the 3 best tradeable pieces per slot for your level, by the paladin Discord's tank weights.", "Search", function() sl.SearchGear("tank") end)
+    ButtonRow(page, "Solo gear, two-hander", "Paladin: the same for questing alone. Weapon damage first, then strength and stamina.", "Search", function() sl.SearchGear("solo") end)
+    Section(page, "How many")
+    Slider("Dungeon nights", "Stock up for this many evenings of about 2 hours.", 1, 10, "nights")
+    Slider("Potions per night", "Healing and mana, each. A potion has 2 minutes cooldown.", 0, 20, "potions")
+    Slider("Elixirs per night", "Armor and health, each. They last 1 hour.", 0, 10, "elixirs")
+    Slider("Scrolls per night", "Armor, stamina and strength, each. They last 30 minutes.", 0, 10, "scrolls")
+    Section(page, "For your level")
+    for _, kind in ipairs(sl.KINDS) do
+        StatusRow(page, kind.label, nil, function()
+            local name, want, have = sl.Need(kind)
+            return name and ("%s  %d / %d"):format(name, have, want) or "-"
+        end)
+    end
+    Note(page, "In your bags / wanted. Greens with random stats (\"of the ...\") are not in the gear lists: Naowh's Cheap Upgrades finds those in a scan.")
+    page:Finish()
+end
+
 local function BuildMailPage(page)
     local mh = root.MailHelper
     local function db() return mh.db or mh.DEFAULTS end
@@ -2417,6 +2444,8 @@ TABS = {
         sub = "Keep raid materials for later, see cheap prices, snipe them.", build = BuildStockpilePage },
     { key = "sniper", label = "Sniper", icon = "Interface\\Icons\\INV_Weapon_Rifle_01", module = "Sniper",
         sub = "Bait at the AH: watch up to 5 items, buy the cheap stack with one click.", build = BuildSniperPage },
+    { key = "shop", label = "Shopping lists", icon = "Interface\\Icons\\INV_Potion_51",
+        sub = "Potions and paladin gear for your level, searched by Auctionator.", build = BuildShopPage },
     { key = "mail", label = "Mail", icon = "Interface\\Icons\\INV_Letter_15", module = "MailHelper",
         sub = "Your other character as recipient, a subject on every mail.", build = BuildMailPage },
     { group = "LOOK & QUIET" },
