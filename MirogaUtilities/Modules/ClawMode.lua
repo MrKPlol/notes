@@ -8,8 +8,8 @@
 -- desktop profile (EUI's own Save as Profile), then made handheld-ready:
 --   * reading text 1.4x (chat, quest list, tooltips, quest/gossip windows):
 --     at 315 PPI and ~36 cm, 12-unit text is ~8 arcmin, legible starts at 16
---   * the Cooldown Manager rows under the cooldowns move below Blizzard's
---     gamepad crossbar (656x202 units, it sits where they were)
+--   * player, target, cooldowns and power 1.2x, moved up as one block until
+--     they clear Blizzard's gamepad crossbar; the utility row goes below it
 --   * EUI's keyboard bars and cast bars hide while the gamepad is on
 --     (Blizzard's gamepad crossbars and cast bar take over)
 --   * every class keeps its own Cooldown Manager spells (the copy carries
@@ -133,21 +133,57 @@ function cm.SideOff()
     return true
 end
 
--- the handheld layout on top of the copy: reading text 1.4x, and what hangs
--- under the cooldowns goes below the gamepad crossbar (utility on the screen
--- bottom, the rest stacked on it). Positions stay the desktop's otherwise.
-cm.LAYOUT_VER = 4
+-- the handheld layout on top of the copy, all of it calculated. The Claw shows the desktop's 1920x1080
+-- on 7" (315 PPI, 0.081 mm a pixel): from ~36 cm a pixel is 0.77 arcmin, on the 27" from ~60 cm 1.78.
+--   * numbers and names 1.4x: 15 units go from ~10 to ~14 arcmin (comfortable reading starts at ~16)
+--   * frames, icons and the gaps between them 1.2x. 1.25x already puts the player's portrait
+--     within 5 pixels of the party frames, 1.2x leaves 9
+--   * from the bottom up: utility row, crossbar, two cooldown rows, power, player left and target right
+cm.LAYOUT_VER = 5
+cm.HUD = 1.2
+cm.GAP = 10 -- screen pixels between the crossbar and its neighbours
+local CROSSBAR_BOTTOM, CROSSBAR_HEIGHT = 110, 202 -- the game's own place (EditModePresetLayouts.lua, MainActionBarFrame.xml)
 local FONTS = {
     { "EllesmereUIChat", "chat", { "chatFontSize", "editBoxFontSize" } },
     { "EllesmereUIQuestTracker", "questTracker", { "headerFontSize", "titleFontSize", "objectiveFontSize", "customZoneFontSize" } },
 }
+local HUD = { player = true, target = true, focus = true, pet = true, targettarget = true }
+local function InHUD(key) return HUD[key] or key:find("^CDM_") ~= nil or key:find("^ERB_") ~= nil or key:find("^PAB_Custom") ~= nil end
 
-local function BelowCrossbar(an)
+-- every size, offset and text size of one settings table (not borders, percentages, counts)
+local TEXT = { "[tT]extSize$", "FontSize$", "NameSize$", "TargetSize$", "DurationSize$", "PercentSize$", "CountSize$", "^timerSize$", "^keybindSize$" }
+local function Grow(t)
+    if type(t) ~= "table" then return end
+    for k, v in pairs(t) do
+        if type(k) == "string" and type(v) == "number" then
+            local text = false
+            for _, pat in ipairs(TEXT) do text = text or k:find(pat) ~= nil end
+            if text then t[k] = math.floor(v * cm.READ + 0.5)
+            elseif k == "portraitSize" then t[k] = v * cm.HUD + (cm.HUD - 1) * 10 -- EllesmereUI adds 10 to a detached one
+            elseif not k:find("[bB]orderSize$") and (k:find("[XY]$") or k:find("[wW]idth$") or k:find("[hH]eight$") or k:find("Size$") or k == "bottomRowSizeOffset") then
+                t[k] = v * cm.HUD
+            end
+        end
+    end
+end
+
+-- height of a Cooldown Manager bar: one row, all rows
+local function RowHeights(bar, default)
+    local w = tonumber(bar and bar.iconSize) or default
+    local crop = bar and bar.iconShape == "cropped" and 1 - 2 * (tonumber(bar.iconCropPercent) or 10) / 100 or 1
+    local rows = bar and tonumber(bar.numRows) or 1
+    local low = w + (bar and bar.customBottomRowSizeEnabled and tonumber(bar.bottomRowSizeOffset) or 0)
+    return w * crop, w * crop + (rows - 1) * ((bar and tonumber(bar.spacing) or 2) + low * crop)
+end
+
+-- what hangs under the cooldowns goes under the crossbar, or right above it when there is no room (you moved
+-- the crossbar down). Returns how much of the space above the crossbar that takes.
+local function UtilityRow(an, bottom, top, height, gap)
     local u = an.CDM_utility
-    if type(u) ~= "table" or u.target ~= "CDM_cooldowns" then return end
-    an.CDM_utility = { target = "SCREEN_BOTTOM", side = "TOP", offsetX = 0, offsetY = 4 }
-    local below = "CDM_utility"
-    local rows = {}
+    if type(u) ~= "table" or u.target ~= "CDM_cooldowns" then return 0 end
+    local fits = bottom >= height + 2 * gap
+    an.CDM_utility = { target = "SCREEN_BOTTOM", side = "TOP", offsetX = 0, offsetY = fits and gap or top + gap }
+    local rows, below = {}, "CDM_utility"
     for key, q in pairs(an) do
         if key ~= "CDM_utility" and type(q) == "table" and q.target == "CDM_cooldowns" and q.side == "BOTTOM" then rows[#rows + 1] = key end
     end
@@ -155,6 +191,39 @@ local function BelowCrossbar(an)
     for _, key in ipairs(rows) do
         an[key] = { target = below, side = "TOP", offsetX = 0, offsetY = 2 }
         below = key
+    end
+    return fits and 0 or height + gap
+end
+
+-- one position layer (the profile's own, or a spec's): offsets inside the HUD grow with it, and the
+-- cooldowns, which carry player, target and power, go up until their last row clears the crossbar
+local function Place(an, pos, elems, bars, scale)
+    for key, a in pairs(an) do
+        if type(a) == "table" and InHUD(key) and type(a.target) == "string" and InHUD(a.target) then
+            for _, k in ipairs({ "offsetX", "offsetY", "edgeOffX", "edgeOffY" }) do
+                if type(a[k]) == "number" then a[k] = a[k] * cm.HUD end
+            end
+        end
+    end
+    for key, e in pairs(elems or {}) do
+        if type(key) == "string" and type(e) == "table" and InHUD(key) then
+            if type(e.w) == "number" then e.w = e.w * cm.HUD end
+            if type(e.h) == "number" then e.h = e.h * cm.HUD end
+        end
+    end
+    local _, screen = GetPhysicalScreenSize()
+    local gap = cm.GAP * 768 / (screen * scale)
+    local bar = _G.GamepadMainActionBarFrame
+    local bottom, top = bar and bar.GetBottom and bar:GetBottom(), bar and bar.GetTop and bar:GetTop()
+    if type(bottom) ~= "number" or type(top) ~= "number" then bottom, top = CROSSBAR_BOTTOM, CROSSBAR_BOTTOM + CROSSBAR_HEIGHT end
+    local _, utility = RowHeights(bars[2], 36)
+    top = top + UtilityRow(an, bottom, top, utility, gap)
+    local cd = type(pos) == "table" and pos.cooldowns
+    if type(cd) == "table" and type(cd.y) == "number" and (cd.point == "CENTER" or cd.point == "TOP") and not an.CDM_cooldowns then
+        local row, all = RowHeights(bars[1], 42)
+        -- kept as the top edge: EllesmereUI lets this bar grow down from it, a second row never moves the block
+        local edge = cd.y + (cd.point == "CENTER" and row / 2 or 0)
+        cd.point, cd.y = "TOP", math.max(edge, top + gap + all - 768 / scale / 2)
     end
 end
 
@@ -168,14 +237,22 @@ function cm.Layout(p)
             end
         end
     end
-    local layouts = { p.unlockLayout }
-    local so = type(p.specUnlockOverrides) == "table" and p.specUnlockOverrides
-    if so then
-        layouts[#layouts + 1] = so.baselineLayout
-        if type(so.layouts) == "table" then for _, l in pairs(so.layouts) do layouts[#layouts + 1] = l end end
-    end
-    for _, l in pairs(layouts) do
-        if type(l) == "table" and type(l.anchors) == "table" then BelowCrossbar(l.anchors) end
+    local main = type(p.unlockLayout) == "table" and p.unlockLayout.anchors
+    -- only a layout built around the cooldowns can be calculated this way; any other stays the desktop's
+    if type(main) ~= "table" or type(main.player) ~= "table" or main.player.target ~= "CDM_cooldowns" then return end
+    local cdm, rb, uf = a.EllesmereUICooldownManager, a.EllesmereUIResourceBars, a.EllesmereUIUnitFrames
+    local bars = type(cdm) == "table" and type(cdm.cdmBars) == "table" and (cdm.cdmBars.bars or cdm.cdmBars) or {}
+    for _, b in pairs(bars) do if type(b) == "table" and not b.isGhostBar then Grow(b) end end
+    for _, k in ipairs({ "primary", "secondary", "health", "castBar", "swingTimer" }) do Grow(type(rb) == "table" and rb[k]) end
+    for _, k in ipairs({ "player", "target", "focus", "pet", "totPet", "targettarget" }) do Grow(type(uf) == "table" and uf[k]) end
+    local E = EllesmereUIDB
+    local scale = E and tonumber(E.ppUIScale) or cm.SCALE
+    Place(main, type(cdm) == "table" and cdm.cdmBarPositions, nil, bars, scale)
+    local so = type(p.specUnlockOverrides) == "table" and p.specUnlockOverrides or {}
+    local layers = { so.baselineLayout }
+    for _, l in pairs(type(so.layouts) == "table" and so.layouts or {}) do layers[#layers + 1] = l end
+    for _, l in pairs(layers) do
+        if type(l) == "table" and type(l.anchors) == "table" and l.anchors ~= main then Place(l.anchors, l.cdmPos, l.elems, bars, scale) end
     end
 end
 
@@ -213,12 +290,42 @@ function cm.Probe()
         local s = fr:GetEffectiveScale() * px
         out.frames[name] = string.format("%d,%d,%d,%d", l * s, sh - (b + h) * s, w * s, h * s)
     end
+    cm.Conflicts()
     local f0 = EnumerateFrames()
     while f0 do
         pcall(One, f0) -- secret values and forbidden frames: skipped
         f0 = EnumerateFrames(f0)
     end
     d.probe = out
+end
+
+-- the live frames against each other, in screen pixels: { "A / B: 12 x 5 px" }. Only measured, nothing is moved
+local CHECK = { { "Crossbar", "GamepadMainActionBarFrame" }, { "Cooldowns", "ECME_CDMBar_cooldowns" }, { "Utility", "ECME_CDMBar_utility" },
+    { "Buffs", "ECME_CDMBar_buffs" }, { "Power", "ERB_PrimaryBar" }, { "Player", "EllesmereUIUnitFrames_Player" }, { "Target", "EllesmereUIUnitFrames_Target" },
+    { "Focus", "EllesmereUIUnitFrames_Focus" }, { "Pet", "EllesmereUIUnitFrames_Pet" }, { "Boss", "EllesmereUIUnitFrames_Boss1" },
+    { "Chat", "ChatFrame1" }, { "Minimap", "Minimap" } }
+function cm.Conflicts()
+    local sw = GetPhysicalScreenSize()
+    local px = sw / (GetScreenWidth() * UIParent:GetEffectiveScale())
+    local seen, out = {}, {}
+    for _, c in ipairs(CHECK) do
+        local fr = _G[c[2]]
+        pcall(function() -- a secret or forbidden rect: skipped
+            if not (fr and fr:IsVisible()) then return end
+            local l, b, w, h = fr:GetRect()
+            local s = fr:GetEffectiveScale() * px
+            if l and w * s >= 1 and h * s >= 1 then seen[#seen + 1] = { c[1], l * s, b * s, (l + w) * s, (b + h) * s } end
+        end)
+    end
+    for i, a in ipairs(seen) do
+        for k = i + 1, #seen do
+            local b = seen[k]
+            local w, h = math.min(a[4], b[4]) - math.max(a[2], b[2]), math.min(a[5], b[5]) - math.max(a[3], b[3])
+            if w > 1 and h > 1 then out[#out + 1] = ("%s / %s: %d x %d px"):format(a[1], b[1], w + 0.5, h + 0.5) end
+        end
+    end
+    db().conflicts = out
+    return out, #seen
 end
 
 local waiting -- combat: the last wish runs when combat ends
@@ -324,6 +431,8 @@ f:SetScript("OnEvent", function(self, event)
         if root.Off("ClawMode", self) then return end
         C_Timer.After(1, function()
             if not Ready() then return end
+            f:RegisterEvent("UI_SCALE_CHANGED")
+            f:RegisterEvent("DISPLAY_SIZE_CHANGED")
             f:RegisterEvent("PLAYER_LOGOUT") -- also on /reload: the probe of the final layout is saved
             EllesmereUI.WatchPad(cm, Follow)
             Follow(EllesmereUI.PadModeOn())
@@ -333,6 +442,8 @@ f:SetScript("OnEvent", function(self, event)
         end)
     elseif event == "PLAYER_LOGOUT" then
         if EllesmereUIDB and EllesmereUIDB.activeProfile == cm.NAME then pcall(cm.Probe) end
+    elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
+        C_Timer.After(1, function() if cm.Active() then cm.Conflicts() end end)
     elseif event == "PLAYER_REGEN_ENABLED" then
         self:UnregisterEvent("PLAYER_REGEN_ENABLED")
         local w = waiting

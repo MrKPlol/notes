@@ -64,7 +64,7 @@ gp.LAYOUTS = {
         },
         variants = {
             -- healer talents: heals on the face buttons, damage on the d-pad
-            { when = { 18562, 408120, 17116 }, notWhen = { 16979, 417141 }, slots = {
+            { role = "HEAL", when = { 18562, 408120, 17116 }, notWhen = { 16979, 417141 }, slots = {
                 RT_A = { 408247, 5185 }, RT_X = { 774 }, RT_B = { 8936 }, RT_Y = { 18562 },
                 RT_L = { 5176 }, RT_U = { 8921 }, RT_R = { 2912 }, RT_D = { 408120, 740 } } },
         },
@@ -180,9 +180,9 @@ gp.LAYOUTS = {
             T_L = { 465, 7294 }, T_U = { 19740, 20217, 19742 }, T_R = { 19746 }, T_D = { 20166, 20165 },
         },
         variants = {
-            { when = { 20925, 407632, 440658 }, slots = {
+            { role = "TANK", when = { 20925, 407632, 440658 }, slots = {
                 RT_A = { 407632, 440658, 678 }, RT_B = { 20925 }, RT_R = { 440658 }, RT_U = { 25780 } } },
-            { when = { 20473, 20216 }, notWhen = { 407778, 20375 }, slots = {
+            { role = "HEAL", when = { 20473, 20216 }, notWhen = { 407778, 20375 }, slots = {
                 RT_A = { 635 }, RT_X = { 19750 }, RT_B = { 20473 }, RT_Y = { 20271 },
                 RT_L = { 458856 }, RT_R = { 412019 } } },
         },
@@ -199,7 +199,7 @@ gp.LAYOUTS = {
             T_L = { 8232, 8017, 8024 }, T_U = { 324 }, T_R = { 8835 }, T_D = { 2645 },
         },
         variants = {
-            { when = { 408521, 408514, 16190 }, slots = {
+            { role = "HEAL", when = { 408521, 408514, 16190 }, slots = {
                 RT_A = { 331 }, RT_X = { 8004 }, RT_B = { 408521, 8050 }, RT_Y = { 1064 },
                 RT_L = { 408514 }, RT_R = { 403 }, RT_U = { 408510, 324 }, RT_D = { 415236, 1064 } } },
             { when = { 16166, 408490 }, notWhen = { 17364, 408507 }, slots = {
@@ -282,14 +282,17 @@ local function AnyKnown(book, ids)
     return false
 end
 
--- the class layout with the first matching talent variant laid over it
+-- the class layout with the first matching talent variant laid over it.
+-- Your own choice of role goes first: before the first talents nothing tells tank from damage.
 function gp.Layout(class, book)
     local base = gp.LAYOUTS[class]
     if not base then return nil end
-    local slots = {}
+    local slots, role = {}, db().role
     for k, v in pairs(base.slots) do slots[k] = v end
     for _, var in ipairs(base.variants or {}) do
-        if AnyKnown(book, var.when) and not AnyKnown(book, var.notWhen) then
+        local fits = AnyKnown(book, var.when) and not AnyKnown(book, var.notWhen)
+        if role then fits = (var.role or "DAMAGE") == role and (fits or role ~= "DAMAGE") end
+        if fits then
             for k, v in pairs(var.slots) do slots[k] = v end
             break
         end
@@ -364,9 +367,9 @@ local function ActiveStance()
 end
 
 -- ---------------------------------------------------------------------------
--- 1:1 from the keyboard: every action you have on a bound keyboard button
--- (spells with their rank, macros, items) goes onto the pad, the easiest key
--- onto the easiest button. The keyboard bars themselves are only read.
+-- the plan: every action of your keyboard bars (spells with their rank, macros, items)
+-- gets a pad button. What the class layout above knows goes where it says (rotation,
+-- interrupt, defensive ...), the rest by how easy its key is. The keyboard bars are only read.
 
 -- binding command prefix -> first keyboard action slot - 1 (Forever's bar pages)
 local BARS = {
@@ -392,13 +395,10 @@ function gp.KeyCost(key)
     return cost + (KEY_COST[key] or (key:match("^NUMPAD") and 4) or 5)
 end
 
--- the pad, easiest first. RT is the main bar (a form's bar takes its place, as on the keyboard)
+-- the pad, easiest first. A form's bar takes RT's place
 gp.RT_ORDER = { "RT_A", "RT_X", "RT_B", "RT_Y", "RT_D", "RT_L", "RT_R", "RT_U" }
-gp.REST_ORDER = { "LT_A", "LT_X", "LT_B", "LT_Y", "T_L", "T_U", "T_R", "T_D",
-    "LT_D", "LT_L", "LT_R", "LT_U", "LR_A", "LR_X", "LR_B", "LR_Y", "LR_D", "LR_L", "LR_R", "LR_U" }
-local PAGE_ORDER = {}
-for _, k in ipairs(gp.RT_ORDER) do PAGE_ORDER[#PAGE_ORDER + 1] = k end
-for _, k in ipairs(gp.REST_ORDER) do PAGE_ORDER[#PAGE_ORDER + 1] = k end
+local FACES = { "LT_A", "LT_X", "LT_B", "LT_Y" }
+local FAR = { "LR_A", "LR_X", "LR_B", "LR_Y", "T_L", "T_U", "T_R", "T_D", "LR_D", "LR_L", "LR_R", "LR_U", "LT_D", "LT_L", "LT_R", "LT_U" }
 
 -- a macro's name: the id GetActionInfo gives for a macro that shows a spell or
 -- item is that spell's or item's id (and changes with it), not the macro's index
@@ -481,7 +481,7 @@ local function Copy(src, idx)
         if d.placed[idx] ~= want then d.placed[idx] = Mine(idx) and want or nil end -- the same action put there by you stays yours
         return false
     end
-    if cur ~= nil and cur ~= d.placed[idx] then return false end
+    if cur ~= nil and not Mine(idx) then return false end
     local kind, id = GetActionInfo(src)
     if kind == "macro" then id = MacroExact(src) end
     local pick = PICKUP[kind]
@@ -505,90 +505,188 @@ local function Drop(idx)
     db().placed[idx] = nil
 end
 
-local NO_KEY = 1000 -- gp.KeyCost without a key
--- classes whose forms/stances replace the RT bar: only the main bar goes there, the rest must stay in reach
+-- classes whose forms/stances replace the RT bar: there RT is the last place for what the plan doesn't know
 local FORM_CLASS = { DRUID = true, WARRIOR = true, ROGUE = true }
 local function Easier(a, b) if a.cost ~= b.cost then return a.cost < b.cost end return a.order < b.order end
 
--- keyboard slots with an action, each with its easiest key, sorted: the RT bar's, the others,
--- and those the pad can't take. The main bar's keys come first, a button without a key never blocks RT.
+-- the spell a macro is about: the first one it casts. Its text decides, not the spell it shows right now.
+local function MacroSpell(body)
+    for line in (body or ""):gmatch("[^\r\n]+") do
+        local cast = line:match("^%s*/cast%s+(.+)") or line:match("^%s*/use%s+(.+)") or line:match("^%s*/castsequence%s+(.+)")
+        if cast then
+            cast = cast:gsub("%[.-%]", ""):gsub("reset=%S+", ""):match("^%s*!?([^;,]*)")
+            return (cast:gsub("%(.-%)", ""):gsub("%s+$", ""))
+        end
+    end
+end
+
+-- one keyboard button as a plan entry; nil = empty
+local function Entry(slot, cmd, order)
+    if not HasAction(slot) then return nil end
+    local kind, id = GetActionInfo(slot)
+    local k1, k2 = GetBindingKey(cmd)
+    local e = { slot = slot, cmd = cmd, key = k1, order = order, sig = Sig(slot),
+        cost = math.min(gp.KeyCost(k1), gp.KeyCost(k2)) }
+    if k2 and gp.KeyCost(k2) < gp.KeyCost(k1) then e.key = k2 end
+    if kind == "spell" then e.spell = C_Spell.GetSpellName(id)
+    elseif kind == "macro" then
+        local index, _, body = MacroExact(slot)
+        if index then e.spell = MacroSpell(body) else e.why = "several different macros have this name" end
+        e.tricky = body and (body:find("[", 1, true) or body:find("/castsequence", 1, true)) and true
+    end
+    if not PICKUP[kind or ""] then e.why = "the pad can't take this kind" end
+    return e
+end
+
+-- every keyboard button with an action, easiest key first
 function gp.KeyboardSlots()
-    local main, rest, cant = {}, {}, {}
+    local list = {}
     for b, bar in ipairs(BARS) do
-        for i = 1, 12 do
-            local slot = bar[2] + i
-            if HasAction(slot) then
-                local k1, k2 = GetBindingKey(bar[1] .. i)
-                local e = { slot = slot, i = b == 1 and i or nil, cost = math.min(gp.KeyCost(k1), gp.KeyCost(k2)), order = b * 100 + i }
-                local list = not PICKUP[GetActionInfo(slot) or ""] and cant or b == 1 and main or rest
-                list[#list + 1] = e
-            end
-        end
+        for i = 1, 12 do list[#list + 1] = Entry(bar[2] + i, bar[1] .. i, b * 100 + i) end
     end
-    local forms = FORM_CLASS[select(2, UnitClass("player"))]
-    table.sort(main, Easier)
-    for i = #main, 1, -1 do
-        if i > #gp.RT_ORDER or (main[i].cost >= NO_KEY and not forms) then rest[#rest + 1] = table.remove(main, i) end
-    end
-    table.sort(rest, Easier)
-    while not forms and #main < #gp.RT_ORDER and rest[1] do main[#main + 1] = table.remove(rest, 1) end
-    return main, rest, cant
+    table.sort(list, Easier)
+    return list
 end
 
--- the form you are in: its keyboard bar onto its gamepad bar, same buttons as the main bar;
--- actions on a button the main bar leaves empty take what is free
-local function MirrorForm(rtMap)
-    local first = ActiveStance()
+-- the form bars seen so far: { offset of the keyboard page = { first pad slot, layout key } }. The game
+-- names only the active one, so each form is noted once and then kept ready outside of fights.
+local function Forms()
+    local d, g = db(), api()
+    d.forms = d.forms or {}
+    local first, key = ActiveStance()
     local offset = (C_ActionBar and C_ActionBar.GetBonusBarOffset or _G.GetBonusBarOffset or function() return 0 end)()
-    if not (first and offset and offset > 0) then return 0 end
-    local n, on, more = 0, {}, {}
-    for i = 1, 12 do
-        local src = 72 + (offset - 1) * 12 + i
-        if HasAction(src) then
-            if rtMap[i] then
-                on[rtMap[i]] = src
-            else
-                local k1, k2 = GetBindingKey("ACTIONBUTTON" .. i)
-                more[#more + 1] = { slot = src, cost = math.min(gp.KeyCost(k1), gp.KeyCost(k2)), order = i }
+    local start = g.GetFirstGamepadActionStorageSlotIndex()
+    if first and offset and offset > 0 then d.forms[offset] = { first - start, key } end
+    local out = {}
+    for o, v in pairs(d.forms) do out[o] = { start + v[1], v[2] } end
+    return out
+end
+
+-- puts entries on pad slots. slotOf(key) -> storage index; wants = layout key -> spell ids;
+-- orderFor(entry) -> layout keys / storage indexes to try. at = result { storage index = entry }
+local function Assign(list, wants, keys, slotOf, orderFor, at, keep)
+    local open, bySpell, held = {}, {}, {}
+    local function Free(idx) return idx and not at[idx] and (not HasAction(idx) or Mine(idx)) end
+    local function Put(e, idx, why) at[idx], e.idx, e.why = e, idx, why end
+    for _, k in ipairs(keys) do
+        local idx = slotOf(k)
+        if idx and HasAction(idx) and not Mine(idx) then held[Sig(idx) or ""] = idx end
+    end
+    for _, e in ipairs(list) do
+        if e.why then -- can't go
+        elseif held[e.sig] then e.idx, e.why, e.yours = held[e.sig], "you put it there", true
+        else
+            open[#open + 1] = e
+            if e.spell and not bySpell[e.spell] then bySpell[e.spell] = e end
+        end
+    end
+    for _, k in ipairs(keys) do
+        local idx = slotOf(k)
+        if Free(idx) then
+            for _, id in ipairs(type(k) == "string" and wants[k] or {}) do
+                local e = bySpell[C_Spell.GetSpellName(id) or ""]
+                if e and not e.idx then Put(e, idx, "class plan"); break end
             end
         end
     end
-    table.sort(more, Easier)
-    for _, k in ipairs(gp.RT_ORDER) do
-        local key = k:sub(4)
-        local src = on[key]
-        if not src and more[1] then src = table.remove(more, 1).slot end
-        local idx = first + STANCE[key] - 1
-        if src then n = n + (Copy(src, idx) and 1 or 0) else Drop(idx) end
+    if keep then -- a new spell must not move the others
+        for _, e in ipairs(open) do
+            for _, k in ipairs(e.idx and {} or keys) do
+                local idx = slotOf(k)
+                if Free(idx) and Sig(idx) == e.sig then Put(e, idx, "stays where it was"); break end
+            end
+        end
     end
-    return n
+    for _, e in ipairs(open) do
+        for _, k in ipairs(e.idx and {} or orderFor(e)) do
+            local idx = slotOf(k)
+            if Free(idx) then Put(e, idx, e.key and "by its key" or "free place"); break end
+        end
+        if not e.idx then e.why = "no room" end
+    end
 end
 
--- returns placed count, or nil when the keyboard bars are empty (then the class layout fills)
-function gp.Mirror()
-    local main, rest = gp.KeyboardSlots()
-    if #main == 0 and #rest == 0 then return nil end
-    local d = db()
-    d.rtMap = {}
-    local n, used = 0, {}
-    for i, e in ipairs(main) do
-        local idx = gp.StorageIndex(1, SLOT[gp.RT_ORDER[i]])
-        if e.i then d.rtMap[e.i] = gp.RT_ORDER[i]:sub(4) end -- ACTIONBUTTON number -> stance bar key (A, X, ...)
-        used[idx] = true
-        if Copy(e.slot, idx) then n = n + 1 end
+-- the same action twice on the keyboard: once on the pad (its easiest key)
+local function Doubles(list)
+    local seen = {}
+    for _, e in ipairs(list) do
+        if not e.why and seen[e.sig] then e.why = "twice on your keyboard bars" end
+        seen[e.sig or ""] = true
     end
-    local targets = {}
-    for _, k in ipairs(gp.REST_ORDER) do targets[#targets + 1] = gp.StorageIndex(1, SLOT[k]) end
+    return list
+end
+
+local NONE = {}
+local function Append(to, keys, page)
+    for _, k in ipairs(keys) do to[#to + 1] = page and gp.StorageIndex(page, SLOT[k]) or k end
+end
+
+-- the whole pad on paper, nothing is written: { storage index = entry }, all entries, indexes in use, open forms
+function gp.Plan()
+    local list = Doubles(gp.KeyboardSlots())
+    local _, class = UnitClass("player")
+    local slots, base = gp.Layout(class, SpellBook())
+    slots, base = slots or NONE, base or NONE
+    local extra = {}
+    for _, id in ipairs(base.extra or NONE) do extra[C_Spell.GetSpellName(id) or ""] = true end
+    local near, far, pages, keys = {}, {}, {}, {}
     for page = 2, PAGES do
-        for _, k in ipairs(PAGE_ORDER) do targets[#targets + 1] = gp.StorageIndex(page, SLOT[k]) end
+        for _, part in ipairs({ gp.RT_ORDER, FACES, FAR }) do Append(pages, part, page) end
     end
-    for i, e in ipairs(rest) do
-        if not targets[i] then break end
-        used[targets[i]] = true
-        if Copy(e.slot, targets[i]) then n = n + 1 end
+    -- an easy key: the good buttons. No or a far key: both triggers, d-pad, then the other pages. Buffs: page 2
+    local forms = FORM_CLASS[class]
+    if not forms then Append(near, gp.RT_ORDER) end
+    Append(near, FACES); Append(near, FAR)
+    Append(far, FAR)
+    for _, idx in ipairs(pages) do near[#near + 1] = idx; far[#far + 1] = idx end
+    if forms then Append(near, gp.RT_ORDER) end
+    Append(far, FACES); Append(far, gp.RT_ORDER)
+    local late = {}
+    for _, idx in ipairs(pages) do late[#late + 1] = idx end
+    Append(late, FAR); Append(late, FACES); Append(late, gp.RT_ORDER)
+    for _, part in ipairs({ gp.RT_ORDER, { "LT_X", "LT_Y", "LT_B", "LT_A" }, FAR }) do Append(keys, part) end
+    for _, idx in ipairs(pages) do keys[#keys + 1] = idx end
+    local at, d = {}, db()
+    local function SlotOf(k) return type(k) == "number" and k or gp.StorageIndex(1, SLOT[k]) end
+    Assign(list, slots, keys, SlotOf, function(e)
+        if e.spell and extra[e.spell] then return late end
+        return e.cost <= 5 and e.key and near or far
+    end, at, d.planVer == 2)
+    -- the forms: their keyboard page onto their pad bar (8 buttons in RT's place)
+    local use, seen = StandardIndexes(), Forms()
+    for offset = 1, 4 do
+        local form, own = seen[offset], {}
+        for i = 1, 12 do own[#own + 1] = Entry(72 + (offset - 1) * 12 + i, "ACTIONBUTTON" .. i, offset * 1000 + i) end
+        table.sort(own, Easier)
+        Doubles(own)
+        local wants = {}
+        local layout = form and base.stances and base.stances[form[2] or ""]
+        for k in pairs(STANCE) do wants["RT_" .. k] = type(layout) == "table" and layout[k] or layout ~= false and slots["RT_" .. k] or nil end
+        if form then
+            for i = 0, 7 do use[#use + 1] = form[1] + i end
+            Assign(own, wants, gp.RT_ORDER, function(k) return form[1] + STANCE[k:sub(4)] - 1 end,
+                function() return gp.RT_ORDER end, at, d.planVer == 2)
+        end
+        for _, e in ipairs(own) do
+            e.form = form and form[2] or "form " .. offset
+            if not form then e.why = e.why or "go into this form once, out of combat" end
+            if form or forms then list[#list + 1] = e end
+        end
     end
-    for _, idx in ipairs(StandardIndexes()) do if not used[idx] then Drop(idx) end end
-    return n + MirrorForm(d.rtMap)
+    if #list == 0 then return nil end
+    return at, list, use
+end
+
+-- the plan onto the pad: only what differs is written. Returns the count, or nil when the keyboard bars are empty
+function gp.Mirror()
+    local at, _, use = gp.Plan()
+    if not at then return nil end
+    local n = 0
+    for _, idx in ipairs(use) do
+        if at[idx] then n = n + (Copy(at[idx].slot, idx) and 1 or 0) else Drop(idx) end
+    end
+    db().planVer = 2
+    return n
 end
 
 -- most important first: a spell listed twice lands in the better slot
@@ -614,29 +712,32 @@ local function StanceBarOnRT()
 end
 
 -- one pass: returns the number of spells placed, or nil + reason
--- force: the Fill button; after Restore nothing runs by itself until then. Clicked in a fight, it counts afterwards.
-local forced
-function gp.Fill(force)
+-- clear: your click on Clear and fill, the pad's old actions go into the backup first.
+-- force: a button; after Restore nothing runs by itself until then. Clicked in a fight, it counts afterwards.
+local forced, wipe
+function gp.Fill(force, clear)
     if InCombatLockdown() then
-        forced = forced or force
+        forced, wipe = forced or force, wipe or clear
         f:RegisterEvent("PLAYER_REGEN_ENABLED")
         return nil, "combat"
     end
     force, forced = force or forced, nil
+    clear, wipe = clear or wipe, nil
     f:UnregisterEvent("PLAYER_REGEN_ENABLED")
     local g = api()
     if not g then return nil, "nogamepad" end
     local d = db()
     if d.restored and not force then return nil, "restored" end
     if not force and not PadOn() then return nil, "nopad" end
-    if GetCursorInfo() then forced = force; gp.Soon(); return nil, "cursor" end -- you are dragging something: later
+    if GetCursorInfo() then forced, wipe = force, clear; gp.Soon(); return nil, "cursor" end -- you are dragging something: later
+    -- empty keyboard bars (new character, still loading): nothing is taken off the pad for them
+    if not d.classLayout and not gp.Plan() then return nil, "empty" end
     d.restored = nil
     StanceBarOnRT()
-    -- 1:1 mirror (v1): the pad once more from scratch, so nothing of the earlier class fill is left
-    if not d.takenOver or d.mirrorVer ~= 1 then gp.TakeOver(); d.mirrorVer = 1 end
+    if clear then gp.TakeOver() end
     local mirrored = gp.Mirror()
     if mirrored then return mirrored end
-    -- no keyboard bars (a new character): the class layout
+    -- no keyboard bars and you chose it: the class layout from the spell book
     local _, class = UnitClass("player")
     local book = SpellBook()
     local slots, base = gp.Layout(class, book)
@@ -705,8 +806,7 @@ local function AllIndexes()
     return list
 end
 
--- once per character: what the game pushed onto the pad by itself makes room
--- for the layout. Kept in db().backup (kind, id) for gp.RestoreBackup.
+-- on your click only: what is on the pad makes room for the layout. Kept in db().backup (kind, id) for gp.RestoreBackup.
 function gp.TakeOver()
     if InCombatLockdown() then f:RegisterEvent("PLAYER_REGEN_ENABLED"); return nil, "combat" end
     if not api() then return nil, "nogamepad" end
@@ -782,25 +882,56 @@ local function ActionName(slot)
     return kind == "spell" and C_Spell.GetSpellName(tonumber(id)) or kind == "item" and C_Item.GetItemNameByID(tonumber(id)) or id
 end
 
--- what is where, for the chat: page 1 as it is when the pad mirrors your keyboard bars, else the class layout
-function gp.Describe()
-    local main, rest, cant = gp.KeyboardSlots()
-    if api() and (#main > 0 or #rest > 0) then
-        local out = {}
-        for _, key in ipairs(ORDER) do
-            local idx = gp.StorageIndex(1, SLOT[key])
-            local name = idx and ActionName(idx)
-            if name then out[#out + 1] = ButtonLabel(key) .. ": " .. name end
+-- which button a storage index is, with its page or form
+local function Where(e)
+    if e.form then
+        for k, v in pairs(STANCE) do
+            local f1 = Forms()
+            for _, form in pairs(f1) do
+                if form[1] + v - 1 == e.idx then return e.form .. ", " .. ButtonLabel("RT_" .. k) end
+            end
         end
-        for i = PAGES * PER_PAGE - #gp.RT_ORDER + 1, #rest do out[#out + 1] = "No room on the pad: " .. (ActionName(rest[i].slot) or "?") end
-        if #cant > 0 then out[#out + 1] = #cant .. " keyboard buttons can't go on the pad (spell menus, pets, mounts)." end
+    end
+    for page = 1, PAGES do
+        for k, v in pairs(SLOT) do
+            if gp.StorageIndex(page, v) == e.idx then return (page > 1 and "page " .. page .. ", " or "") .. ButtonLabel(k) end
+        end
+    end
+    return "?"
+end
+
+-- the plan as text, nothing is written: button, action, key, why. What can't go comes last.
+function gp.Describe()
+    local out, open = {}, {}
+    local at, list = nil, nil
+    if api() then at, list = gp.Plan() end
+    if at then
+        local rank = {}
+        for i, k in ipairs(ORDER) do rank[gp.StorageIndex(1, SLOT[k])] = i end
+        table.sort(list, function(a, b)
+            local x, y = rank[a.idx or 0] or a.idx or 1e6, rank[b.idx or 0] or b.idx or 1e6
+            if x ~= y then return x < y end
+            return a.order < b.order
+        end)
+        for _, e in ipairs(list) do
+            local what = (ActionName(e.slot) or "?") .. " (" .. (e.key or "no key") .. ")"
+            if e.tricky then what = what .. " [macro with conditions]" end
+            if e.idx then
+                local state = e.yours and "yours" or Sig(e.idx) == e.sig and "on the pad" or "planned"
+                out[#out + 1] = Where(e) .. ": " .. what .. " - " .. e.why .. ", " .. state
+            else
+                open[#open + 1] = "Not on the pad: " .. (e.form and e.form .. ", " or "") .. what .. " - " .. e.why
+            end
+        end
+        for _, l in ipairs(open) do out[#out + 1] = l end
         return out
     end
+    if not db().classLayout then return {} end
     local _, class = UnitClass("player")
     local book = SpellBook()
     local slots = gp.Layout(class, book)
     if not slots then return {} end
-    local out, now = {}, {}
+    local now = {}
     for _, key in ipairs(ORDER) do
         local name = Pick(book, slots[key], {}, now)
         if name then
@@ -809,6 +940,12 @@ function gp.Describe()
         end
     end
     return out
+end
+
+function gp.Get(key) return db()[key] end
+function gp.Set(key, value)
+    db()[key] = value
+    gp.Soon()
 end
 
 -- takes back only what this module placed and is still unchanged there
@@ -843,6 +980,7 @@ f:SetScript("OnEvent", function(self, event, arg)
         if not api() then return end
         pcall(self.RegisterEvent, self, "INPUT_DEVICE_INTERFACE_TRANSITION") -- Gamepad interface on or off
         self:RegisterEvent("UPDATE_BINDINGS")
+        self:RegisterEvent("UPDATE_MACROS")
         self:RegisterEvent("SPELLS_CHANGED")
         self:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
         self:RegisterEvent("ACTIONBAR_SLOT_CHANGED") -- you changed a keyboard bar: the pad follows

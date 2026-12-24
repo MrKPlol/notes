@@ -2138,29 +2138,35 @@ end
 
 local function BuildGamepadPage(page)
     local gp = root.Gamepad
-    local REASON = { combat = "In combat: it fills when combat ends.", cursor = "Something is on your cursor: it fills once that is gone.", nogamepad = "This client has no gamepad bars.",
+    local REASON = { combat = "In combat: it fills when combat ends.", cursor = "Something is on your cursor: it fills once that is gone.",
+        empty = "Your keyboard bars are empty. Turn on the class layout below to fill the pad from the spell book.", nogamepad = "This client has no gamepad bars.",
         class = "No layout for this class yet." }
     Section(page, "Gamepad layout")
-    ButtonRow(page, "Fill now", "The first time it clears the pad (backup: Restore) and puts this character's layout there; later it follows your keyboard bars and leaves slots you changed alone. In the game's gamepad mode it runs by itself.",
-        "Fill", function()
-            local n, why = gp.Fill(true)
-            root.Say(n and (n .. " spells placed on the gamepad bars.") or REASON[why] or "Nothing to do.")
-        end, true)
-    ButtonRow(page, "Show layout", "What is on the pad's first page (without keyboard bars: the class layout), button by button, in the chat.", "Show", function()
+    local function Say(n, why) root.Say(n and (n .. " actions placed on the gamepad bars.") or REASON[why] or "Nothing to do.") end
+    ButtonRow(page, "Preview", "The whole plan in the chat, nothing is changed: button, action, your key, why it goes there, and what finds no place.", "Show", function()
         local lines = gp.Describe()
-        root.Say(#lines > 0 and "Gamepad layout:" or "No layout for this character.")
+        root.Say(#lines > 0 and "Gamepad plan:" or REASON.empty)
         for _, l in ipairs(lines) do root.Chat("   " .. l) end
-    end)
+    end, true)
+    ButtonRow(page, "Fill free slots", "Puts your keyboard bars' actions onto the pad. What is already there and not from this module stays. In the game's gamepad mode this runs by itself.",
+        "Fill", function() Say(gp.Fill(true)) end)
+    ButtonRow(page, "Clear and fill", "For the first time: takes everything off the pad (backup: Restore), then places the whole plan.",
+        "Clear", function() Say(gp.Fill(true, true)) end)
+    MenuRow(page, "Role", "Which spells get the best buttons. Automatic goes by your talents; low levels can't be told apart, choose there.",
+        { { value = "", text = "Automatic" }, { value = "TANK", text = "Tank" }, { value = "DAMAGE", text = "Damage" }, { value = "HEAL", text = "Healer" } },
+        function() return gp.Get("role") or "" end, function(v) gp.Set("role", v ~= "" and v or nil) end)
+    ToggleRow(page, "Class layout without keyboard bars", "Only while your keyboard bars are empty: fills the pad from the spell book.",
+        function() return gp.Get("classLayout") end, function(v) gp.Set("classLayout", v or nil) end)
     ButtonRow(page, "Take mine back", "Empties only the slots this module filled and you did not change since.", "Remove", function()
         local n = gp.RemoveMine()
         root.Say(n and (n .. " gamepad slots emptied.") or "Not possible in combat or with something on your cursor.")
     end)
-    ButtonRow(page, "Game's pad back", "The first time on a character the layout replaces what the game pushed onto the pad by itself (kept as a backup). This puts the game's pad back; the layout then waits until you click Fill.", "Restore", function()
+    ButtonRow(page, "Old pad back", "Puts back what Clear and fill took off. The plan then waits until you click Fill.", "Restore", function()
         local n, open = gp.RestoreBackup()
         root.Say(not n and "Not possible in combat or with something on your cursor." or n .. " gamepad slots put back."
             .. ((open or 0) > 0 and (" " .. open .. " not possible: your own action is there, or the old one is gone. The backup stays.") or ""))
     end)
-    Note(page, "RT + A/X/B/Y: rotation (A = most used). RT + d-pad: AoE (down), more rotation, short cooldown (up). LT + X/Y/B/A: interrupt, taunt, crowd control, charge. LT + d-pad: big defensive (up), self heal (down), slow (left), escape (right). LT+RT: big cooldowns, resurrect, dispel. D-pad alone: forms, stances, aspects. Page 2: buffs and the rest. Cat, bear, stances and stealth get their own bar in RT's place, same positions. The first fill clears the pad (backup: Restore); after that, slots you change yourself stay. Keyboard bars and key bindings stay as they are.")
+    Note(page, "The actions come from your keyboard bars, all of them. Known spells go by role: RT + A/X/B/Y rotation (A = most used), RT + d-pad more rotation and AoE, LT + X/Y/B/A interrupt, taunt, crowd control, charge, LT + d-pad defensives and heals, LT+RT big cooldowns, d-pad alone forms and auras, page 2 buffs. Everything else follows its key. Cat, bear, stances and stealth have their own bar in RT's place; go into each once so it is known. Want an action somewhere else? Drag it there yourself: that button is then yours. Keyboard bars and key bindings stay as they are.")
 end
 
 -- one gear slot: drag an item in from your bags, click = what you wear there now, right-click = empty.
@@ -2212,6 +2218,13 @@ local function BuildClawPage(page)
         "Desktop", function()
             root.Say(cm.Off() and "Desktop profile back." or (cm.Active() and "In combat: switches after combat." or "Already on the desktop profile."))
         end)
+    ButtonRow(page, "Check overlaps", "Measures the crossbar, your frames, cooldowns, chat and minimap as they are on the screen now, and names every pair that covers each other.",
+        "Check", function()
+            local list, n = cm.Conflicts()
+            root.Say(n .. " frames on the screen, " .. #list .. " overlaps.")
+            for _, l in ipairs(list) do root.Chat("   " .. l) end
+        end)
+    Note(page, "Once by hand, only the game itself may change it: Edit Mode > gamepad action bar: button prompts and highlight on, empty bars and scaling off. Leave the bar in its place, the layout is calculated around it.")
     Note(page, "Gamepad interface (Options > Gameplay > Gamepad) on = \"MSI Claw\", off = desktop. For every character on this computer, also new ones. The desktop profiles are never changed; the Claw profile is yours to move in EllesmereUI's unlock mode. Nothing switches in combat.")
 end
 
