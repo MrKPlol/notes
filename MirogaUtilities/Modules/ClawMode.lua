@@ -235,12 +235,15 @@ function cm.On()
     local source = d.desktop.active
     if not (source and D.profiles[source] and source ~= cm.NAME) then source = nil end
     local old
-    -- EllesmereUI didn't do it: everything as before, nothing written
+    -- EllesmereUI didn't do it: back to before; a half copy is never used, the next try makes a new one
     local function Fail()
-        if old and D.profiles[old] and not D.profiles[cm.NAME] then E.RenameProfile(old, cm.NAME) end
+        if old and D.profiles[old] and not D.profiles[cm.NAME] then pcall(E.RenameProfile, old, cm.NAME) end
+        d.layout = nil
+        if D.activeProfile == cm.NAME and source and D.profiles[source] and fresh then pcall(E.SwitchProfile, source) end
         if fresh then d.desktop = nil
-        elseif D.profiles[cm.NAME] and D.activeProfile ~= cm.NAME then E.SwitchProfile(cm.NAME) end
-        root.Say("Claw mode: EllesmereUI did not copy the profile. Nothing was changed.")
+        elseif D.profiles[cm.NAME] and D.activeProfile ~= cm.NAME and not (old and D.profiles[old]) then pcall(E.SwitchProfile, cm.NAME) end
+        root.Say("Claw mode: EllesmereUI did not copy the profile."
+            .. (old and D.profiles[old] and (" Your Claw profile is safe as \"" .. old .. "\".") or ""))
         return false
     end
     -- a new layout version: the Claw profile once more as a fresh desktop copy

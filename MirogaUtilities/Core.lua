@@ -28,7 +28,7 @@ function root.Money(c) return GetMoneyString(math.max(0, math.floor(c + 0.5)), t
 root.MODULES = {
     { key = "CombatText", label = "Combat text", desc = "Damage, heals, buffs and debuffs on you, in movable boxes." },
     { key = "Powershift", label = "Powershift", desc = "Form to form in one key press, travel form included." },
-    { key = "Gamepad", label = "Gamepad layout", desc = "MSI Claw / any gamepad: the game's gamepad bars get a ready layout for this character (RT = rotation, LT = interrupt, defensives, CC, LT+RT = cooldowns). Only empty gamepad slots; keyboard bars and key bindings stay." },
+    { key = "Gamepad", label = "Gamepad layout", desc = "MSI Claw / any gamepad: the game's gamepad bars get a ready layout for this character (RT = rotation, LT = interrupt, defensives, CC, LT+RT = cooldowns). The first time it replaces what is on the pad (with a backup); keyboard bars and key bindings stay." },
     { key = "ClawMode", label = "Claw mode", desc = "Gamepad interface on (MSI Claw): your EllesmereUI look as the profile \"MSI Claw\", bigger for the 7\" screen, keyboard bars hidden. Gamepad off: your desktop profile and UI scale back, untouched." },
     { key = "Angler", label = "Fishing", desc = "Fishing bar: one key casts and catches, session numbers, gold, lures, gear." },
     { key = "FlagPlates", label = "Players", desc = "Turquoise nameplates, alerts and statistics for players on your list." },

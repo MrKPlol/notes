@@ -72,7 +72,8 @@ function tp.Next(spec, config)
     for _, node in ipairs(spec.seq) do
         need[node] = (need[node] or 0) + 1
         local info = C_Traits.GetNodeInfo(config, node)
-        if info and (info.currentRank or 0) < need[node] then
+        if not info then return nil end -- not loaded yet: no guessing which point comes next
+        if (info.currentRank or 0) < need[node] then
             open[#open + 1] = { node, need[node], info }
         else
             done = done + 1

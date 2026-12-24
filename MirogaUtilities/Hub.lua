@@ -2141,7 +2141,7 @@ local function BuildGamepadPage(page)
     local REASON = { combat = "In combat: it fills when combat ends.", nogamepad = "This client has no gamepad bars.",
         class = "No layout for this class yet." }
     Section(page, "Gamepad layout")
-    ButtonRow(page, "Fill now", "Puts this character's layout into every EMPTY gamepad slot. Runs by itself after login, new spells and form changes.",
+    ButtonRow(page, "Fill now", "The first time it clears the pad (backup: Restore) and puts this character's layout there; later only empty slots. Runs by itself after login, new spells and form changes.",
         "Fill", function()
             local n, why = gp.Fill(true)
             root.Say(n and (n .. " spells placed on the gamepad bars.") or REASON[why] or "Nothing to do.")
@@ -2365,7 +2365,7 @@ local function BuildHomePage(page)
         for _, m in ipairs(rest) do Switch(m) end
     end
     Note(page, "All settings are saved per character, automatically. A new character starts with the settings of the last one you played. Shared by all: the flag list, vendor deposit rates and learned town spots.")
-    Note(page, "A module that is off does not start at all: no events, no hooks. Its settings stay saved. Most pages also have their module's switch next to the title.")
+    Note(page, "A module that is off does nothing after the next reload. Its settings stay saved. Most pages also have their module's switch next to the title.")
     BuildHelpPage(page)   -- the slash commands below the switches
 end
 
@@ -2615,12 +2615,18 @@ local function BuildHub()
     -- where you left it, and its size (Ctrl + mouse wheel), across reloads.
     -- Without a saved size it fits the screen.
     local pos = root.DB("MirogaUtilitiesDB", "hub")
-    local fit = type(pos.scale) == "number" and pos.scale or 1 -- saved on a bigger screen: still made to fit
-    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
-    if type(sw) == "number" and type(sh) == "number" and sw > 0 and sh > 0 then
-        fit = math.min(fit, (sw - 40) / WINDOW_W, (sh - 40) / WINDOW_H)
+    local function Fitted(v) -- never bigger than the screen
+        local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+        if type(sw) == "number" and type(sh) == "number" and sw > 40 and sh > 40 then
+            v = math.min(v, (sw - 40) / WINDOW_W, (sh - 40) / WINDOW_H)
+        end
+        return v
     end
-    f:SetScale(fit)
+    local function Resize(v)
+        pos.scale = Fitted(math.max(0.6, math.min(1.4, v)))
+        f:SetScale(pos.scale)
+    end
+    f:SetScale(Fitted(type(pos.scale) == "number" and pos.scale or 1))
     if pos.point then f:SetPoint(pos.point, UIParent, pos.relPoint, pos.x, pos.y) else f:SetPoint("CENTER") end
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
@@ -2637,8 +2643,7 @@ local function BuildHub()
     f:EnableMouseWheel(true)
     f:SetScript("OnMouseWheel", function(self, delta)
         if not IsControlKeyDown() then return end
-        pos.scale = math.max(0.6, math.min(1.4, (pos.scale or self:GetScale()) + delta * 0.05))
-        self:SetScale(pos.scale)
+        Resize(self:GetScale() + delta * 0.05)
         if self.sizeSlider then self.sizeSlider.Refresh() end
     end)
     Skin(f, 1)   -- fully opaque: nothing of the game shows through the pages
@@ -2873,9 +2878,8 @@ local function BuildHub()
     local sizeLabel = Text(side, 11, T.muted)
     sizeLabel:SetPoint("BOTTOMLEFT", 16, 10)
     sizeLabel:SetText("Size")
-    local size = FlatSlider(side, 110, 0.6, 1.4, 0.05, function() return pos.scale or f:GetScale() end, function(v)
-        pos.scale = v
-        f:SetScale(v)
+    local size = FlatSlider(side, 110, 0.6, 1.4, 0.05, function() return f:GetScale() end, function(v)
+        Resize(v)
     end, function(v) return ("%d%%"):format(v * 100 + 0.5) end)
     size:SetPoint("LEFT", sizeLabel, "RIGHT", 10, 0)
     size:SetScript("OnMouseWheel", nil)   -- the wheel scrolls the list, a slip should not resize

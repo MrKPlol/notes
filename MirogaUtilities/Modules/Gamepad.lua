@@ -428,6 +428,45 @@ local function MacroIndex(slot)
     return Look(1, numAccount or 0) or Look(base + 1, base + (numChar or 0)) or first
 end
 
+-- every macro with this name: { index, icon, body }; mixed = they are not all the same macro
+local function Macros(name)
+    local out, mixed = {}, false
+    local numAccount, numChar = GetNumMacros()
+    local base = Constants and Constants.MacroConsts and Constants.MacroConsts.MAX_ACCOUNT_MACROS or 120
+    local function Look(from, to)
+        for i = from, to do
+            local n, icon, body = GetMacroInfo(i)
+            if n == name then
+                out[#out + 1] = { i, icon, body }
+                if body ~= out[1][3] then mixed = true end
+            end
+        end
+    end
+    Look(1, numAccount or 0)
+    Look(base + 1, base + (numChar or 0))
+    return out, mixed
+end
+
+-- index, name and body of the macro on a slot, or nil when several different ones fit
+local function MacroExact(slot)
+    local name = MacroName(slot)
+    if not name then return nil end
+    local list, mixed = Macros(name)
+    local hit = list[1]
+    if mixed then
+        local tex = C_ActionBar and C_ActionBar.GetActionTexture or _G.GetActionTexture
+        local want = tex and tex(slot)
+        hit = nil
+        for _, m in ipairs(list) do
+            if m[2] == want then
+                if hit and hit[3] ~= m[3] then return nil end
+                hit = hit or m
+            end
+        end
+    end
+    if hit then return hit[1], name, hit[3] end
+end
+
 local function Sig(slot)
     if not HasAction(slot) then return nil end
     local kind, id = GetActionInfo(slot)
@@ -448,6 +487,8 @@ local function Mine(idx)
     local mark = db().placed[idx]
     if not mark or not HasAction(idx) then return false end
     local kind, id = GetActionInfo(idx)
+    -- the mark holds a macro's name: with different macros of that name it could be yours
+    if kind == "macro" and select(2, Macros(MacroName(idx))) then return false end
     return Sig(idx) == mark or (kind == "spell" and C_Spell.GetSpellName(id) == mark)
 end
 
@@ -456,7 +497,7 @@ local function Copy(src, idx)
     local want, cur = Sig(src), Sig(idx)
     local d = db()
     if cur == want then
-        d.placed[idx] = Mine(idx) and want or nil -- the same action put there by you stays yours
+        if d.placed[idx] ~= want then d.placed[idx] = Mine(idx) and want or nil end -- the same action put there by you stays yours
         return false
     end
     if cur ~= nil and cur ~= d.placed[idx] then return false end
@@ -634,12 +675,13 @@ function gp.TakeOver()
     for _, idx in ipairs(AllIndexes()) do
         if HasAction(idx) then
             local kind, id = GetActionInfo(idx)
-            if kind == "macro" then id = MacroIndex(idx) end
+            local name, body
+            if kind == "macro" then id, name, body = MacroExact(idx) end
             local mine = Mine(idx)
             -- only what RestoreBackup can put back is taken off; anything else keeps its slot,
             -- also one with an older backup still waiting
             if mine or (PICKUP[kind] and id and d.backup[idx] == nil) then
-                if not mine then d.backup[idx] = { kind, id } end
+                if not mine then d.backup[idx] = { kind, id, name, body } end
                 ClearCursor()
                 PickupAction(idx)
                 ClearCursor()
@@ -660,14 +702,24 @@ function gp.RestoreBackup()
     local d = db()
     local n, open, left, placed = 0, 0, {}, {}
     for idx, b in pairs(d.backup) do
-        local pick, before = PICKUP[b[1]], Sig(idx)
+        local pick, before, want = PICKUP[b[1]], Sig(idx), b[2]
+        if b[1] == "macro" then -- by name and text: its number changes when you add or delete macros
+            want = nil
+            for _, m in ipairs(b[3] and Macros(b[3]) or {}) do
+                if m[3] == b[4] then want = m[1]; break end
+            end
+        end
         ClearCursor()
-        if pick and (not HasAction(idx) or Mine(idx)) then pick(b[2]) end
+        if pick and want and (not HasAction(idx) or Mine(idx)) then pick(want) end
         if GetCursorInfo() then PlaceAction(idx) end
         ClearCursor()
         local kind, id = GetActionInfo(idx)
-        if kind == "macro" then id = MacroIndex(idx) end
-        if kind == b[1] and (id == b[2] or Sig(idx) ~= before) then
+        local back = want and kind == b[1] and (id == want or (kind == "spell" and Sig(idx) ~= before)) -- spell: an override has another id
+        if kind == "macro" and want then
+            local _, name, body = MacroExact(idx)
+            back = name == b[3] and body == b[4]
+        end
+        if back then
             n = n + 1
         else
             left[idx], placed[idx], open = b, d.placed[idx], open + 1
