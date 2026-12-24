@@ -96,6 +96,35 @@ local function DT()
         and type(x.GetCurrentProfileName) == "function" and type(x.GetProfile) == "function" and x or nil
 end
 
+-- parts of BigWigs that load later don't get copied by it: filled in from your own profile
+local function BossParts(bw, from)
+    for _, ns in pairs(type(bw.sv) == "table" and type(bw.sv.namespaces) == "table" and bw.sv.namespaces or {}) do
+        local pr = type(ns) == "table" and ns.profiles
+        if type(pr) == "table" and type(pr[from]) == "table" and (pr[cm.NAME] == nil or next(pr[cm.NAME]) == nil) then
+            pr[cm.NAME] = pr[cm.NAME] or {}
+            for k, v in pairs(pr[from]) do pr[cm.NAME][k] = Copy(v) end
+        end
+    end
+end
+
+-- BigWigs' big bars hang under the target frame: moved right until they clear the crossbar. Once per layout, then they are yours
+local function BossBars(bw)
+    local d, E = db(), EllesmereUIDB
+    local ns = type(bw.sv) == "table" and type(bw.sv.namespaces) == "table" and bw.sv.namespaces.BigWigs_Plugins_Bars
+    local t = type(ns) == "table" and type(ns.profiles) == "table" and ns.profiles[cm.NAME]
+    local at = type(t) == "table" and t.expPosition
+    local p = E and E.profiles and E.profiles[cm.NAME]
+    local target = p and type(p.unlockLayout) == "table" and type(p.unlockLayout.anchors) == "table" and p.unlockLayout.anchors.target
+    if d.bossBars or type(at) ~= "table" or at[5] ~= "EllesmereUIUnitFrames_Target" or type(target) ~= "table" or target.target ~= "CDM_cooldowns" then return end
+    d.bossBars = true
+    local x = math.ceil(cm.CROSSBAR_WIDTH / 2 + cm.BossGap() - target.offsetX + (tonumber(t.expWidth) or 260) / 2)
+    if (tonumber(at[3]) or 0) < x then
+        at[3] = x
+        if type(at[4]) == "number" then at[4] = math.floor(at[4] * cm.HUD + 0.5) end -- the gap to the bigger target frame
+        if type(BigWigsLoader.SendMessage) == "function" then pcall(BigWigsLoader.SendMessage, BigWigsLoader, "BigWigs_ProfileUpdate") end
+    end
+end
+
 function cm.SideOn()
     local d = db()
     d.side = d.side or {}
@@ -110,6 +139,8 @@ function cm.SideOn()
             bw:SetProfile(cm.NAME)
             if not exists then bw:CopyProfile(cur, true) end
         end
+        if me.bigwigs then BossParts(bw, me.bigwigs) end
+        BossBars(bw)
     end
     local dt = DT()
     if dt then
@@ -138,8 +169,9 @@ end
 --   * numbers and names 1.4x: 15 units go from ~10 to ~14 arcmin (comfortable reading starts at ~16)
 --   * frames, icons and the gaps between them 1.2x. 1.25x already puts the player's portrait
 --     within 5 pixels of the party frames, 1.2x leaves 9
+--   * cast bars, full aura rows and BigWigs' big bars are part of the calculation
 --   * from the bottom up: utility row, crossbar, two cooldown rows, power, player left and target right
-cm.LAYOUT_VER = 5
+cm.LAYOUT_VER = 6
 cm.HUD = 1.2
 cm.GAP = 10 -- screen pixels between the crossbar and its neighbours
 local CROSSBAR_BOTTOM, CROSSBAR_HEIGHT = 110, 202 -- the game's own place (EditModePresetLayouts.lua, MainActionBarFrame.xml)
@@ -147,7 +179,7 @@ local FONTS = {
     { "EllesmereUIChat", "chat", { "chatFontSize", "editBoxFontSize" } },
     { "EllesmereUIQuestTracker", "questTracker", { "headerFontSize", "titleFontSize", "objectiveFontSize", "customZoneFontSize" } },
 }
-local HUD = { player = true, target = true, focus = true, pet = true, targettarget = true }
+local HUD = { playerCastbar = true, targetCastbar = true, player = true, target = true, focus = true, pet = true, targettarget = true }
 local function InHUD(key) return HUD[key] or key:find("^CDM_") ~= nil or key:find("^ERB_") ~= nil or key:find("^PAB_Custom") ~= nil end
 
 -- every size, offset and text size of one settings table (not borders, percentages, counts)
@@ -176,13 +208,19 @@ local function RowHeights(bar, default)
     return w * crop, w * crop + (rows - 1) * ((bar and tonumber(bar.spacing) or 2) + low * crop)
 end
 
+local function Near(a, b) return type(a) == "number" and type(b) == "number" and math.abs(a - b) < 1 end
+
 -- what hangs under the cooldowns goes under the crossbar, or right above it when there is no room (you moved
--- the crossbar down). Returns how much of the space above the crossbar that takes.
-local function UtilityRow(an, bottom, top, height, gap)
+-- the crossbar down). memo = what was put there before: a row you moved yourself stays.
+-- Returns how much of the space above the crossbar that takes, and whether something changed.
+local function UtilityRow(an, bottom, top, height, gap, memo)
     local u = an.CDM_utility
-    if type(u) ~= "table" or u.target ~= "CDM_cooldowns" then return 0 end
+    local ours = type(u) == "table" and u.target == "SCREEN_BOTTOM" and Near(u.offsetY, memo.utility)
+    if type(u) ~= "table" or not (ours or u.target == "CDM_cooldowns") then return 0, false end
     local fits = bottom >= height + 2 * gap
-    an.CDM_utility = { target = "SCREEN_BOTTOM", side = "TOP", offsetX = 0, offsetY = fits and gap or top + gap }
+    local y = fits and gap or top + gap
+    local moved = not (ours and Near(u.offsetY, y))
+    if moved then an.CDM_utility, memo.utility = { target = "SCREEN_BOTTOM", side = "TOP", offsetX = 0, offsetY = y }, y end
     local rows, below = {}, "CDM_utility"
     for key, q in pairs(an) do
         if key ~= "CDM_utility" and type(q) == "table" and q.target == "CDM_cooldowns" and q.side == "BOTTOM" then rows[#rows + 1] = key end
@@ -192,12 +230,11 @@ local function UtilityRow(an, bottom, top, height, gap)
         an[key] = { target = below, side = "TOP", offsetX = 0, offsetY = 2 }
         below = key
     end
-    return fits and 0 or height + gap
+    return fits and 0 or height + gap, moved
 end
 
--- one position layer (the profile's own, or a spec's): offsets inside the HUD grow with it, and the
--- cooldowns, which carry player, target and power, go up until their last row clears the crossbar
-local function Place(an, pos, elems, bars, scale)
+-- offsets inside the HUD grow with it
+local function Spread(an, elems)
     for key, a in pairs(an) do
         if type(a) == "table" and InHUD(key) and type(a.target) == "string" and InHUD(a.target) then
             for _, k in ipairs({ "offsetX", "offsetY", "edgeOffX", "edgeOffY" }) do
@@ -206,26 +243,114 @@ local function Place(an, pos, elems, bars, scale)
         end
     end
     for key, e in pairs(elems or {}) do
-        if type(key) == "string" and type(e) == "table" and InHUD(key) then
+        if type(key) == "string" and type(e) == "table" and InHUD(key) and not key:find("^PAB_") then
             if type(e.w) == "number" then e.w = e.w * cm.HUD end
             if type(e.h) == "number" then e.h = e.h * cm.HUD end
         end
     end
+end
+
+-- your own aura rows over the player keep their size: full, they must not reach the party frames
+local function AuraRows(an, elems, gap)
+    local party = elems and elems.RF_PartyFrames
+    if not (type(party) == "table" and type(party.x) == "number" and type(party.w) == "number" and an.player) then return end
+    for key, a in pairs(an) do
+        local e = type(key) == "string" and key:find("^PAB_Custom") and elems[key]
+        if e and type(e.w) == "number" and type(a) == "table" and a.target == "player" and type(a.offsetX) == "number" then
+            a.offsetX = math.max(a.offsetX, party.x + party.w / 2 + gap - an.player.offsetX + e.w / 2)
+        end
+    end
+end
+
+cm.CROSSBAR_WIDTH = 656
+-- the target's target stands where the third boss casts: it goes over the target's own full aura rows instead
+local function TargetOfTarget(an, unit, gap)
+    local a = an.targettarget
+    if type(a) ~= "table" or a.target ~= "target" or type(unit) ~= "table" or not an.boss then return end
+    local high = 0
+    for _, k in ipairs({ "buff", "debuff" }) do
+        local size, count, row = tonumber(unit[k .. "Size"]), tonumber(unit["max" .. (k == "buff" and "Buffs" or "Debuffs")]), tonumber(unit[k .. "MaxPerRow"])
+        if tostring(unit[k .. "Anchor"]):find("^top") and size and count and row and row > 0 then
+            high = math.max(high, math.ceil(count / row) * (size + 1))
+        end
+    end
+    an.targettarget = { target = "target", side = "TOP", offsetX = 0, offsetY = high + gap }
+end
+
+local function ScreenGap(scale)
     local _, screen = GetPhysicalScreenSize()
-    local gap = cm.GAP * 768 / (screen * scale)
+    return cm.GAP * 768 / (screen * scale)
+end
+
+-- the cooldowns, which carry player, target and power, go up until their last row clears the crossbar.
+-- Works again after a change of scale, screen or crossbar: only what is still where this put it moves.
+local function Fit(an, pos, bars, scale, memo)
+    local gap = ScreenGap(scale)
     local bar = _G.GamepadMainActionBarFrame
     local bottom, top = bar and bar.GetBottom and bar:GetBottom(), bar and bar.GetTop and bar:GetTop()
     if type(bottom) ~= "number" or type(top) ~= "number" then bottom, top = CROSSBAR_BOTTOM, CROSSBAR_BOTTOM + CROSSBAR_HEIGHT end
     local _, utility = RowHeights(bars[2], 36)
-    top = top + UtilityRow(an, bottom, top, utility, gap)
+    local taken, moved = UtilityRow(an, bottom, top, utility, gap, memo)
     local cd = type(pos) == "table" and pos.cooldowns
     if type(cd) == "table" and type(cd.y) == "number" and (cd.point == "CENTER" or cd.point == "TOP") and not an.CDM_cooldowns then
         local row, all = RowHeights(bars[1], 42)
         -- kept as the top edge: EllesmereUI lets this bar grow down from it, a second row never moves the block
         local edge = cd.y + (cd.point == "CENTER" and row / 2 or 0)
-        cd.point, cd.y = "TOP", math.max(edge, top + gap + all - 768 / scale / 2)
+        memo.from = memo.from or edge -- the desktop's
+        if memo.edge == nil or Near(edge, memo.edge) then
+            local want = math.max(memo.from, top + taken + gap + all - 768 / scale / 2)
+            if not Near(edge, want) or cd.point ~= "TOP" then
+                cd.point, cd.y, moved = "TOP", want, true
+            end
+            memo.edge = cd.y
+        end
+    end
+    return moved
+end
+
+local function Bars(p)
+    local cdm = type(p.addons) == "table" and p.addons.EllesmereUICooldownManager
+    return type(cdm) == "table" and type(cdm.cdmBars) == "table" and (cdm.cdmBars.bars or cdm.cdmBars) or {}, type(cdm) == "table" and cdm.cdmBarPositions
+end
+
+-- every position layer of a profile: its own, the baseline, one per spec. fn(anchors, positions, elems, key)
+local function Layers(p, fn)
+    local _, pos = Bars(p)
+    local main = type(p.unlockLayout) == "table" and p.unlockLayout.anchors
+    local so = type(p.specUnlockOverrides) == "table" and p.specUnlockOverrides or {}
+    local base = type(so.baselineLayout) == "table" and so.baselineLayout or {}
+    if type(main) == "table" then fn(main, pos, nil, "main", base.elems) end
+    if type(base.anchors) == "table" and base.anchors ~= main then fn(base.anchors, base.cdmPos, base.elems, "base", base.elems) end
+    for id, l in pairs(type(so.layouts) == "table" and so.layouts or {}) do
+        if type(l) == "table" and type(l.anchors) == "table" then fn(l.anchors, l.cdmPos, l.elems, "spec" .. tostring(id), l.elems or base.elems) end
     end
 end
+
+-- the layer that is live right now (EllesmereUI swaps them with the spec): its key in Layers
+local function LiveLayer(p)
+    local so = type(p.specUnlockOverrides) == "table" and p.specUnlockOverrides or {}
+    return so.active and "spec" .. tostring(so.active) or "base"
+end
+
+local function FitAll(p, memos, scale)
+    local bars, moved, live, copy = Bars(p), false, LiveLayer(p), nil
+    local went
+    Layers(p, function(an, pos, _, key)
+        local memo = memos[key] or {}
+        if key == "main" then -- the live copy of a layer: starts from what is known about that layer
+            memo = Copy(memos[live]) or {}
+            copy = memo
+        else memos[key] = memo end
+        local did = Fit(an, pos, bars, scale, memo)
+        moved = moved or did
+        if key == "main" then went = did end
+    end)
+    if copy and (went or memos[live] == nil or memos[live].edge == nil) then memos[live] = copy end
+    return moved
+end
+
+local function Scale() return EllesmereUIDB and tonumber(EllesmereUIDB.ppUIScale) or cm.SCALE end
+function cm.BossGap() return ScreenGap(Scale()) end
 
 function cm.Layout(p)
     local a = p.addons or {}
@@ -240,20 +365,79 @@ function cm.Layout(p)
     local main = type(p.unlockLayout) == "table" and p.unlockLayout.anchors
     -- only a layout built around the cooldowns can be calculated this way; any other stays the desktop's
     if type(main) ~= "table" or type(main.player) ~= "table" or main.player.target ~= "CDM_cooldowns" then return end
-    local cdm, rb, uf = a.EllesmereUICooldownManager, a.EllesmereUIResourceBars, a.EllesmereUIUnitFrames
-    local bars = type(cdm) == "table" and type(cdm.cdmBars) == "table" and (cdm.cdmBars.bars or cdm.cdmBars) or {}
-    for _, b in pairs(bars) do if type(b) == "table" and not b.isGhostBar then Grow(b) end end
+    local rb, uf = a.EllesmereUIResourceBars, a.EllesmereUIUnitFrames
+    for _, b in pairs(Bars(p)) do if type(b) == "table" and not b.isGhostBar then Grow(b) end end
     for _, k in ipairs({ "primary", "secondary", "health", "castBar", "swingTimer" }) do Grow(type(rb) == "table" and rb[k]) end
     for _, k in ipairs({ "player", "target", "focus", "pet", "totPet", "targettarget" }) do Grow(type(uf) == "table" and uf[k]) end
-    local E = EllesmereUIDB
-    local scale = E and tonumber(E.ppUIScale) or cm.SCALE
-    Place(main, type(cdm) == "table" and cdm.cdmBarPositions, nil, bars, scale)
-    local so = type(p.specUnlockOverrides) == "table" and p.specUnlockOverrides or {}
-    local layers = { so.baselineLayout }
-    for _, l in pairs(type(so.layouts) == "table" and so.layouts or {}) do layers[#layers + 1] = l end
-    for _, l in pairs(layers) do
-        if type(l) == "table" and type(l.anchors) == "table" and l.anchors ~= main then Place(l.anchors, l.cdmPos, l.elems, bars, scale) end
+    local scale, memos = Scale(), {}
+    Layers(p, function(an, _, elems, _, sizes)
+        Spread(an, elems)
+        AuraRows(an, sizes, ScreenGap(scale))
+        TargetOfTarget(an, type(uf) == "table" and uf.target, ScreenGap(scale))
+    end)
+    FitAll(p, memos, scale)
+    db().auto = memos
+end
+
+-- your own changes on the Claw profile: what differs from the profile as it was made. Positions and
+-- anchors count as one piece, everything else value by value.
+local function Same(a, b)
+    if type(a) ~= type(b) then return false end
+    if type(a) == "number" then return math.abs(a - b) < 0.02 end
+    if type(a) ~= "table" then return a == b end
+    for k, v in pairs(a) do if not Same(v, b[k]) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+local function Piece(t) return type(t) == "table" and (type(t.target) == "string" or type(t.point) == "string") end
+local function Carry(made, old, new)
+    local n = 0
+    for k, o in pairs(old) do
+        local m = made[k]
+        if Piece(o) then
+            if not Same(m, o) then new[k] = Copy(o); n = n + 1 end
+        elseif type(o) == "table" then
+            if type(m) == "table" and type(new[k]) == "table" then n = n + Carry(m, o, new[k]) end
+        elseif m ~= nil and not Same(m, o) then new[k] = o; n = n + 1 end
     end
+    return n
+end
+-- the parts of a profile the layout touches or you would tune. Positions come from one layer; those of
+-- anchored bars follow their anchor. Sizes only from the live layer: EllesmereUI changes them with the spec
+local function Tuned(p, layer)
+    local a, bars, an, pos = p.addons or {}, Bars(p), nil, nil
+    local live = LiveLayer(p) == layer
+    Layers(p, function(anchors, positions, _, key)
+        if key == (live and "main" or layer) then an, pos = anchors, positions end
+    end)
+    local free = {}
+    for k, v in pairs(pos or {}) do if (an or {})["CDM_" .. tostring(k)] == nil then free[k] = v end end
+    return { anchors = an or {}, pos = free, bars = live and bars or nil, units = live and a.EllesmereUIUnitFrames or nil,
+        power = live and a.EllesmereUIResourceBars or nil,
+        chat = (a.EllesmereUIChat or {}).chat, quests = (a.EllesmereUIQuestTracker or {}).questTracker }
+end
+-- a few seconds after it was made, when EllesmereUI has settled it
+function cm.Remember()
+    local d, D = db(), EllesmereUIDB
+    if not d.unsettled or D.activeProfile ~= cm.NAME then return end
+    local p = D.profiles[cm.NAME]
+    d.made, d.unsettled = Copy(Tuned(p, LiveLayer(p))), nil
+    d.made.layer = LiveLayer(p)
+end
+-- from the old Claw profile onto the new one; returns how many
+function cm.CarryOver(old, new)
+    local made = db().made
+    if type(made) ~= "table" then return nil end
+    local from, to = Tuned(old, made.layer), Tuned(new, made.layer)
+    local n = Carry(made, from, to)
+    -- the same layer is stored twice while it is live
+    Layers(new, function(an, pos, _, key)
+        if key == made.layer or key == "main" and LiveLayer(new) == made.layer then
+            for k, v in pairs(to.anchors) do if not Same(made.anchors[k], from.anchors[k]) then an[k] = Copy(v) end end
+            for k, v in pairs(to.pos) do if pos and not Same(made.pos[k], from.pos[k]) then pos[k] = Copy(v) end end
+        end
+    end)
+    return n
 end
 
 -- tooltips and quest texts: bigger only while the Claw profile is live.
@@ -303,6 +487,7 @@ end
 local CHECK = { { "Crossbar", "GamepadMainActionBarFrame" }, { "Cooldowns", "ECME_CDMBar_cooldowns" }, { "Utility", "ECME_CDMBar_utility" },
     { "Buffs", "ECME_CDMBar_buffs" }, { "Power", "ERB_PrimaryBar" }, { "Player", "EllesmereUIUnitFrames_Player" }, { "Target", "EllesmereUIUnitFrames_Target" },
     { "Focus", "EllesmereUIUnitFrames_Focus" }, { "Pet", "EllesmereUIUnitFrames_Pet" }, { "Boss", "EllesmereUIUnitFrames_Boss1" },
+    { "Target of target", "EllesmereUIUnitFrames_TargetTarget" },
     { "Chat", "ChatFrame1" }, { "Minimap", "Minimap" } }
 function cm.Conflicts()
     local sw = GetPhysicalScreenSize()
@@ -349,6 +534,7 @@ function cm.On()
     local function Fail()
         if old and D.profiles[old] and not D.profiles[cm.NAME] then pcall(E.RenameProfile, old, cm.NAME) end
         d.layout = nil
+        if old and D.profiles[old] then d.made = nil end -- the next try's "old" is only the half copy
         if D.activeProfile == cm.NAME and source and D.profiles[source] and fresh then pcall(E.SwitchProfile, source) end
         if fresh then d.desktop = nil
         elseif D.profiles[cm.NAME] and D.activeProfile ~= cm.NAME and not (old and D.profiles[old]) then pcall(E.SwitchProfile, cm.NAME) end
@@ -383,6 +569,14 @@ function cm.On()
         end
         cm.Layout(p)
         d.layout = cm.LAYOUT_VER
+        if created then
+            local kept = old and cm.CarryOver(D.profiles[old], p)
+            d.made, d.unsettled, d.bossBars = nil, true, nil
+            C_Timer.After(8, cm.Remember)
+            if old then
+                root.Say("Claw mode: new layout. " .. (kept and kept .. " changes of your own carried over, the" or "The") .. " old profile stays as \"" .. old .. "\".")
+            end
+        end
     end
     -- every class, so EUI's own login resolve keeps the Claw profile
     D.specProfiles = D.specProfiles or {}
@@ -421,6 +615,49 @@ function cm.Off()
     return true
 end
 
+-- scale, screen, crossbar or spec changed: calculated again. EllesmereUI keeps what is live, so the
+-- profile is only edited while the desktop one is on for a moment, and only if something has to move.
+function cm.Refit()
+    local d, E, D = db(), EllesmereUI, EllesmereUIDB
+    if not (Ready() and d.desktop and d.auto and D.activeProfile == cm.NAME) then return false end
+    if InCombatLockdown() then
+        waiting = waiting or "fit"
+        f:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return false
+    end
+    local p, source, scale = D.profiles[cm.NAME], d.desktop.active, Scale()
+    local cdm = type(p.addons) == "table" and p.addons.EllesmereUICooldownManager
+    local try = { unlockLayout = Copy(p.unlockLayout), specUnlockOverrides = Copy(p.specUnlockOverrides), addons = { EllesmereUICooldownManager = Copy(cdm) } }
+    if not (source and source ~= cm.NAME and D.profiles[source]) or not FitAll(try, Copy(d.auto), scale) then return false end
+    local spec = Copy(D.specProfiles)
+    E.SwitchProfile(source)
+    p = D.profiles[cm.NAME]
+    local layer = type(d.made) == "table" and d.made.layer
+    local before = layer and Copy(Tuned(p, layer))
+    FitAll(p, d.auto, scale)
+    if layer then -- moved by this, not by you
+        local now = Tuned(p, layer)
+        for _, part in ipairs({ "anchors", "pos" }) do
+            for k, v in pairs(now[part]) do
+                if not Same(before[part][k], v) and type(d.made[part]) == "table" then d.made[part][k] = Copy(v) end
+            end
+        end
+    end
+    E.SwitchProfile(cm.NAME)
+    D.specProfiles = spec
+    return true
+end
+
+local checking
+local function Recheck()
+    if checking then return end
+    checking = true
+    C_Timer.After(1, function()
+        checking = false
+        if cm.Active() then cm.Refit(); cm.Conflicts() end
+    end)
+end
+
 function cm.Active() return db().desktop ~= nil end
 
 local function Follow(padOn) if padOn then cm.On() else cm.Off() end end
@@ -430,24 +667,35 @@ f:SetScript("OnEvent", function(self, event)
     if event == "PLAYER_LOGIN" then
         if root.Off("ClawMode", self) then return end
         C_Timer.After(1, function()
-            if not Ready() then return end
+            if not Ready() then
+                if root.Gamepad and root.Gamepad.PadOn() then
+                    root.Say(type(EllesmereUI) ~= "table" and "Claw mode needs EllesmereUI, and it is not loaded. Nothing was changed."
+                        or "Claw mode: this EllesmereUI version lacks functions it needs. Update EllesmereUI. Nothing was changed.")
+                end
+                return
+            end
+            pcall(f.RegisterEvent, f, "PLAYER_SPECIALIZATION_CHANGED")
             f:RegisterEvent("UI_SCALE_CHANGED")
             f:RegisterEvent("DISPLAY_SIZE_CHANGED")
             f:RegisterEvent("PLAYER_LOGOUT") -- also on /reload: the probe of the final layout is saved
             EllesmereUI.WatchPad(cm, Follow)
             Follow(EllesmereUI.PadModeOn())
             C_Timer.After(8, function()
-                if EllesmereUIDB.activeProfile == cm.NAME and not InCombatLockdown() then pcall(cm.Probe) end
+                if EllesmereUIDB.activeProfile == cm.NAME and not InCombatLockdown() then
+                    cm.Remember()
+                    cm.Refit()
+                    pcall(cm.Probe)
+                end
             end)
         end)
     elseif event == "PLAYER_LOGOUT" then
         if EllesmereUIDB and EllesmereUIDB.activeProfile == cm.NAME then pcall(cm.Probe) end
-    elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
-        C_Timer.After(1, function() if cm.Active() then cm.Conflicts() end end)
+    elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" or event == "PLAYER_SPECIALIZATION_CHANGED" then
+        Recheck()
     elseif event == "PLAYER_REGEN_ENABLED" then
         self:UnregisterEvent("PLAYER_REGEN_ENABLED")
         local w = waiting
         waiting = nil
-        if w == "on" then cm.On() elseif w == "off" then cm.Off() end
+        if w == "on" then cm.On() elseif w == "off" then cm.Off() elseif w == "fit" then Recheck() end
     end
 end)

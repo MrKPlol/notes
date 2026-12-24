@@ -297,8 +297,20 @@ function gp.Layout(class, book)
             break
         end
     end
+    if db().fight == "GROUP" then slots.RT_X, slots.RT_D = slots.RT_D, slots.RT_X end -- groups: the area spell on the second best button
     return slots, base
 end
+
+-- what the class layout's buttons are for
+local ROLE = { RT_A = "rotation", RT_X = "rotation", RT_B = "rotation", RT_Y = "rotation", RT_L = "rotation", RT_R = "rotation",
+    RT_U = "short cooldown", RT_D = "area", LT_X = "interrupt", LT_Y = "taunt or threat", LT_B = "crowd control", LT_A = "movement",
+    LT_U = "defensive", LT_D = "self heal", LT_L = "slow", LT_R = "escape" }
+local function RoleOf(key)
+    if db().fight == "GROUP" then key = key == "RT_X" and "RT_D" or key == "RT_D" and "RT_X" or key end
+    return ROLE[key] or key:find("^LR_") and "big cooldown or help" or "form, stance or aura"
+end
+-- forms whose layout has an area spell on d-pad down
+local AREA_FORM = { bear = true, battle = true, berserker = true, defensive = true }
 
 -- what this character's gamepad storage already holds: spell names (no duplicates)
 local function Present(indexes)
@@ -585,7 +597,7 @@ local function Assign(list, wants, keys, slotOf, orderFor, at, keep)
         if Free(idx) then
             for _, id in ipairs(type(k) == "string" and wants[k] or {}) do
                 local e = bySpell[C_Spell.GetSpellName(id) or ""]
-                if e and not e.idx then Put(e, idx, "class plan"); break end
+                if e and not e.idx then Put(e, idx, RoleOf(k)); break end
             end
         end
     end
@@ -661,6 +673,9 @@ function gp.Plan()
         Doubles(own)
         local wants = {}
         local layout = form and base.stances and base.stances[form[2] or ""]
+        if type(layout) == "table" and db().fight == "GROUP" and AREA_FORM[form[2]] then
+            layout = setmetatable({ X = layout.D, D = layout.X }, { __index = layout })
+        end
         for k in pairs(STANCE) do wants["RT_" .. k] = type(layout) == "table" and layout[k] or layout ~= false and slots["RT_" .. k] or nil end
         if form then
             for i = 0, 7 do use[#use + 1] = form[1] + i end
@@ -696,7 +711,7 @@ local ORDER = { "RT_A", "RT_X", "RT_B", "RT_Y", "RT_D", "RT_L", "RT_R", "RT_U",
 local STANCE_ORDER = { "A", "X", "B", "Y", "D", "L", "R", "U" }
 
 -- the game's Gamepad interface is on: only then something happens by itself
-local function PadOn()
+function gp.PadOn()
     local style, types = C_InputInterfaceStyle, Enum.InputDeviceInterfaceType
     return style ~= nil and types ~= nil and style.GetCurrentStyle() == types.Gamepad
 end
@@ -728,7 +743,7 @@ function gp.Fill(force, clear)
     if not g then return nil, "nogamepad" end
     local d = db()
     if d.restored and not force then return nil, "restored" end
-    if not force and not PadOn() then return nil, "nopad" end
+    if not force and not gp.PadOn() then return nil, "nopad" end
     if GetCursorInfo() then forced, wipe = force, clear; gp.Soon(); return nil, "cursor" end -- you are dragging something: later
     -- empty keyboard bars (new character, still loading): nothing is taken off the pad for them
     if not d.classLayout and not gp.Plan() then return nil, "empty" end
@@ -900,7 +915,34 @@ local function Where(e)
     return "?"
 end
 
--- the plan as text, nothing is written: button, action, key, why. What can't go comes last.
+-- where on the keyboard an entry sits
+local function Source(e)
+    local bar, button = math.floor(e.order / 100), e.order % 100
+    if e.form then bar, button = "form bar", e.order % 1000 else bar = "bar " .. bar end
+    return (e.key or "no key") .. ", " .. bar .. " button " .. button
+end
+
+-- spells of the class layout you know but have on no keyboard bar: { "Kick (interrupt)" }
+local function Missing(list)
+    local _, class = UnitClass("player")
+    local book, out, have = SpellBook(), {}, {}
+    for _, e in ipairs(list) do if e.spell then have[e.spell] = true end end
+    local slots = gp.Layout(class, book) or NONE
+    for _, key in ipairs(ORDER) do
+        local first, there
+        for _, id in ipairs(ROLE[key] and slots[key] or NONE) do
+            local name = Known(book, id)
+            first, there = first or name, there or name and have[name]
+        end
+        if first and not there then
+            have[first] = true
+            out[#out + 1] = first .. " (" .. RoleOf(key) .. ")"
+        end
+    end
+    return out
+end
+
+-- the plan as text, nothing is written: button, action, key and bar, why. What can't go comes last.
 function gp.Describe()
     local out, open = {}, {}
     local at, list = nil, nil
@@ -914,7 +956,7 @@ function gp.Describe()
             return a.order < b.order
         end)
         for _, e in ipairs(list) do
-            local what = (ActionName(e.slot) or "?") .. " (" .. (e.key or "no key") .. ")"
+            local what = (ActionName(e.slot) or "?") .. " (" .. Source(e) .. ")"
             if e.tricky then what = what .. " [macro with conditions]" end
             if e.idx then
                 local state = e.yours and "yours" or Sig(e.idx) == e.sig and "on the pad" or "planned"
@@ -924,6 +966,7 @@ function gp.Describe()
             end
         end
         for _, l in ipairs(open) do out[#out + 1] = l end
+        for _, l in ipairs(Missing(list)) do out[#out + 1] = "Not on your keyboard bars: " .. l end
         return out
     end
     if not db().classLayout then return {} end

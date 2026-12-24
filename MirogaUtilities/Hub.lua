@@ -2143,7 +2143,7 @@ local function BuildGamepadPage(page)
         class = "No layout for this class yet." }
     Section(page, "Gamepad layout")
     local function Say(n, why) root.Say(n and (n .. " actions placed on the gamepad bars.") or REASON[why] or "Nothing to do.") end
-    ButtonRow(page, "Preview", "The whole plan in the chat, nothing is changed: button, action, your key, why it goes there, and what finds no place.", "Show", function()
+    ButtonRow(page, "Preview", "The whole plan in the chat, nothing is changed: button, action, your key and bar, what the button is for, what finds no place, and which known spells are on no keyboard bar.", "Show", function()
         local lines = gp.Describe()
         root.Say(#lines > 0 and "Gamepad plan:" or REASON.empty)
         for _, l in ipairs(lines) do root.Chat("   " .. l) end
@@ -2155,6 +2155,9 @@ local function BuildGamepadPage(page)
     MenuRow(page, "Role", "Which spells get the best buttons. Automatic goes by your talents; low levels can't be told apart, choose there.",
         { { value = "", text = "Automatic" }, { value = "TANK", text = "Tank" }, { value = "DAMAGE", text = "Damage" }, { value = "HEAL", text = "Healer" } },
         function() return gp.Get("role") or "" end, function(v) gp.Set("role", v ~= "" and v or nil) end)
+    MenuRow(page, "Fight", "Groups: your area spell goes on RT + X, the single-target spell from there on RT + d-pad down. Also in bear form and warrior stances.",
+        { { value = "", text = "Single target" }, { value = "GROUP", text = "Groups" } },
+        function() return gp.Get("fight") or "" end, function(v) gp.Set("fight", v ~= "" and v or nil) end)
     ToggleRow(page, "Class layout without keyboard bars", "Only while your keyboard bars are empty: fills the pad from the spell book.",
         function() return gp.Get("classLayout") end, function(v) gp.Set("classLayout", v or nil) end)
     ButtonRow(page, "Take mine back", "Empties only the slots this module filled and you did not change since.", "Remove", function()

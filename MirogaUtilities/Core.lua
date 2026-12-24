@@ -106,7 +106,7 @@ root.CHAR_SHARED = { KPFlagPlatesDB = { "entries", "imported" }, MirogaVendorDB 
 
 -- what belongs to one character only: a new character gets your settings, but not the
 -- last one's gamepad backup, worn gear, done weeklies or roll history
-root.CHAR_OWN = { gamepad = { "backup", "placed", "takenOver", "mirrorVer", "rtMap", "restored", "planVer", "forms", "role" }, mountGear = { "own", "worn" },
+root.CHAR_OWN = { gamepad = { "backup", "placed", "takenOver", "mirrorVer", "rtMap", "restored", "planVer", "forms", "role", "fight" }, mountGear = { "own", "worn" },
     pvp = { "done" }, rollList = { "run" } }
 
 local DeepCopy = root.DeepCopy   -- DB.lua
