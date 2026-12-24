@@ -688,7 +688,8 @@ end
 function wg.RepPinDone(id)
     if wg.pinFor and wg.pinFor == id then
         wg.pinFor = nil
-        if C_Map and C_Map.ClearUserWaypoint then C_Map.ClearUserWaypoint() end
+        local g = Giver(REP_BY_ID[id])
+        root.ClearPin(g[1], g[2] / 100, g[3] / 100)
     end
 end
 

@@ -133,6 +133,15 @@ watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
 watcher:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
 watcher:RegisterEvent("SPELLS_CHANGED")
 watcher:SetScript("OnEvent", function(self)
-    if root and root.Off and root.Off("Powershift", self) then return end
+    if root and root.Off and root.Off("Powershift", self) then
+        -- off means off: a key still bound to the buttons does nothing
+        if not InCombatLockdown() then
+            for _, b in ipairs({ catButton, bearButton, travelButton }) do
+                b:SetAttribute("type", nil)
+                b:SetAttribute("typerelease", nil)
+            end
+        end
+        return
+    end
     UpdateBearSpell()
 end)

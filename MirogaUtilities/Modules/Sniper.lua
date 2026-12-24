@@ -92,9 +92,10 @@ function sn.MarketValue(rows, history, today, pct)
         for _, r in ipairs(rows) do if r.unit > floor then above[#above + 1] = r end end
         lad, units = sn.LadderValue(above)
     end
+    local noBait = lad ~= nil -- units: already without the bait
     if not lad then lad, units = sn.LadderValue(rows) end
     local market = (hist and lad) and math.min(hist, lad) or hist or lad
-    return market, { hist = hist, days = days, ladder = lad, units = units }
+    return market, { hist = hist, days = days, ladder = lad, units = units, noBait = noBait }
 end
 
 -- the bait: every tier at or under the limit, cheapest first. skip(r) leaves out tiers
@@ -130,7 +131,7 @@ function sn.Score(info, cluster, market)
         s = s + (ratio >= 0.5 and 30 * ratio or 0)
         why[#why + 1] = ratio >= 0.8 and "history and AH agree" or "history and AH differ"
     end
-    local liquid = (info.units or 0) - (cluster and cluster.qty or 0)
+    local liquid = math.max(0, (info.units or 0) - (cluster and not info.noBait and cluster.qty or 0))
     s = s + 20 * math.min(liquid, 100) / 100
     why[#why + 1] = liquid >= 100 and (liquid .. " units at market") or ("|cffff9933only " .. liquid .. " units at market|r")
     if cluster and market and cluster.avg <= market * 0.3 then s = s + 10 end
@@ -326,6 +327,12 @@ local function Evaluate(itemID)
     l.score, l.why = sn.Score(l.info, l.cluster, l.market)
 end
 
+-- a changed limit counts for the prices already read too
+function sn.Reevaluate()
+    for id in pairs(sn.live) do Evaluate(id) end
+    if Refresh then Refresh() end
+end
+
 local function ReadLadder(itemID)
     local rows = {}
     for i = 1, C_AuctionHouse.GetNumCommoditySearchResults(itemID) do
@@ -435,6 +442,7 @@ end
 
 sn.state = "IDLE"
 local holdUntil = 0
+local spent = 0 -- quoted gold of this session's own purchases
 local function MinUnit() return C_AuctionHouse.SupportsCopperValues() and 1 or 100 end
 
 -- result: shown on the item's buy button for a moment ("ok" green, else red)
@@ -501,6 +509,7 @@ function sn.Best()
 end
 -- quiet: the key is meant to be pressed again and again; no bait or busy -> nothing, no chat line
 function sn.BuyBest(quiet)
+    if quiet and scan.paused then return end -- LIVE off: no key buys
     local best = sn.Best()
     if best then sn.BuyClick(best) elseif not quiet then root.Say("Sniper: no bait to buy right now.") end
 end
@@ -522,7 +531,7 @@ function sn.ArmAnyKey(on)
         catcher:SetPropagateKeyboardInput(true)
         catcher:SetScript("OnKeyDown", function(_, key)
             if SKIP_KEYS[key] or GetCurrentKeyBoardFocus() then return end
-            if db().mode == "any" then sn.BuyBest(true) end
+            if db().mode == "any" and sn.WindowShown() then sn.BuyBest(true) end
         end)
     end
     if catcher then catcher:SetShown(on and true or false) end
@@ -537,7 +546,7 @@ local function OnQuote(unit, total)
         scan.first = buy.itemID
         return Done("not bought - " .. why .. ".", "fail", "cancelled")
     end
-    buy.total, buy.moneyBefore, sn.state = total, GetMoney(), "PENDING"
+    buy.total, buy.moneyBefore, buy.spentBefore, sn.state = total, GetMoney(), spent, "PENDING"
     buy.quoteMs = math.floor((Now() - buy.sentAt) * 1000)
     local token = buy
     C_Timer.After(sn.BUY_WAIT, function()
@@ -560,12 +569,14 @@ local function OnBought()
     if db().today.day ~= day then db().today = { day = day, total = 0 } end
     db().today.total = db().today.total + b.total
     scan.first = b.itemID
-    -- the gold actually taken, against the quote
+    spent = spent + b.total
+    -- the gold actually taken, against the quotes: this one and any bought right after it
     C_Timer.After(2, function()
         local taken = b.moneyBefore - GetMoney()
-        if taken > b.total then
+        local quoted = spent - b.spentBefore + (buy and sn.state == "PENDING" and buy.total or 0)
+        if taken > quoted then
             db().locked = true
-            root.Say(("|cffff3030Sniper: %s taken for a quote of %s - buying is locked.|r"):format(root.Money(taken), root.Money(b.total)))
+            root.Say(("|cffff3030Sniper: %s taken for a quote of %s - buying is locked.|r"):format(root.Money(taken), root.Money(quoted)))
         end
     end)
     Done(("bought %dx %s for %s (%s each)."):format(b.qty, C_Item.GetItemNameByID(b.itemID) or ("item " .. b.itemID),
@@ -587,6 +598,7 @@ end
 -- the window, beside the auction house (movable; remembers where you put it)
 
 local win
+function sn.WindowShown() return win and win:IsShown() or false end
 local watchRows, candRows, boughtRows = {}, {}, {}
 local candOffset, boughtOffset = 0, 0
 local CAND_MAX, BOUGHT_ROWS = 16, 5

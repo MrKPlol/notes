@@ -134,7 +134,9 @@ bq.PAUSE = {
         end,
         off = function(saved)
             EasyMarksForeverDB.enabled = saved.enabled
-            for w, fn in pairs(saved.wheels) do w:SetScript("OnUpdate", fn) end
+            for w, fn in pairs(saved.wheels) do
+                if not w:GetScript("OnUpdate") then w:SetScript("OnUpdate", fn) end
+            end
         end,
     },
     -- an Ace addon whose OnEnable can't run twice (Disable/Enable breaks it): AceEvent looks
@@ -151,7 +153,10 @@ bq.PAUSE = {
             return next(saved) and saved
         end,
         off = function(saved)
-            for name, fn in pairs(saved) do _G.Attune[name] = fn end
+            -- a handler replaced meanwhile is newer than ours
+            for name, fn in pairs(saved) do
+                if _G.Attune[name] == Noop then _G.Attune[name] = fn end
+            end
         end,
     },
     -- no switch: its named frames lose their scripts (events still arrive, nothing runs)
@@ -171,8 +176,8 @@ bq.PAUSE = {
         end,
         off = function(saved)
             for f, s in pairs(saved) do
-                f:SetScript("OnEvent", s[1])
-                f:SetScript("OnUpdate", s[2])
+                if not f:GetScript("OnEvent") then f:SetScript("OnEvent", s[1]) end
+                if not f:GetScript("OnUpdate") then f:SetScript("OnUpdate", s[2]) end
                 f:SetShown(s[3])
             end
         end,
@@ -221,7 +226,11 @@ end
 function bq.Set(key, value)
     if not bq.db then return end
     bq.db[key] = value
-    if key == "bigwigs" then bq.SyncBigWigs() end
+    if key == "bigwigs" then
+        local profile = _G.BigWigsLoader and BigWigsLoader.db and BigWigsLoader.db.profile
+        if not value and type(profile) == "table" then profile.showZoneMessages = true end -- BigWigs' default
+        bq.SyncBigWigs()
+    end
     bq.Evaluate()
 end
 

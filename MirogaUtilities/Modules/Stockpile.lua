@@ -383,25 +383,26 @@ function sp.ToggleMouse()
         root.Say("Point at an item and press the key again.")
         return
     end
+    if not sp.db then return root.Say("Vendor coin & stockpile is off. Turn it on in /mu > Home.") end
     local held = sp.Toggle(link)
     root.Say(link .. (held and " |cff40ff60held|r: no vendor coin, on the snipe list." or " no longer held."))
 end
 MirogaUtilities_ToggleHold = sp.ToggleMouse
 BINDING_NAME_MIROGA_HOLD = "Stockpile: hold / release item under mouse"
 
--- "12.5" or "12g50s" or "1g 2s 3c" -> copper
+-- "12.5", "12,5g", "12g50s" or "1g 2s 3c" -> copper; anything unclear -> nil
 function sp.ParseMoney(text)
-    text = strlower(strtrim(text or ""))
+    text = strlower(strtrim(text or "")):gsub(",", ".")
     if text == "" then return nil end
     local plain = tonumber(text)
     if plain then return math.floor(plain * 10000 + 0.5) end
+    if text:gsub("[%d%.]+%s*[gsc]", ""):find("%S") then return nil end
     local total, found = 0, false
     for number, unit in text:gmatch("([%d%.]+)%s*([gsc])") do
         local n = tonumber(number)
-        if n then
-            found = true
-            total = total + n * (unit == "g" and 10000 or unit == "s" and 100 or 1)
-        end
+        if not n then return nil end
+        found = true
+        total = total + n * (unit == "g" and 10000 or unit == "s" and 100 or 1)
     end
     return found and math.floor(total + 0.5) or nil
 end

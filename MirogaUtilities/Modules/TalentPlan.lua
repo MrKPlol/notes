@@ -229,7 +229,7 @@ function tp.Refresh()
     Badges(frame, spec, config)
     local node, rank = tp.Next(spec, config)
     if not node then
-        ui.hint:SetText("|cff40ff40Plan done.|r")
+        ui.hint:SetText("|cff40ff40Plan done.|r" .. (C_Traits.ConfigHasStagedChanges(config) and "   |cff40ff40Click Apply Changes.|r" or ""))
         return
     end
     local name, max = tp.TalentName(config, node)
@@ -272,6 +272,7 @@ local function Hook(frame)
             if e ~= "TRAIT_TREE_CURRENCY_INFO_UPDATED" then f:UnregisterEvent(e) end
         end
         if ui then ui.glow:Hide() end
+        tp.Closed()
     end)
     if frame:IsVisible() then frame:GetScript("OnShow")(frame) end
 end
@@ -303,6 +304,9 @@ local function StageClosed(force)
     end
     lastFree = free
 end
+
+-- the window closed: count from what is free now, so the next level's point is noticed
+function tp.Closed() lastFree = Config() and Unspent(Config()) or nil end
 
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:SetScript("OnEvent", function(self, event, arg)

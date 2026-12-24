@@ -18,6 +18,11 @@ mh.filled = 0       -- recipients filled this session (hub status)
 
 local function Lower(s) return type(s) == "string" and strlower(strtrim(s)) or "" end
 local function First(s) return (Lower(s):match("^(%S+)")) or "" end
+-- the same character; by first name only when one side has no surname
+local function Same(x, y)
+    x, y = Lower(x), Lower(y)
+    return x == y or (First(x) == First(y) and (x == First(x) or y == First(y)))
+end
 
 -- the pair partner of `me`, or nil when `me` is in no pair
 function mh.Partner(me, a, b)
@@ -25,22 +30,15 @@ function mh.Partner(me, a, b)
     if me == "" or a == "" or b == "" then return nil end
     if me == Lower(a) then return b end
     if me == Lower(b) then return a end
-    -- UnitName may come without the surname, the setting with it (or the other way)
-    if First(me) == First(a) then return b end
-    if First(me) == First(b) then return a end
-end
-
-function mh.MyName()
-    local name = UnitName and UnitName("player")
-    if issecretvalue and issecretvalue(name) then return nil end
-    return name
+    if Same(me, a) then return b end
+    if Same(me, b) then return a end
 end
 
 function mh.FillRecipient()
     local db = mh.db
     if not (db and db.recipient) or not SendMailNameEditBox then return end
     if SendMailNameEditBox:GetText() ~= "" then return end
-    local other = mh.Partner(mh.MyName(), db.a, db.b)
+    local other = mh.Partner(mh.FullName(), db.a, db.b)
     if not other then return end
     SendMailNameEditBox:SetText(other)
     SendMailNameEditBox:SetCursorPosition(#other)

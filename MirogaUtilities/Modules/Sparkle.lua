@@ -75,9 +75,10 @@ end
 local function RestoreCVars()
     if not saved or InCombatLockdown() then return end
     for name, value in pairs(saved) do
-        if value then pcall(C_CVar.SetCVar, name, value) end
+        local ok, done = true, true
+        if value then ok, done = pcall(C_CVar.SetCVar, name, value) end
+        if ok and done ~= false then saved[name] = nil end -- back: the next login saves afresh; refused: kept
     end
-    for k in pairs(saved) do saved[k] = nil end -- all back: the next login saves afresh
 end
 
 -- Naowh Glimmer off: it puts its own CVars back and stops

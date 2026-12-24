@@ -22,6 +22,16 @@ local function Fill(dst, src)
     end
 end
 
+-- takes a map pin away only while it is still the one set at map, x, y (0..1):
+-- a newer pin, yours or another module's, stays
+function root.ClearPin(map, x, y)
+    if not (C_Map and C_Map.ClearUserWaypoint) then return end
+    local p = C_Map.GetUserWaypoint and C_Map.GetUserWaypoint()
+    local pos = p and p.position
+    if pos and (p.uiMapID ~= map or math.abs(pos.x - x) > 0.001 or math.abs(pos.y - y) > 0.001) then return end
+    C_Map.ClearUserWaypoint()
+end
+
 function root.DB(var, key, defaults)
     if type(_G[var]) ~= "table" then _G[var] = {} end
     local t = _G[var]

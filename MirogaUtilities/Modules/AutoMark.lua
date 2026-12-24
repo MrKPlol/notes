@@ -290,15 +290,21 @@ function am.Apply(announce)
     -- block it after all (ADDON_ACTION_BLOCKED), the button takes over for this session.
     if #missing > 0 and not am.directBlocked and type(SetRaidTarget) == "function"
         and not (root.Restricted and root.Restricted()) then
+        local failed
         for _, m in ipairs(missing) do
-            if pcall(SetRaidTarget, m[1], m[2]) then
+            if not pcall(SetRaidTarget, m[1], m[2]) then
+                failed = true
+            else
                 local guid = UnitGUID(m[1])
                 if guid and not issecret(guid) then am.applied[guid] = m[2] end
             end
         end
-        button:Hide()
-        if announce then Say("Marks set.") end
-        return false, "direct"
+        if not failed then
+            button:Hide()
+            if announce then Say("Marks set.") end
+            return false, "direct"
+        end
+        -- refused: the click button below
     end
     -- pop up only when someone still needs a mark, or on a manual check
     if #missing == 0 and not announce then

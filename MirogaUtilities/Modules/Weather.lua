@@ -69,14 +69,14 @@ local function Apply(low, reason)
         if low then
             local value = Get(name)
             if value then
-                db.saved[name] = value
+                -- kept from a switch that failed halfway: that is your real value
+                if db.saved[name] == nil then db.saved[name] = value end
                 if not Set(name, lowValue) then failed = name end
             end
         else
             local value = db.saved[name]
             if value then
-                if not Set(name, value) then failed = name end
-                db.saved[name] = nil
+                if Set(name, value) then db.saved[name] = nil else failed = name end
             end
         end
     end
@@ -253,7 +253,7 @@ function wx.SetClearView(on)
             local old = Get(name)
             if old then db.saved[name] = old; Set(name, value) end
         elseif not on and db.saved[name] then
-            Set(name, db.saved[name]); db.saved[name] = nil
+            if Set(name, db.saved[name]) then db.saved[name] = nil end
         end
     end
 end

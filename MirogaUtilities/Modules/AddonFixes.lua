@@ -157,7 +157,13 @@ function af.PaintEdges(button)
     local ib, e = button.IconBorder, button.muEdges
     if not (ib and e) then return end
     local on = On("bagborders") and EUISkin() and ib:IsShown()
-    ib:SetAlpha(on and 0 or 1)
+    if on then
+        button.muAlpha = button.muAlpha or ib:GetAlpha()
+        ib:SetAlpha(0)
+    elseif button.muAlpha then
+        ib:SetAlpha(button.muAlpha)
+        button.muAlpha = nil
+    end
     if not on then
         for _, t in ipairs(e) do t:Hide() end
         return

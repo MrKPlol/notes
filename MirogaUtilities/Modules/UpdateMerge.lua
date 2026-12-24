@@ -333,6 +333,7 @@ function um.Pending() return um.db and um.db.pending or nil end
 -- the first sight of NaowhUI: what is installed now is what you are on
 function um.Bootstrap()
     if um.db.base then return true end
+    if um.db.baseZ then return false, "the saved base can't be read. Nothing was changed. /mu > Update merge > Start over." end
     local pkg, err = Package()
     if not pkg then return false, err end
     um.db.base = pkg
@@ -549,7 +550,7 @@ function um.Finish()
     end
     if type(NaowhUIDB) == "table" and type(NaowhUIDB.global) == "table" then NaowhUIDB.global.version = pkg.version end
     um.db.undo = { base = um.db.base, pending = um.db.pending, at = time() } -- Finish clicked too early: um.Undo
-    um.db.base = pkg
+    um.db.base, um.db.baseZ = pkg, nil
     um.db.pending = nil
     um.ClearCache()
     return true
@@ -584,12 +585,13 @@ function um.Pack(t)
     return z
 end
 function um.UnpackDB(db)
+    -- unreadable: the packed copy stays, it is all there is of your old base
     if type(db.baseZ) == "string" then db.base = Unpack(db.baseZ) or db.base end
     if type(db.undo) == "table" and type(db.undo.baseZ) == "string" then
         db.undo.base = Unpack(db.undo.baseZ) or db.undo.base
-        db.undo.baseZ = nil
+        if db.undo.base then db.undo.baseZ = nil end
     end
-    db.baseZ = nil
+    if db.base then db.baseZ = nil end
 end
 function um.PackDB(db)
     local z = um.Pack(db.base)
@@ -637,8 +639,13 @@ function um.ApplyLegacy(review)
         local src
         for _, x in ipairs(SOURCES) do if x.id == s.id then src = x end end
         for _, r in ipairs(s.rows) do
-            Write(src, review.name, r.keys, r.keep and r.mine or r.new)
-            if r.keep then kept = kept + 1 else written = written + 1 end
+            if r.keep then
+                Write(src, review.name, r.keys, r.mine) -- may be false: a switch you turned off
+                kept = kept + 1
+            else
+                Write(src, review.name, r.keys, r.new)
+                written = written + 1
+            end
         end
         if s.id == "eui" then um.SyncUnlock(review.name) end
     end
@@ -900,7 +907,7 @@ function um.OnLogin()
         Open()
         return "opened"
     end
-    root.Say(("NaowhUI %s waits to be merged: /mu u"):format(tostring(p.version)))
+    root.Say(("NaowhUI %s waits to be merged: /mu > Update merge"):format(tostring(p.version)))
     return "reminded"
 end
 

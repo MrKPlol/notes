@@ -50,7 +50,7 @@ local function Ready()
     local E, D = EllesmereUI, EllesmereUIDB
     return type(E) == "table" and type(D) == "table" and type(D.profiles) == "table"
         and type(E.SwitchProfile) == "function" and type(E.SaveCurrentAsProfile) == "function"
-        and type(E.DeleteProfile) == "function"
+        and type(E.RenameProfile) == "function"
         and type(E.PadModeOn) == "function" and type(E.PP) == "table" and type(E.PP.SetUIScale) == "function"
 end
 
@@ -127,9 +127,9 @@ function cm.SideOff()
     local me = d.side and d.side[CharKey()]
     if not me then return false end
     local bw, dt = BW(), DT()
-    if bw and me.bigwigs then bw:SetProfile(me.bigwigs) end
-    if dt and me.details then dt:ApplyProfile(me.details) end
-    d.side[CharKey()] = nil
+    if bw and me.bigwigs then bw:SetProfile(me.bigwigs); me.bigwigs = nil end
+    if dt and me.details then dt:ApplyProfile(me.details); me.details = nil end
+    if not next(me) then d.side[CharKey()] = nil end -- an addon not loaded now: its way back stays noted
     return true
 end
 
@@ -180,13 +180,14 @@ end
 -- shortcut: frames of addons loaded later (load on demand) are not scaled; hook ADDON_LOADED if one matters
 local READ_FRAMES = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2",
     "QuestFrame", "GossipFrame", "ItemTextFrame" }
-local readScaled = false
+local readScaled, ownScale = false, {}
 function cm.ReadScale(on)
     if on == readScaled then return end
     for _, n in ipairs(READ_FRAMES) do
         local fr = _G[n]
         if type(fr) == "table" and fr.SetScale and not (fr.IsProtected and fr:IsProtected()) then
-            fr:SetScale(on and cm.READ or 1)
+            if on then ownScale[n] = fr.GetScale and fr:GetScale() or 1 end
+            fr:SetScale(on and cm.READ or ownScale[n] or 1)
         end
     end
     readScaled = on
@@ -231,17 +232,24 @@ function cm.On()
     local created = D.profiles[cm.NAME] == nil
     local source = d.desktop.active
     if not (source and D.profiles[source] and source ~= cm.NAME) then source = nil end
+    local old
     -- a new layout version: the Claw profile once more as a fresh desktop copy
     if not created and source and d.layout ~= cm.LAYOUT_VER then
         if D.activeProfile == cm.NAME then E.SwitchProfile(source) end
-        E.DeleteProfile(cm.NAME)
-        d.scale = nil
+        -- the old one stays in EllesmereUI's list under another name: it may hold your own changes
+        local n = 1
+        repeat old = cm.NAME .. " old" .. (n > 1 and " " .. n or ""); n = n + 1 until not D.profiles[old]
+        E.RenameProfile(cm.NAME, old)
         created = true
     end
     if created then
         source = D.activeProfile or "Default"
         E.SaveCurrentAsProfile(cm.NAME) -- copies and switches to it
-        if not D.profiles[cm.NAME] then return false end
+        if not D.profiles[cm.NAME] then
+            if old then E.RenameProfile(old, cm.NAME) end
+            return false
+        end
+        if old then d.scale = nil end
     end
     -- EUI keeps what is live: edit the Claw profile only while the desktop one is
     -- live, then switch to it so the edits are what gets drawn (and saved)
@@ -271,6 +279,7 @@ function cm.Off()
     local d = db()
     if not Ready() then return false end
     if InCombatLockdown() then
+        waiting = nil -- an "on" from earlier in this fight is off the table
         if d.desktop or (d.side and d.side[CharKey()]) then waiting = "off"; f:RegisterEvent("PLAYER_REGEN_ENABLED") end
         return false
     end

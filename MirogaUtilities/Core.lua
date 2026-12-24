@@ -101,9 +101,14 @@ root.CHAR_SCOPE = {
 -- CVars live in Config.wtf for the whole account: what a module saved before
 -- changing one (to put it back) is shared too, or the next character takes
 -- the changed value for yours
-root.CHAR_SHARED = { KPFlagPlatesDB = { "entries" }, MirogaVendorDB = { "rates", "minDeposit" },
+root.CHAR_SHARED = { KPFlagPlatesDB = { "entries", "imported" }, MirogaVendorDB = { "rates", "minDeposit" },
     MirogaUtilitiesDB = { "mailChars", "sparkleCVars" },
     MirogaWeatherDB = { "saved", "low", "byAuto" }, MirogaGraphicsDB = { "saved" } }
+
+-- what belongs to one character only: a new character gets your settings, but not the
+-- last one's gamepad backup, worn gear, done weeklies or roll history
+root.CHAR_OWN = { gamepad = { "backup", "placed", "takenOver", "mirrorVer", "rtMap", "restored" }, mountGear = { "own", "worn" },
+    pvp = { "done" }, rollList = { "run" } }
 
 local DeepCopy = root.DeepCopy   -- DB.lua
 
@@ -119,7 +124,13 @@ swap:SetScript("OnEvent", function(self, event, name)
         for _, var in ipairs(root.CHAR_SCOPE) do
             local acc = _G[var]
             if type(acc) ~= "table" then acc = {}; _G[var] = acc end
-            if type(cdb.data[var]) ~= "table" then cdb.data[var] = DeepCopy(acc) end
+            if type(cdb.data[var]) ~= "table" then
+                cdb.data[var] = DeepCopy(acc)
+                for sub, keys in pairs(var == "MirogaUtilitiesDB" and root.CHAR_OWN or {}) do
+                    local t = cdb.data[var][sub]
+                    for _, key in ipairs(type(t) == "table" and keys or {}) do t[key] = nil end
+                end
+            end
             local mine = cdb.data[var]
             for _, key in ipairs(root.CHAR_SHARED[var] or {}) do
                 if acc[key] ~= nil then mine[key] = acc[key] end
@@ -191,7 +202,11 @@ SlashCmdList.MIROGAUTILITIES = function(msg)
     elseif command == "find" and root.Find then
         root.Find.Toggle()
     elseif command == "fish" and root.Angler and root.Angler.ShowFishingBar then
-        root.Angler.ShowFishingBar(true)
+        if root.Stopped("Angler") then
+            Say("Fishing is off. Turn it on in /mu > Home.")
+        else
+            root.Angler.ShowFishingBar(true)
+        end
     elseif root.ToggleHub then
         root.ToggleHub()
     end

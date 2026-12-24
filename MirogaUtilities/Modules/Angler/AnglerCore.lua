@@ -322,15 +322,16 @@ end
 
 local function Point(E, p)
     if not (UiMapPoint and C_Map.SetUserWaypoint) then return end
-    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(E.map, p[1] / 100, p[2] / 100))
+    rt.pin = { E.map, p[1] / 100, p[2] / 100 }
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(rt.pin[1], rt.pin[2], rt.pin[3]))
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
 end
 
 -- the route runs by itself while the event is on and you are in Stranglethorn; a click on the Extravaganza line
 -- (ns.RouteToggle) starts it early at the first school, from anywhere, or stops it until the event is over
 local function Clear()
-    if rt.idx and C_Map.ClearUserWaypoint then C_Map.ClearUserWaypoint() end
-    rt.idx, rt.dist = nil, nil
+    if rt.idx and rt.pin then root.ClearPin(rt.pin[1], rt.pin[2], rt.pin[3]) end
+    rt.idx, rt.dist, rt.pin = nil, nil, nil
 end
 
 ns.ROUTE_NAMES = { north = "North coast (quiet)", west = "West coast (most schools)" }

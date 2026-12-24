@@ -205,7 +205,10 @@ function te.LearnNPC(kind, title)
     if Named(list, name) then return end
     local npcID
     local guid = UnitGUID("npc")
-    if Plain(guid) and guid then npcID = tonumber(select(6, strsplit("-", guid))) end
+    if Plain(guid) and guid then
+        local id = select(6, strsplit("-", guid)) -- one value: the rest of the GUID would be tonumber's base
+        npcID = tonumber(id)
+    end
     local faction = UnitFactionGroup("npc")
     local f = (Plain(faction) and faction == "Alliance" and "A") or (Plain(faction) and faction == "Horde" and "H") or "AH"
     local class

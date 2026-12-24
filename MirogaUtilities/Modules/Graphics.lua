@@ -143,11 +143,23 @@ function gx.SetValue(s, v)
     local db = gx.db
     if not db then return end
     if s.step then v = Round(v, s.step) end
+    local inTown = gx.CityActive()
+    if inTown then gx.CityOff() end -- else leaving town would bring the old value back
     db.values[s.cvar] = v
     if db.on then
         if db.saved[s.cvar] == nil then db.saved[s.cvar] = Get(s.cvar) end
         Set(s.cvar, v)
     end
+    if inTown then gx.CityCheck(true) end
+end
+
+-- writes saved values back; only the ones the game took are forgotten. Returns a refused name.
+local function PutBack(saved)
+    local refused
+    for name, value in pairs(saved) do
+        if Set(name, value) then saved[name] = nil else refused = name end
+    end
+    return refused
 end
 
 -- back to the values from before this module, and stop writing
@@ -155,10 +167,10 @@ function gx.Restore()
     local db = gx.db
     if not db then return end
     gx.CityOff()
-    for name, value in pairs(db.saved) do Set(name, value) end
-    db.saved = {}
+    local refused = PutBack(db.saved)
     db.on = false
-    root.Say("Graphics back to your values from before. Writing stopped.")
+    root.Say(refused and ("The game refused to put " .. refused .. " back. Try Restore again out of combat.")
+        or "Graphics back to your values from before. Writing stopped.")
     if gx.OnChange then gx.OnChange() end
 end
 
@@ -198,8 +210,7 @@ end
 function gx.CityOff()
     local db = gx.db
     if not db then return end
-    for name, value in pairs(db.citySaved) do Set(name, value) end
-    db.citySaved = {}
+    PutBack(db.citySaved)
 end
 
 local cityToken, cityWaiting

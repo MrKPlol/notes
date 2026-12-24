@@ -346,7 +346,8 @@ function pv.Set(key, value)
     pv.Refresh()
 end
 
-local queued, lastPoints, pending = false, nil, nil
+local queued, lastPoints, pending, pendingAt = false, nil, nil, 0
+local REWARD_WAIT = 10 -- points this long after the turn-in come from something else
 local function Soon()
     if queued then return end
     queued = true
@@ -354,6 +355,7 @@ local function Soon()
         queued = false
         local p, states = pv.Current()
         if not p then return end
+        if pending and GetTime() - pendingAt > REWARD_WAIT then pending = nil end
         if pending and p.points > (lastPoints or p.points) then
             local delta = p.points - lastPoints
             if delta < 5000 and (p.cap == 0 or p.points < p.cap) then pv.db.rp[pending] = delta end   -- capped gains are not the real reward
@@ -402,10 +404,11 @@ ev:SetScript("OnEvent", function(self, event, a, b)
         for week, id in pairs(pv.db.ids) do if id == a then w = week end end
         if w then
             pv.db.done[w] = true
-            pending = w
+            pending, pendingAt = w, GetTime()
             if pv.pinFor == a then
                 pv.pinFor = nil
-                if C_Map and C_Map.ClearUserWaypoint then C_Map.ClearUserWaypoint() end
+                local g = pv.GIVER
+                root.ClearPin(g[1], g[2] / 100, g[3] / 100)
             end
         end
         Soon()

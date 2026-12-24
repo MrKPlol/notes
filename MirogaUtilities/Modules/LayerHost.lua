@@ -65,7 +65,7 @@ function lh.GuardLock()
     if not CapWanted() and rawget(t, "limit") ~= nil then rawset(t, "limit", nil) end
     local mt = getmetatable(t)
     if mt then return mt.mirogaLock == true end
-    if rawget(t, "hostLockUntil") ~= nil then
+    if not LockWanted() and rawget(t, "hostLockUntil") ~= nil then
         rawset(t, "hostLockUntil", nil)
         rawset(t, "hostLockWho", nil)
         lh.dropped = lh.dropped + 1

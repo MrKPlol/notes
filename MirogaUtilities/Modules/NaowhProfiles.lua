@@ -186,8 +186,14 @@ local function Switching(I)
     if EllesmereUI and EllesmereUI.ImportProfile then
         local origImport = EllesmereUI.ImportProfile
         function EllesmereUI.ImportProfile(payload, name, ...)
-            if E and E.session and E.session.committing and type(name) == "string" then np.AssignClass(name) end
-            return origImport(payload, name, ...)
+            if not (E and E.session and E.session.committing and type(name) == "string") then return origImport(payload, name, ...) end
+            local before = root.DeepCopy(EllesmereUIDB and EllesmereUIDB.specProfiles)
+            np.AssignClass(name)
+            local function Done(ok, ...)
+                if ok == false and EllesmereUIDB then EllesmereUIDB.specProfiles = before end -- no import: the classes stay as they were
+                return ok, ...
+            end
+            return Done(origImport(payload, name, ...))
         end
     end
 end

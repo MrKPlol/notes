@@ -140,8 +140,9 @@ local function Count(id) return Plain(C_Item.GetItemCount(id)) or 0 end
 
 function fd.Clear(quiet)
     if not goal then return end
+    local s = goal.spot
     goal = nil
-    C_Map.ClearUserWaypoint()
+    root.ClearPin(s.map, s.x, s.y)
     if not quiet then root.Say("vendor pin removed.") end
 end
 

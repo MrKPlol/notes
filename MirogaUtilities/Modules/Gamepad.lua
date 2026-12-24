@@ -446,7 +446,10 @@ local PICKUP = {
 local function Copy(src, idx)
     local want, cur = Sig(src), Sig(idx)
     local d = db()
-    if cur == want then d.placed[idx] = want; return false end
+    if cur == want then
+        if d.placed[idx] ~= nil then d.placed[idx] = want end -- the same action put there by you stays yours
+        return false
+    end
     if cur ~= nil and cur ~= d.placed[idx] then return false end
     ClearCursor()
     if cur then PickupAction(idx); ClearCursor() end
@@ -523,12 +526,15 @@ local ORDER = { "RT_A", "RT_X", "RT_B", "RT_Y", "RT_D", "RT_L", "RT_R", "RT_U",
 local STANCE_ORDER = { "A", "X", "B", "Y", "D", "L", "R", "U" }
 
 -- one pass: returns the number of spells placed, or nil + reason
-function gp.Fill()
+-- force: the Fill button; after Restore nothing runs by itself until then
+function gp.Fill(force)
     if InCombatLockdown() then f:RegisterEvent("PLAYER_REGEN_ENABLED"); return nil, "combat" end
     f:UnregisterEvent("PLAYER_REGEN_ENABLED")
     local g = api()
     if not g then return nil, "nogamepad" end
     local d = db()
+    if d.restored and not force then return nil, "restored" end
+    d.restored = nil
     -- 1:1 mirror (v1): the pad once more from scratch, so nothing of the earlier class fill is left
     if not d.takenOver or d.mirrorVer ~= 1 then gp.TakeOver(); d.mirrorVer = 1 end
     local mirrored = gp.Mirror()
@@ -613,11 +619,14 @@ function gp.TakeOver()
         if HasAction(idx) then
             local kind, id = GetActionInfo(idx)
             if kind == "macro" then id = MacroIndex(idx) end
-            if d.backup[idx] == nil and kind and id then d.backup[idx] = { kind, id } end
-            ClearCursor()
-            PickupAction(idx)
-            ClearCursor()
-            n = n + 1
+            -- only what RestoreBackup can put back is taken off; anything else keeps its slot
+            if PICKUP[kind] and id then
+                if d.backup[idx] == nil then d.backup[idx] = { kind, id } end
+                ClearCursor()
+                PickupAction(idx)
+                ClearCursor()
+                n = n + 1
+            end
         end
     end
     d.placed = {}
@@ -630,28 +639,40 @@ function gp.RestoreBackup()
     if InCombatLockdown() then return nil end
     if not api() then return 0 end
     local d = db()
-    local PICK = {
-        spell = C_Spell and C_Spell.PickupSpell or _G.PickupSpell,
-        item = C_Item and C_Item.PickupItem or _G.PickupItem,
-        macro = _G.PickupMacro,
-    }
-    local n = 0
+    local n, left = 0, {}
     for idx, b in pairs(d.backup) do
-        local pick = PICK[b[1]]
-        if pick then
-            ClearCursor()
-            if HasAction(idx) then PickupAction(idx); ClearCursor() end
-            pick(b[2])
-            if GetCursorInfo() then PlaceAction(idx); n = n + 1 end
-            ClearCursor()
-        end
+        local pick = PICKUP[b[1]]
+        ClearCursor()
+        if pick then pick(b[2]) end
+        if GetCursorInfo() then PlaceAction(idx); n = n + 1 else left[idx] = b end -- not possible now: slot and backup stay
+        ClearCursor()
     end
-    d.backup, d.placed, d.takenOver = {}, {}, false
+    d.backup, d.placed, d.takenOver, d.restored = left, {}, false, true
     return n
 end
 
--- what the layout would put where, for the chat (this character, now)
+local function ButtonLabel(key)
+    local label = key:gsub("^LR_", "LT+RT "):gsub("^LT_", "LT "):gsub("^RT_", "RT "):gsub("^T_", "d-pad ")
+    return (label:gsub(" L$", " left"):gsub(" U$", " up"):gsub(" R$", " right"):gsub(" D$", " down"))
+end
+
+-- what is where, for the chat: page 1 as it is when the pad mirrors your keyboard bars, else the class layout
 function gp.Describe()
+    local main, rest = gp.KeyboardSlots()
+    if api() and (#main > 0 or #rest > 0) then
+        local out = {}
+        for _, key in ipairs(ORDER) do
+            local idx = gp.StorageIndex(1, SLOT[key])
+            local kind, id = (Sig(idx or 0) or ""):match("^(%a+):(.+)$")
+            if kind then
+                local name = kind == "spell" and C_Spell.GetSpellName(tonumber(id)) or kind == "item" and C_Item.GetItemNameByID(tonumber(id))
+                out[#out + 1] = ButtonLabel(key) .. ": " .. (name or id)
+            end
+        end
+        local over = #rest - (PAGES * PER_PAGE - #gp.RT_ORDER)
+        if over > 0 then out[#out + 1] = over .. " keyboard actions have no room on the pad." end
+        return out
+    end
     local _, class = UnitClass("player")
     local book = SpellBook()
     local slots = gp.Layout(class, book)
@@ -661,9 +682,7 @@ function gp.Describe()
         local name = Pick(book, slots[key], {}, now)
         if name then
             now[name] = true
-            local label = key:gsub("^LR_", "LT+RT "):gsub("^LT_", "LT "):gsub("^RT_", "RT "):gsub("^T_", "d-pad ")
-            label = label:gsub(" L$", " left"):gsub(" U$", " up"):gsub(" R$", " right"):gsub(" D$", " down")
-            out[#out + 1] = label .. ": " .. name
+            out[#out + 1] = ButtonLabel(key) .. ": " .. name
         end
     end
     return out

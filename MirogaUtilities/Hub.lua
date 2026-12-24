@@ -1233,10 +1233,10 @@ local function BuildSniperPage(page)
     local function db() return sn.db() end
     Section(page, "Bait")
     SliderRow(page, "Bait at or under", "A price tier counts as bait at or under this share of the market value.", 10, 80, 5,
-        function() return db().pct end, function(v) db().pct = v; sn.BuildCandidates(sn.Refresh) end,
+        function() return db().pct end, function(v) db().pct = v; sn.Reevaluate(); sn.BuildCandidates(sn.Refresh) end,
         function(v) return string.format("%d%%", v) end)
     SliderRow(page, "Minimum profit", "Bait whose profit after the 5% AH cut is smaller is not shown.", 0, 50, 1,
-        function() return db().minProfit end, function(v) db().minProfit = v end,
+        function() return db().minProfit end, function(v) db().minProfit = v; sn.Reevaluate() end,
         function(v) return v == 0 and "any" or string.format("%d g", v) end)
     ToggleRow(page, "Sound on new bait", "A warning sound when a watched item gets a bait.",
         function() return db().sound end, function(v) db().sound = v end)
@@ -1318,7 +1318,7 @@ local function BuildMailPage(page)
     state:SetPoint("RIGHT", -14, 0)
     state:SetJustifyH("RIGHT")
     page.refreshers[#page.refreshers + 1] = function()
-        local me = mh.MyName() or "?"
+        local me = mh.FullName() or "?"
         local other = mh.Partner(me, db().a, db().b)
         state:SetText(me .. "  ->  " .. (other or "|cffff5050not in the pair|r"))
     end
@@ -1564,7 +1564,10 @@ local function BuildStockpilePage(page)
         row.del:SetHeight(22)
         row.del:SetPoint("RIGHT", -8, 0)
         row.target = Input(row, 70, "target", function(text)
-            if row.id then sp.SetTarget(row.id, sp.ParseMoney(text)) end
+            local copper = sp.ParseMoney(text)
+            if row.id and not copper and strtrim(text or "") ~= "" then
+                Say("Not a price: " .. text .. ". Write it like 12g50s or 12,5.")
+            elseif row.id then sp.SetTarget(row.id, copper) end
             row.target:ClearFocus()
         end)
         row.target:SetHeight(22)
@@ -1767,15 +1770,17 @@ local function BuildMergePage(page)
     local um = root.UpdateMerge
     local realBody = page.body
     local holder
+    local headPaint = { unpack(page.refreshers) } -- the header's switch
     local picked, reviews = nil, {}
     local Rebuild
 
     local function Build()
         if holder then holder:Hide() end
+        for i = #SEARCH, 1, -1 do if SEARCH[i].page == page then table.remove(SEARCH, i) end end -- the old rows
         holder = CreateFrame("Frame", nil, realBody)
         holder:SetPoint("TOPLEFT")
         holder:SetSize(realBody:GetWidth(), 1)
-        page.body, page.y, page.refreshers = holder, -12, {}
+        page.body, page.y, page.refreshers = holder, -12, { unpack(headPaint) }
 
         local function Lines(review, apply)
             for _, s in ipairs(review.sources) do
@@ -1915,6 +1920,15 @@ local function BuildMergePage(page)
             local base = um.db and um.db.base
             return ("%s  /  %s"):format(tostring(um.InstalledVersion() or "-"), tostring(base and base.version or "-"))
         end)
+        if um.db and um.db.baseZ then
+            ButtonRow(page, "Saved base can't be read", "Takes the installed NaowhUI as the new base. Your profiles stay as they are.", "Start over", function()
+                local ok, err = um.Finish()
+                if not ok then Say("|cffff5050" .. tostring(err) .. "|r") end
+                Rebuild()
+            end)
+            page:Finish()
+            return
+        end
         if not p then
             Note(page, "Up to date. Put a new NaowhUI into the AddOns folder and log in: this page opens by itself " ..
                 "and shows only what you changed yourself.")
@@ -2129,10 +2143,10 @@ local function BuildGamepadPage(page)
     Section(page, "Gamepad layout")
     ButtonRow(page, "Fill now", "Puts this character's layout into every EMPTY gamepad slot. Runs by itself after login, new spells and form changes.",
         "Fill", function()
-            local n, why = gp.Fill()
+            local n, why = gp.Fill(true)
             root.Say(n and (n .. " spells placed on the gamepad bars.") or REASON[why] or "Nothing to do.")
         end, true)
-    ButtonRow(page, "Show layout", "This character's layout in the chat, button by button.", "Show", function()
+    ButtonRow(page, "Show layout", "What is on the pad's first page (without keyboard bars: the class layout), button by button, in the chat.", "Show", function()
         local lines = gp.Describe()
         root.Say(#lines > 0 and "Gamepad layout:" or "No layout for this character.")
         for _, l in ipairs(lines) do root.Chat("   " .. l) end
@@ -2141,7 +2155,7 @@ local function BuildGamepadPage(page)
         local n = gp.RemoveMine()
         root.Say(n and (n .. " gamepad slots emptied.") or "In combat: try again after combat.")
     end)
-    ButtonRow(page, "Game's pad back", "The first time on a character the layout replaces what the game pushed onto the pad by itself (kept as a backup). This puts the game's pad back.", "Restore", function()
+    ButtonRow(page, "Game's pad back", "The first time on a character the layout replaces what the game pushed onto the pad by itself (kept as a backup). This puts the game's pad back; the layout then waits until you click Fill.", "Restore", function()
         local n = gp.RestoreBackup()
         root.Say(n and (n .. " gamepad slots put back.") or "In combat: try again after combat.")
     end)
@@ -2384,7 +2398,7 @@ local function BuildHomePage(page)
         for _, m in ipairs(rest) do Switch(m) end
     end
     Note(page, "All settings are saved per character, automatically. A new character starts with the settings of the last one you played. Shared by all: the flag list, vendor deposit rates and learned town spots.")
-    Note(page, "A module that is off does not start at all: no events, no hooks, no memory. Its settings stay saved. Every page also has its module's switch next to the title.")
+    Note(page, "A module that is off does not start at all: no events, no hooks. Its settings stay saved. Every page also has its module's switch next to the title.")
     BuildHelpPage(page)   -- the slash commands below the switches
 end
 

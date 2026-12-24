@@ -246,7 +246,8 @@ events:SetScript("OnEvent", function(self, event, addon)
     elseif event == "PLAYER_LOGOUT" then
         local db = cl.db
         if restoreOnly or db.restoreNow or root.IsOff("CombatLog") then
-            if WriteBlizzard() then db.applied, db.restoreNow = nil, nil end
+            -- never written yet: the filters are still yours, nothing to give back
+            if (db.applied or db.restoreNow) and WriteBlizzard() then db.applied, db.restoreNow = nil, nil end
         elseif WritePreset() then
             db.applied = true
         end

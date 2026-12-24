@@ -26,7 +26,7 @@ function ky.Apply()
         if GetCVar("pingMode") ~= "0" then SetCVar("pingMode", "0") end
     end
     -- the Interact key only reaches things near you with soft interact on (3 = always)
-    if (tonumber(GetCVar("SoftTargetInteract")) or 0) < 3 then SetCVar("SoftTargetInteract", "3") end
+    if d.interact and (tonumber(GetCVar("SoftTargetInteract")) or 0) < 3 then SetCVar("SoftTargetInteract", "3") end
     return true
 end
 

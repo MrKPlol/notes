@@ -50,7 +50,8 @@ end
 -- "mounted" or "in combat" a moment too long, and a swap can be refused; the
 -- watch simply tries again, and stops itself once all is in place.
 local STEP, GRACE = 0.5, 3
-local wait, watchUntil = 0, 0
+local TRIES = 20 -- swaps the game refuses are given up after 10 s, until the next mount, combat end ...
+local wait, watchUntil, tries = 0, 0, 0
 local Locked = IsInventoryItemLocked or function() return false end
 
 local function Tick(_, elapsed)
@@ -59,7 +60,7 @@ local function Tick(_, elapsed)
 end
 
 function mg.Sync()
-    local pending, busy = false, Busy()
+    local pending, busy, tried = false, Busy(), false
     if not UnitIsDeadOrGhost("player") then -- PLAYER_UNGHOST / PLAYER_ALIVE start it again
         local d, riding = db(), Riding()
         for _, slot in ipairs(mg.SLOTS) do
@@ -79,10 +80,13 @@ function mg.Sync()
                 if not busy and not Locked(slot) then
                     if riding then d.own[slot] = GetInventoryItemLink("player", slot) or false end
                     C_Item.EquipItemByName(want, slot)
+                    tried = true
                 end
             end
         end
     end
+    if tried then tries = tries + 1 end
+    if tries >= TRIES then pending = false end
     -- armour can't change in combat: no watch then, PLAYER_REGEN_ENABLED starts it again.
     -- After a mount change or combat keep looking a little: IsMounted() and the combat flag lag behind.
     -- (lockdown only: the plain combat flag lingers past PLAYER_REGEN_ENABLED)
@@ -107,6 +111,6 @@ f:SetScript("OnEvent", function(self, event, slot)
         self:RegisterEvent("PLAYER_ALIVE")
     end
     watchUntil = GetTime() + GRACE
-    wait = STEP
+    wait, tries = STEP, 0
     mg.Sync()
 end)
