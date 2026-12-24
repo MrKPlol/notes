@@ -1,6 +1,7 @@
 -- Ready-made lists in Naowh's BiS List window, next to your own: "Discord <spec>" (the picks in
 -- nt.BIS), "Wowhead <spec>" (its Forever guides) and, for an Alliance paladin, "Prot Leveling
--- 10-20 (Dungeons)" and up, only from the dungeons on his RXP route (librams from anywhere). They go into Naowh's own store (AccountSettings().bisLists) as
+-- 10-20 (Dungeons)" and up, only from the dungeons on his RXP route (librams from anywhere). A mage gets
+-- "WoWSims <spec>" instead of a Discord list and "<spec> Leveling 10-20" and up (Alliance). They go into Naowh's own store (AccountSettings().bisLists) as
 -- lists for one spec, like its Load Pre-raid BiS does; the list you use stays selected. Each is
 -- added once per VERSION: one you deleted stays gone until "Add again" in /mu.
 local _, root = ...
@@ -56,6 +57,14 @@ local function Wanted(ns, B)
                     name = ("Prot Leveling %d-%d (Dungeons)"):format(b.low, b.top) }
             end
         end
+        if ns.StatWeights.Faction() == "Alliance" then
+            for _, b in ipairs(root.BisListsData.mageLeveling[spec.key] or {}) do
+                out[#out + 1] = { key = ("leveling-%s-%d"):format(spec.key, b.top), spec = spec.key, ranked = b.slots,
+                    name = ("%s Leveling %d-%d"):format(short, b.low, b.top) }
+            end
+        end
+        local sim = root.BisListsData.wowsims[spec.key]
+        if sim then out[#out + 1] = { key = "wowsims-" .. spec.key, spec = spec.key, ranked = sim, name = "WoWSims " .. short } end
         if nt.BIS[spec.key] and not NOT_DISCORD[spec.key] then
             out[#out + 1] = { key = "discord-" .. spec.key, spec = spec.key, ranked = nt.BIS[spec.key], name = "Discord " .. short }
         end

@@ -1647,7 +1647,7 @@ local function BuildNaowhPage(page)
     ToggleRow(page, "Better BiS rankings", "Feral Tank and Feral DPS (wowsims + Wowhead, 18 Nov) Protection Paladin, Fury and Arms Warrior and all three Hunter specs (class Discord P1 lists, Dec) come first in Naowh's BiS rankings, Naowh's own after them. Press Generate BiS List in Naowh to rebuild your Auto list.",
         function() return db().bisFeral end, function(v) nt.Set("bisFeral", v) end)
 
-    ButtonRow(page, "Ready-made BiS lists", "Discord and Wowhead lists for your specs, and Protection Paladin leveling lists from dungeon drops, in the list menu of Naowh's BiS List window. Added once by itself; this brings deleted ones back and undoes changes to them.",
+    ButtonRow(page, "Ready-made BiS lists", "Discord and Wowhead lists for your specs, and leveling lists for Protection Paladin and all three Mage specs (Alliance), in the list menu of Naowh's BiS List window. Added once by itself; this brings deleted ones back and undoes changes to them.",
         "Add again", function()
             local n = nt.AddBisLists(true)
             root.Say(n and (n .. " BiS lists put into Naowh's BiS List window.") or "Naowh's BiS List is not loaded.")
