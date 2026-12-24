@@ -140,6 +140,8 @@ watcher:SetScript("OnEvent", function(self)
                 b:SetAttribute("type", nil)
                 b:SetAttribute("typerelease", nil)
             end
+        else
+            self:RegisterEvent("PLAYER_REGEN_ENABLED") -- logged in during a fight: after it
         end
         return
     end

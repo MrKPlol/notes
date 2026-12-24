@@ -549,7 +549,7 @@ function um.Finish()
         end
     end
     if type(NaowhUIDB) == "table" and type(NaowhUIDB.global) == "table" then NaowhUIDB.global.version = pkg.version end
-    um.db.undo = { base = um.db.base, pending = um.db.pending, at = time() } -- Finish clicked too early: um.Undo
+    um.db.undo = { base = um.db.base, baseZ = um.db.baseZ, pending = um.db.pending, at = time() } -- Finish clicked too early: um.Undo
     um.db.base, um.db.baseZ = pkg, nil
     um.db.pending = nil
     um.ClearCache()

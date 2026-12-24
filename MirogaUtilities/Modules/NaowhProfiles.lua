@@ -157,6 +157,16 @@ local function Steps(nui, SE, I)
 end
 
 -- ---------------------------------------------------------------------------
+-- this class on `target` while fn runs; the classes go back to what they were unless good(first result)
+local function Assigned(target, good, fn, ...)
+    local before = root.DeepCopy(EllesmereUIDB and EllesmereUIDB.specProfiles)
+    np.AssignClass(target)
+    local r = { pcall(fn, ...) }
+    if not (r[1] and good(r[2])) and EllesmereUIDB then EllesmereUIDB.specProfiles = before end
+    if not r[1] then error(r[2], 0) end
+    return unpack(r, 2, table.maxn(r))
+end
+
 -- switching on a character ("Set up this character", Load): the chosen
 -- profile instead of the last imported one; EUI assigned per class first
 
@@ -174,8 +184,8 @@ local function Switching(I)
         return state, activate
     end
     function A.Load(addon)
-        if addon == "EllesmereUI" then np.AssignClass(np.Target()) end
-        return origLoad(addon)
+        if addon ~= "EllesmereUI" then return origLoad(addon) end
+        return Assigned(np.Target(), function(ok) return ok == true end, origLoad, addon)
     end
     -- the EUI import window: its name box starts on the chosen profile, and the class assignment comes first
     local E = I.EUIImport
@@ -187,13 +197,7 @@ local function Switching(I)
         local origImport = EllesmereUI.ImportProfile
         function EllesmereUI.ImportProfile(payload, name, ...)
             if not (E and E.session and E.session.committing and type(name) == "string") then return origImport(payload, name, ...) end
-            local before = root.DeepCopy(EllesmereUIDB and EllesmereUIDB.specProfiles)
-            np.AssignClass(name)
-            local function Done(ok, ...)
-                if ok == false and EllesmereUIDB then EllesmereUIDB.specProfiles = before end -- no import: the classes stay as they were
-                return ok, ...
-            end
-            return Done(origImport(payload, name, ...))
+            return Assigned(name, function(ok) return ok ~= false end, origImport, payload, name, ...)
         end
     end
 end

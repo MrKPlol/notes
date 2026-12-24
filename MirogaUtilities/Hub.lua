@@ -1244,7 +1244,7 @@ local function BuildSniperPage(page)
         function() return db().autoOpen end, function(v) db().autoOpen = v end)
     Section(page, "Buying")
     ToggleRow(page, "Strict: every unit provably under the limit", "Off: one click buys the whole bait, never for more than its tiers cost together. On: only as many units per click as make each single unit provably cheap (more clicks).",
-        function() return db().strict end, function(v) db().strict = v end)
+        function() return db().strict end, function(v) db().strict = v; sn.Reevaluate() end)
     StatusRow(page, "Buying", "Locked when the game ever took more gold than it quoted.", function()
         return db().locked and "|cffff5050locked|r" or "on"
     end)
@@ -2156,10 +2156,11 @@ local function BuildGamepadPage(page)
         root.Say(n and (n .. " gamepad slots emptied.") or "In combat: try again after combat.")
     end)
     ButtonRow(page, "Game's pad back", "The first time on a character the layout replaces what the game pushed onto the pad by itself (kept as a backup). This puts the game's pad back; the layout then waits until you click Fill.", "Restore", function()
-        local n = gp.RestoreBackup()
-        root.Say(n and (n .. " gamepad slots put back.") or "In combat: try again after combat.")
+        local n, open = gp.RestoreBackup()
+        root.Say(not n and "In combat: try again after combat." or n .. " gamepad slots put back."
+            .. ((open or 0) > 0 and (" " .. open .. " not possible: your own action is there, or the old one is gone. The backup stays.") or ""))
     end)
-    Note(page, "RT + A/X/B/Y: rotation (A = most used). RT + d-pad: AoE (down), more rotation, short cooldown (up). LT + X/Y/B/A: interrupt, taunt, crowd control, charge. LT + d-pad: big defensive (up), self heal (down), slow (left), escape (right). LT+RT: big cooldowns, resurrect, dispel. D-pad alone: forms, stances, aspects. Page 2: buffs and the rest. Cat, bear, stances and stealth get their own bar in RT's place, same positions. Slots you or the game filled are never changed; keyboard bars and key bindings stay as they are.")
+    Note(page, "RT + A/X/B/Y: rotation (A = most used). RT + d-pad: AoE (down), more rotation, short cooldown (up). LT + X/Y/B/A: interrupt, taunt, crowd control, charge. LT + d-pad: big defensive (up), self heal (down), slow (left), escape (right). LT+RT: big cooldowns, resurrect, dispel. D-pad alone: forms, stances, aspects. Page 2: buffs and the rest. Cat, bear, stances and stealth get their own bar in RT's place, same positions. The first fill clears the pad (backup: Restore); after that, slots you change yourself stay. Keyboard bars and key bindings stay as they are.")
 end
 
 -- one gear slot: drag an item in from your bags, click = what you wear there now, right-click = empty.
@@ -2364,7 +2365,7 @@ local function BuildHomePage(page)
         for _, m in ipairs(rest) do Switch(m) end
     end
     Note(page, "All settings are saved per character, automatically. A new character starts with the settings of the last one you played. Shared by all: the flag list, vendor deposit rates and learned town spots.")
-    Note(page, "A module that is off does not start at all: no events, no hooks. Its settings stay saved. Every page also has its module's switch next to the title.")
+    Note(page, "A module that is off does not start at all: no events, no hooks. Its settings stay saved. Most pages also have their module's switch next to the title.")
     BuildHelpPage(page)   -- the slash commands below the switches
 end
 
@@ -2614,12 +2615,12 @@ local function BuildHub()
     -- where you left it, and its size (Ctrl + mouse wheel), across reloads.
     -- Without a saved size it fits the screen.
     local pos = root.DB("MirogaUtilitiesDB", "hub")
-    local fit = 1
+    local fit = type(pos.scale) == "number" and pos.scale or 1 -- saved on a bigger screen: still made to fit
     local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
     if type(sw) == "number" and type(sh) == "number" and sw > 0 and sh > 0 then
-        fit = math.min(1, (sw - 40) / WINDOW_W, (sh - 40) / WINDOW_H)
+        fit = math.min(fit, (sw - 40) / WINDOW_W, (sh - 40) / WINDOW_H)
     end
-    f:SetScale(pos.scale or fit)
+    f:SetScale(fit)
     if pos.point then f:SetPoint(pos.point, UIParent, pos.relPoint, pos.x, pos.y) else f:SetPoint("CENTER") end
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)

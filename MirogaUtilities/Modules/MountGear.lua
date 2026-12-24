@@ -76,11 +76,11 @@ function mg.Sync()
             end
             if want then
                 pending = true
+                if not busy then tried = true end
                 -- a locked slot is a swap already under way
                 if not busy and not Locked(slot) then
                     if riding then d.own[slot] = GetInventoryItemLink("player", slot) or false end
                     C_Item.EquipItemByName(want, slot)
-                    tried = true
                 end
             end
         end

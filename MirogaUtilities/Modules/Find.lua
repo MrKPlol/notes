@@ -96,7 +96,7 @@ function fd.Load(onDone)
     if sold or building then return end
     local l = Lib()
     local ok, ids = pcall(l.Item.GetAllIds)
-    if not (ok and type(ids) == "table") then sold = {}; return end
+    if not (ok and type(ids) == "table") then return end -- not ready: tried again when the window opens next
     building = { list = {}, i = 1 }
     local ticker
     ticker = C_Timer.NewTicker(0, function()

@@ -148,7 +148,7 @@ local function CountKill(entry)
     if entry.lastKill and now - entry.lastKill < SAME_DEATH then return end
     entry.lastKill = now
     entry.kills = (entry.kills or 0) + 1
-    ns.Print("You killed |cffffffff%s|r! %s", ns.DisplayName(entry), ns.StatsText(entry, true))
+    ns.Print("Killed: |cffffffff%s|r! %s", ns.DisplayName(entry), ns.StatsText(entry, true))
     if ns.RefreshUI then ns.RefreshUI() end
 end
 

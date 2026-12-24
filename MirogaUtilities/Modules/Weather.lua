@@ -26,7 +26,7 @@ local CLEAR = {
 }
 wx.CLEAR = CLEAR
 -- Enum.WeatherType: 0 clear, 1 rain, 2 snow, 3 sandstorm, 4 miscellaneous
-wx.TYPES = { [1] = "Rain", [2] = "Snow", [3] = "Sandstorm", [4] = "Storm" }
+wx.TYPES = { [1] = "Rain", [2] = "Snow", [3] = "Sandstorm", [4] = "Other weather" }
 wx.DEFAULTS = {
     low = false, byAuto = false, level = 0, saved = {},
     autoZones = true, autoBG = true, autoWeather = true, clearView = true,

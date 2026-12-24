@@ -315,6 +315,8 @@ function sn.FreshFor()
     return math.min(7, math.max(3, #db().watch * sn.GAP * scan.backoff + 1.5))
 end
 
+local function MinUnit() return C_AuctionHouse.SupportsCopperValues() and 1 or 100 end
+
 local function Evaluate(itemID)
     local l = sn.live[itemID]
     if not l then return end
@@ -323,13 +325,21 @@ local function Evaluate(itemID)
         local g = ghosts[GhostKey(itemID, r)]
         return g and g.n >= 2 and Now() - g.at < sn.GHOST_FOR
     end)
+    if l.cluster and db().strict then -- the profit of what one click may buy
+        local o = sn.Order(l.cluster, true, MinUnit())
+        l.cluster.profit = o and math.floor(l.market * (1 - sn.CUT)) * o.qty - o.maxTotal or 0
+    end
     if l.cluster and l.cluster.profit < db().minProfit * 10000 then l.cluster = nil end
     l.score, l.why = sn.Score(l.info, l.cluster, l.market)
 end
 
--- a changed limit counts for the prices already read too
+-- a changed limit counts for the prices already read too, and for a purchase still waiting for its quote
 function sn.Reevaluate()
     for id in pairs(sn.live) do Evaluate(id) end
+    if sn.state == "REQUESTING_QUOTE" then
+        C_AuctionHouse.CancelCommoditiesPurchase()
+        sn.Done("not bought - you changed the limits.", "fail", "cancelled")
+    end
     if Refresh then Refresh() end
 end
 
@@ -443,7 +453,6 @@ end
 sn.state = "IDLE"
 local holdUntil = 0
 local spent = 0 -- quoted gold of this session's own purchases
-local function MinUnit() return C_AuctionHouse.SupportsCopperValues() and 1 or 100 end
 
 -- result: shown on the item's buy button for a moment ("ok" green, else red)
 sn.flash = {}
@@ -457,6 +466,8 @@ local function Done(text, result, label)
     if text then root.Say("Sniper: " .. text) end
     if Refresh then Refresh() end
 end
+
+sn.Done = Done
 
 -- why the row can't be bought now, or nil
 function sn.CanBuy(itemID)

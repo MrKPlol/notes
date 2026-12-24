@@ -30,8 +30,9 @@ function mh.Partner(me, a, b)
     if me == "" or a == "" or b == "" then return nil end
     if me == Lower(a) then return b end
     if me == Lower(b) then return a end
-    if Same(me, a) then return b end
-    if Same(me, b) then return a end
+    local isA, isB = Same(me, a), Same(me, b)
+    if isA and isB then return nil end -- both share your first name and yours has no surname: unclear
+    return isA and b or isB and a or nil
 end
 
 function mh.FillRecipient()

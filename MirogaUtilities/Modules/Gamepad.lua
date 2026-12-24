@@ -435,19 +435,28 @@ local function Sig(slot)
     return kind and id and (kind .. ":" .. tostring(id)) or nil
 end
 
+-- a kind the game has no pickup function for is missing here: it is never taken off the pad
 local PICKUP = {
-    spell = function(id) local f = C_Spell and C_Spell.PickupSpell or _G.PickupSpell; if f then f(id) end end,
-    macro = function(id) if _G.PickupMacro then PickupMacro(id) end end,
-    item = function(id) local f = C_Item and C_Item.PickupItem or _G.PickupItem; if f then f(id) end end,
-    equipmentset = function(id) if C_EquipmentSet and C_EquipmentSet.PickupEquipmentSet then C_EquipmentSet.PickupEquipmentSet(id) end end,
+    spell = C_Spell and C_Spell.PickupSpell or _G.PickupSpell,
+    macro = _G.PickupMacro,
+    item = C_Item and C_Item.PickupItem or _G.PickupItem,
+    equipmentset = C_EquipmentSet and C_EquipmentSet.PickupEquipmentSet,
 }
+
+-- is what sits on the slot still what this module put there?
+local function Mine(idx)
+    local mark = db().placed[idx]
+    if not mark or not HasAction(idx) then return false end
+    local kind, id = GetActionInfo(idx)
+    return Sig(idx) == mark or (kind == "spell" and C_Spell.GetSpellName(id) == mark)
+end
 
 -- copies keyboard slot src onto gamepad slot idx; a gamepad slot you changed yourself stays
 local function Copy(src, idx)
     local want, cur = Sig(src), Sig(idx)
     local d = db()
     if cur == want then
-        if d.placed[idx] ~= nil then d.placed[idx] = want end -- the same action put there by you stays yours
+        d.placed[idx] = Mine(idx) and want or nil -- the same action put there by you stays yours
         return false
     end
     if cur ~= nil and cur ~= d.placed[idx] then return false end
@@ -526,14 +535,21 @@ local ORDER = { "RT_A", "RT_X", "RT_B", "RT_Y", "RT_D", "RT_L", "RT_R", "RT_U",
 local STANCE_ORDER = { "A", "X", "B", "Y", "D", "L", "R", "U" }
 
 -- one pass: returns the number of spells placed, or nil + reason
--- force: the Fill button; after Restore nothing runs by itself until then
+-- force: the Fill button; after Restore nothing runs by itself until then. Clicked in a fight, it counts afterwards.
+local forced
 function gp.Fill(force)
-    if InCombatLockdown() then f:RegisterEvent("PLAYER_REGEN_ENABLED"); return nil, "combat" end
+    if InCombatLockdown() then
+        forced = forced or force
+        f:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return nil, "combat"
+    end
+    force, forced = force or forced, nil
     f:UnregisterEvent("PLAYER_REGEN_ENABLED")
     local g = api()
     if not g then return nil, "nogamepad" end
     local d = db()
     if d.restored and not force then return nil, "restored" end
+    if not force and GetCursorInfo() then gp.Soon(); return nil, "cursor" end -- you are dragging something: later
     d.restored = nil
     -- 1:1 mirror (v1): the pad once more from scratch, so nothing of the earlier class fill is left
     if not d.takenOver or d.mirrorVer ~= 1 then gp.TakeOver(); d.mirrorVer = 1 end
@@ -619,9 +635,11 @@ function gp.TakeOver()
         if HasAction(idx) then
             local kind, id = GetActionInfo(idx)
             if kind == "macro" then id = MacroIndex(idx) end
-            -- only what RestoreBackup can put back is taken off; anything else keeps its slot
-            if PICKUP[kind] and id then
-                if d.backup[idx] == nil then d.backup[idx] = { kind, id } end
+            local mine = Mine(idx)
+            -- only what RestoreBackup can put back is taken off; anything else keeps its slot,
+            -- also one with an older backup still waiting
+            if mine or (PICKUP[kind] and id and d.backup[idx] == nil) then
+                if not mine then d.backup[idx] = { kind, id } end
                 ClearCursor()
                 PickupAction(idx)
                 ClearCursor()
@@ -634,21 +652,29 @@ function gp.TakeOver()
     return n
 end
 
--- the pad as it was before the takeover
+-- the pad as it was before the takeover. An action you put on a slot yourself stays. A backup entry
+-- goes only once its action really sits on the slot. Returns how many are back, how many are not.
 function gp.RestoreBackup()
     if InCombatLockdown() then return nil end
     if not api() then return 0 end
     local d = db()
-    local n, left = 0, {}
+    local n, open, left, placed = 0, 0, {}, {}
     for idx, b in pairs(d.backup) do
-        local pick = PICKUP[b[1]]
+        local pick, before = PICKUP[b[1]], Sig(idx)
         ClearCursor()
-        if pick then pick(b[2]) end
-        if GetCursorInfo() then PlaceAction(idx); n = n + 1 else left[idx] = b end -- not possible now: slot and backup stay
+        if pick and (not HasAction(idx) or Mine(idx)) then pick(b[2]) end
+        if GetCursorInfo() then PlaceAction(idx) end
         ClearCursor()
+        local kind, id = GetActionInfo(idx)
+        if kind == "macro" then id = MacroIndex(idx) end
+        if kind == b[1] and (id == b[2] or Sig(idx) ~= before) then
+            n = n + 1
+        else
+            left[idx], placed[idx], open = b, d.placed[idx], open + 1
+        end
     end
-    d.backup, d.placed, d.takenOver, d.restored = left, {}, false, true
-    return n
+    d.backup, d.placed, d.takenOver, d.restored = left, placed, false, true
+    return n, open
 end
 
 local function ButtonLabel(key)
@@ -694,10 +720,8 @@ function gp.RemoveMine()
     local g = api()
     if not g then return 0 end
     local n = 0
-    for idx, name in pairs(db().placed) do
-        local kind, id = GetActionInfo(idx)
-        local same = Sig(idx) == name or (kind == "spell" and C_Spell.GetSpellName(id) == name)
-        if same and idx >= g.GetFirstGamepadActionStorageSlotIndex() then
+    for idx in pairs(db().placed) do
+        if Mine(idx) and idx >= g.GetFirstGamepadActionStorageSlotIndex() then
             PickupAction(idx)
             ClearCursor()
             n = n + 1

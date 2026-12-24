@@ -166,8 +166,8 @@ end
 function gx.Restore()
     local db = gx.db
     if not db then return end
-    gx.CityOff()
-    local refused = PutBack(db.saved)
+    local town = gx.CityOff()
+    local refused = PutBack(db.saved) or town
     db.on = false
     root.Say(refused and ("The game refused to put " .. refused .. " back. Try Restore again out of combat.")
         or "Graphics back to your values from before. Writing stopped.")
@@ -210,7 +210,7 @@ end
 function gx.CityOff()
     local db = gx.db
     if not db then return end
-    PutBack(db.citySaved)
+    return PutBack(db.citySaved)
 end
 
 local cityToken, cityWaiting

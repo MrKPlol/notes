@@ -187,7 +187,8 @@ function cm.ReadScale(on)
         local fr = _G[n]
         if type(fr) == "table" and fr.SetScale and not (fr.IsProtected and fr:IsProtected()) then
             if on then ownScale[n] = fr.GetScale and fr:GetScale() or 1 end
-            fr:SetScale(on and cm.READ or ownScale[n] or 1)
+            if on or ownScale[n] then fr:SetScale(on and cm.READ or ownScale[n]) end
+            if not on then ownScale[n] = nil end
         end
     end
     readScaled = on
@@ -225,7 +226,8 @@ function cm.On()
     if not Ready() then return false end
     if InCombatLockdown() then waiting = "on"; f:RegisterEvent("PLAYER_REGEN_ENABLED"); return false end
     local E, D, d = EllesmereUI, EllesmereUIDB, db()
-    if not d.desktop then
+    local fresh = not d.desktop
+    if fresh then
         d.desktop = { active = D.activeProfile, spec = Copy(D.specProfiles) or {}, scale = D.ppUIScale, auto = D.ppUIScaleAuto }
     end
     local ids = E.FOREVER_CLASS_SPEC
@@ -233,22 +235,28 @@ function cm.On()
     local source = d.desktop.active
     if not (source and D.profiles[source] and source ~= cm.NAME) then source = nil end
     local old
+    -- EllesmereUI didn't do it: everything as before, nothing written
+    local function Fail()
+        if old and D.profiles[old] and not D.profiles[cm.NAME] then E.RenameProfile(old, cm.NAME) end
+        if fresh then d.desktop = nil
+        elseif D.profiles[cm.NAME] and D.activeProfile ~= cm.NAME then E.SwitchProfile(cm.NAME) end
+        root.Say("Claw mode: EllesmereUI did not copy the profile. Nothing was changed.")
+        return false
+    end
     -- a new layout version: the Claw profile once more as a fresh desktop copy
     if not created and source and d.layout ~= cm.LAYOUT_VER then
         if D.activeProfile == cm.NAME then E.SwitchProfile(source) end
         -- the old one stays in EllesmereUI's list under another name: it may hold your own changes
         local n = 1
         repeat old = cm.NAME .. " old" .. (n > 1 and " " .. n or ""); n = n + 1 until not D.profiles[old]
-        E.RenameProfile(cm.NAME, old)
+        pcall(E.RenameProfile, cm.NAME, old)
+        if D.profiles[cm.NAME] or not D.profiles[old] then return Fail() end -- the old one must be safe first
         created = true
     end
     if created then
         source = D.activeProfile or "Default"
-        E.SaveCurrentAsProfile(cm.NAME) -- copies and switches to it
-        if not D.profiles[cm.NAME] then
-            if old then E.RenameProfile(old, cm.NAME) end
-            return false
-        end
+        local ok = pcall(E.SaveCurrentAsProfile, cm.NAME) -- copies and switches to it
+        if not (ok and D.profiles[cm.NAME]) then return Fail() end
         if old then d.scale = nil end
     end
     -- EUI keeps what is live: edit the Claw profile only while the desktop one is

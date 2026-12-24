@@ -229,6 +229,9 @@ function tp.Refresh()
     Badges(frame, spec, config)
     local node, rank = tp.Next(spec, config)
     if not node then
+        for _, id in ipairs(spec.seq) do
+            if not C_Traits.GetNodeInfo(config, id) then return ui.hint:SetText("Talents not loaded yet.") end
+        end
         ui.hint:SetText("|cff40ff40Plan done.|r" .. (C_Traits.ConfigHasStagedChanges(config) and "   |cff40ff40Click Apply Changes.|r" or ""))
         return
     end
