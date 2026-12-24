@@ -1,12 +1,13 @@
 -- Ready-made lists in Naowh's BiS List window, next to your own: "Discord <spec>" (the picks in
 -- nt.BIS), "Wowhead <spec>" (its Forever guides) and, for an Alliance paladin, "Prot Leveling
--- 10-20 (Dungeons)" and up. They go into Naowh's own store (AccountSettings().bisLists) as
+-- 10-20 (Dungeons)" and up, only from the dungeons on his RXP route. They go into Naowh's own store (AccountSettings().bisLists) as
 -- lists for one spec, like its Load Pre-raid BiS does; the list you use stays selected. Each is
 -- added once per VERSION: one you deleted stays gone until "Add again" in /mu.
 local _, root = ...
 local nt = root.NaowhTweaks
 
 nt.BIS_LISTS_VERSION = "2026-12-23"
+nt.BIS_LEVELING_VERSION = "2026-12-24"      -- own version: a new route leaves the other lists alone
 local PROT = "protection-paladin"
 local SLOTS = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
 local FIRST_OF_PAIR = { [12] = 11, [14] = 13 }
@@ -51,7 +52,7 @@ local function Wanted(ns, B)
         local short = B.Lists.SpecShort(spec)
         if spec.key == PROT and ns.StatWeights.Faction() == "Alliance" then
             for _, b in ipairs(root.BisListsData.protLeveling) do
-                out[#out + 1] = { key = "leveling-" .. b.top, spec = spec.key, ranked = b.slots,
+                out[#out + 1] = { key = "leveling-" .. b.top, version = nt.BIS_LEVELING_VERSION, spec = spec.key, ranked = b.slots,
                     name = ("Prot Leveling %d-%d (Dungeons)"):format(b.low, b.top) }
             end
         end
@@ -80,7 +81,8 @@ function nt.AddBisLists(force)
     nt.db.bisLists = nt.db.bisLists or {}
     local done, n = nt.db.bisLists, 0
     for _, want in ipairs(Wanted(ns, B)) do
-        if force or done[want.key] ~= nt.BIS_LISTS_VERSION then
+        local version = want.version or nt.BIS_LISTS_VERSION
+        if force or done[want.key] ~= version then
             local list
             for _, l in ipairs(lists) do if l.miroga == want.key then list = l end end
             if not list and (force or not done[want.key]) then
@@ -92,7 +94,7 @@ function nt.AddBisLists(force)
                 list.slots, list.extra = nt.BisPicks(ns, want.ranked)
                 n = n + 1
             end
-            done[want.key] = nt.BIS_LISTS_VERSION
+            done[want.key] = version
         end
     end
     if n > 0 then B.Lists.Changed() end
