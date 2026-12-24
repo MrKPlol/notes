@@ -877,6 +877,24 @@ local function BuildShiftPage(page)
 end
 
 -- ---------------------------------------------------------------------------
+-- weapon swap
+
+local function BuildWeaponSwapPage(page)
+    local ws = root.WeaponSwap
+    if not ws.paladin then
+        Note(page, "Weapon swap is for paladins only.")
+        page:Finish()
+        return
+    end
+    Section(page, "Button")
+    SliderRow(page, "Size", "Changes apply after combat.", 24, 80, 2,
+        function() return ws.db().size end, function(v) ws.SetSize(v) end)
+    ButtonBar(page, { { "Reset position", 130, function() ws.ResetPosition() end } })
+    Note(page, "The button shows what a click puts on: 2H, or 1H with shield. Wear each weapon and the shield once and it knows them. Move it in the game's Edit Mode.")
+    page:Finish()
+end
+
+-- ---------------------------------------------------------------------------
 -- auto mark
 
 local function BuildMarksPage(page)
@@ -2397,6 +2415,8 @@ TABS = {
     } },
     { key = "shift", label = "Powershift", sub = "Form to form in one key press, without the action bar bug.",
         icon = "Interface\\Icons\\Ability_Druid_CatForm", module = "Powershift", build = BuildShiftPage },
+    { key = "weaponswap", label = "Weapon swap", icon = "Interface\\Icons\\INV_Shield_06", module = "WeaponSwap",
+        sub = "One button: two-hander or one-hander with shield, in combat too.", build = BuildWeaponSwapPage },
     { key = "gamepad", label = "Gamepad", icon = "Interface\\Icons\\INV_Misc_Gear_01", module = "Gamepad",
         sub = "A ready gamepad layout per character for the MSI Claw.", build = BuildGamepadPage },
     { key = "claw", label = "Claw mode", icon = "Interface\\Icons\\INV_Misc_Gear_02", module = "ClawMode",
