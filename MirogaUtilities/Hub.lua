@@ -2227,7 +2227,7 @@ local function BuildClawPage(page)
             root.Say(n .. " frames on the screen, " .. #list .. " overlaps.")
             for _, l in ipairs(list) do root.Chat("   " .. l) end
         end)
-    Note(page, "Once by hand, only the game itself may change it: Edit Mode > gamepad action bar: button prompts and highlight on, empty bars and scaling off. Leave the bar in its place, the layout is calculated around it.")
+    Note(page, "Once by hand, only the game itself may change it: Edit Mode > gamepad action bar: button prompts and highlight on, empty bars off, compact off. Leave scaling on: the buttons under your thumb get 25% bigger and need no extra room. Leave the bar in its place, the layout is calculated around it.")
     Note(page, "Gamepad interface (Options > Gameplay > Gamepad) on = \"MSI Claw\", off = desktop. For every character on this computer, also new ones. The desktop profiles are never changed; the Claw profile is yours to move in EllesmereUI's unlock mode. Nothing switches in combat.")
 end
 

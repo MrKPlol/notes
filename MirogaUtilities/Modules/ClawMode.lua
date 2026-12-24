@@ -169,10 +169,13 @@ end
 --   * numbers and names 1.4x: 15 units go from ~10 to ~14 arcmin (comfortable reading starts at ~16)
 --   * frames, icons and the gaps between them 1.2x. 1.25x already puts the player's portrait
 --     within 5 pixels of the party frames, 1.2x leaves 9
+--   * party frames 1.2x as high but not wider (guide and portrait stand beside them), nameplates 1.2x
 --   * cast bars, full aura rows and BigWigs' big bars are part of the calculation
 --   * from the bottom up: utility row, crossbar, two cooldown rows, power, player left and target right
-cm.LAYOUT_VER = 6
+cm.LAYOUT_VER = 7
 cm.HUD = 1.2
+cm.TIGHT = 1.2 -- text in boxes that have no room to grow: boss frames, your aura icons, raid frames, damage meter
+cm.PLATE = 1.3 -- text on nameplates: 1.4 no longer fits their cast bar
 cm.GAP = 10 -- screen pixels between the crossbar and its neighbours
 local CROSSBAR_BOTTOM, CROSSBAR_HEIGHT = 110, 202 -- the game's own place (EditModePresetLayouts.lua, MainActionBarFrame.xml)
 local FONTS = {
@@ -182,18 +185,64 @@ local FONTS = {
 local HUD = { playerCastbar = true, targetCastbar = true, player = true, target = true, focus = true, pet = true, targettarget = true }
 local function InHUD(key) return HUD[key] or key:find("^CDM_") ~= nil or key:find("^ERB_") ~= nil or key:find("^PAB_Custom") ~= nil end
 
--- every size, offset and text size of one settings table (not borders, percentages, counts)
-local TEXT = { "[tT]extSize$", "FontSize$", "NameSize$", "TargetSize$", "DurationSize$", "PercentSize$", "CountSize$", "^timerSize$", "^keybindSize$" }
-local function Grow(t)
+-- one setting on the Claw: sizes and offsets HUD times, text READ times (not borders, percentages, counts)
+local TEXT = { "[tT]extSize$", "FontSize$", "[nN]ameSize$", "TargetSize$", "DurationSize$", "PercentSize$", "CountSize$", "TimerSize$", "^timerSize$", "^keybindSize$",
+    "SlotLeftSize$", "SlotRightSize$", "LetterSize$", "PctSize$" }
+local function Text(k, v, read)
+    for _, pat in ipairs(TEXT) do if k:find(pat) then return math.floor(v * read + 0.5) end end
+end
+local function Size(k, v, read)
+    local text = Text(k, v, read or cm.READ)
+    if text then return text end
+    if k == "portraitSize" then return v * cm.HUD + (cm.HUD - 1) * 10 end -- EllesmereUI adds 10 to a detached one
+    if not k:find("[bB]orderSize$") and not k:find("Scale[XY]$")
+        and (k:find("[XY]$") or k:find("[XY]Offset$") or k:find("[wW]idth$") or k:find("[hH]eight$") or k:find("Size$") or k == "bottomRowSizeOffset") then
+        return v * cm.HUD
+    end
+    return v
+end
+
+-- which settings grow, by module and the first step of their path
+local UNITS = { player = true, target = true, focus = true, pet = true, totPet = true, targettarget = true }
+local POWER = { primary = true, secondary = true, health = true, castBar = true, swingTimer = true }
+local PARTY = { partyFrameHeight = true, partyCellSpacing = true, party_nameOffsetX = true, party_nameOffsetY = true, party_statusTextOffsetX = true, party_statusTextOffsetY = true }
+local RULE = {
+    EllesmereUICooldownManager = function(top, k, v) return top == "cdmBars" and Size(k, v) or v end,
+    EllesmereUIResourceBars = function(top, k, v) return POWER[top] and Size(k, v) or v end,
+    EllesmereUIUnitFrames = function(top, k, v)
+        return UNITS[top] and Size(k, v) or (top == "boss" or top == "playerAuraBars") and Text(k, v, cm.TIGHT) or v
+    end,
+    EllesmereUIRaidFrames = function(top, k, v)
+        if top ~= k then return v end
+        return PARTY[k] and v * cm.HUD or Text(k, v, k:find("^party") and cm.READ or cm.TIGHT) or v
+    end,
+    EllesmereUINameplates = function(top, k, v)
+        if top ~= k then return v end
+        return k == "healthBarWidth" and v * cm.HUD + (cm.HUD - 1) * 150 or Size(k, v, cm.PLATE) -- EllesmereUI adds 150
+    end,
+    EllesmereUIDamageMeters = function(top, k, v) return top == "dm" and Text(k, v, cm.TIGHT) or v end,
+}
+local function Grow(module, top, t)
     if type(t) ~= "table" then return end
     for k, v in pairs(t) do
-        if type(k) == "string" and type(v) == "number" then
-            local text = false
-            for _, pat in ipairs(TEXT) do text = text or k:find(pat) ~= nil end
-            if text then t[k] = math.floor(v * cm.READ + 0.5)
-            elseif k == "portraitSize" then t[k] = v * cm.HUD + (cm.HUD - 1) * 10 -- EllesmereUI adds 10 to a detached one
-            elseif not k:find("[bB]orderSize$") and (k:find("[XY]$") or k:find("[wW]idth$") or k:find("[hH]eight$") or k:find("Size$") or k == "bottomRowSizeOffset") then
-                t[k] = v * cm.HUD
+        if type(k) == "string" and type(v) == "number" then t[k] = RULE[module](top or k, k, v) end
+    end
+end
+
+-- EllesmereUI keeps some settings once more, per spec group and for everybody else, and writes them back on
+-- every change of spec or profile: fn(value, module, path steps) gives each number its new value
+local function SpecValues(p, fn)
+    for _, store in ipairs({ "specOverrides", "condOverrides" }) do
+        for _, o in pairs(type(p[store]) == "table" and p[store] or {}) do
+            for who, map in pairs(type(o) == "table" and type(o.values) == "table" and o.values or {}) do
+                for key, v in pairs(type(map) == "table" and map or {}) do
+                    local module, path = tostring(key):match("^(.-)\31(.+)$")
+                    if module and type(v) == "number" then
+                        local steps = {}
+                        for step in path:gmatch("[^\30]+") do steps[#steps + 1] = step end
+                        map[key] = fn(v, module, steps, who) or v
+                    end
+                end
             end
         end
     end
@@ -277,18 +326,47 @@ local function TargetOfTarget(an, unit, gap)
     an.targettarget = { target = "target", side = "TOP", offsetX = 0, offsetY = high + gap }
 end
 
+-- the distance to the target floats free, where the bigger target frame now is: it goes over the portrait
+local function TargetRange(an, unit, qol)
+    if type(qol) ~= "table" or not qol.targetDistanceEnabled or type(unit) ~= "table" or not an.target or an.EUI_TargetDistance then return end
+    an.EUI_TargetDistance = { target = "target", side = "TOP", offsetX = (tonumber(unit.frameWidth) or 200) / 2 + 44, offsetY = 24 }
+end
+
 local function ScreenGap(scale)
     local _, screen = GetPhysicalScreenSize()
     return cm.GAP * 768 / (screen * scale)
+end
+
+-- the crossbar's lower and upper edge: measured, else the game's own place
+local function Crossbar()
+    local bar = _G.GamepadMainActionBarFrame
+    local bottom, top = bar and bar.GetBottom and bar:GetBottom(), bar and bar.GetTop and bar:GetTop()
+    if type(bottom) ~= "number" or type(top) ~= "number" then return CROSSBAR_BOTTOM, CROSSBAR_BOTTOM + CROSSBAR_HEIGHT end
+    return bottom, top
+end
+
+-- quests and bosses hand out an extra button: it must not lie on the crossbar. Moves sideways, to its own side
+local function ExtraButton(p, scale)
+    local half, gap = 50, ScreenGap(scale) -- the button's place is 100 x 100
+    local bottom, top = Crossbar()
+    local so = type(p.specUnlockOverrides) == "table" and p.specUnlockOverrides or {}
+    local ab = type(p.addons) == "table" and p.addons.EllesmereUIActionBars
+    local all = { type(ab) == "table" and ab.barPositions or false, type(so.baselineLayout) == "table" and so.baselineLayout.abPos or false }
+    for _, l in pairs(type(so.layouts) == "table" and so.layouts or {}) do all[#all + 1] = type(l) == "table" and l.abPos or false end
+    for _, places in ipairs(all) do
+        local at = type(places) == "table" and places.ExtraActionButton
+        if type(at) == "table" and at.point == "CENTER" and (at.relPoint or "CENTER") == "CENTER" and type(at.x) == "number" and type(at.y) == "number" then
+            local y, want = 768 / scale / 2 + at.y, cm.CROSSBAR_WIDTH / 2 + gap + half
+            if y + half > bottom - gap and y - half < top + gap and math.abs(at.x) < want then at.x = at.x > 0 and want or -want end
+        end
+    end
 end
 
 -- the cooldowns, which carry player, target and power, go up until their last row clears the crossbar.
 -- Works again after a change of scale, screen or crossbar: only what is still where this put it moves.
 local function Fit(an, pos, bars, scale, memo)
     local gap = ScreenGap(scale)
-    local bar = _G.GamepadMainActionBarFrame
-    local bottom, top = bar and bar.GetBottom and bar:GetBottom(), bar and bar.GetTop and bar:GetTop()
-    if type(bottom) ~= "number" or type(top) ~= "number" then bottom, top = CROSSBAR_BOTTOM, CROSSBAR_BOTTOM + CROSSBAR_HEIGHT end
+    local bottom, top = Crossbar()
     local _, utility = RowHeights(bars[2], 36)
     local taken, moved = UtilityRow(an, bottom, top, utility, gap, memo)
     local cd = type(pos) == "table" and pos.cooldowns
@@ -365,15 +443,28 @@ function cm.Layout(p)
     local main = type(p.unlockLayout) == "table" and p.unlockLayout.anchors
     -- only a layout built around the cooldowns can be calculated this way; any other stays the desktop's
     if type(main) ~= "table" or type(main.player) ~= "table" or main.player.target ~= "CDM_cooldowns" then return end
-    local rb, uf = a.EllesmereUIResourceBars, a.EllesmereUIUnitFrames
-    for _, b in pairs(Bars(p)) do if type(b) == "table" and not b.isGhostBar then Grow(b) end end
-    for _, k in ipairs({ "primary", "secondary", "health", "castBar", "swingTimer" }) do Grow(type(rb) == "table" and rb[k]) end
-    for _, k in ipairs({ "player", "target", "focus", "pet", "totPet", "targettarget" }) do Grow(type(uf) == "table" and uf[k]) end
+    local uf = a.EllesmereUIUnitFrames
+    for _, b in pairs(Bars(p)) do if type(b) == "table" and not b.isGhostBar then Grow("EllesmereUICooldownManager", "cdmBars", b) end end
+    for _, module in ipairs({ "EllesmereUIResourceBars", "EllesmereUIUnitFrames", "EllesmereUIDamageMeters" }) do
+        for part, t in pairs(type(a[module]) == "table" and a[module] or {}) do Grow(module, part, t) end
+    end
+    local auras = type(uf) == "table" and uf.playerAuraBars
+    for _, t in pairs(type(auras) == "table" and auras or {}) do
+        Grow("EllesmereUIUnitFrames", "playerAuraBars", t)
+        for _, bar in ipairs(type(t) == "table" and t or {}) do Grow("EllesmereUIUnitFrames", "playerAuraBars", bar) end
+    end
+    Grow("EllesmereUIRaidFrames", nil, a.EllesmereUIRaidFrames)
+    Grow("EllesmereUINameplates", nil, a.EllesmereUINameplates)
+    SpecValues(p, function(v, module, steps) return RULE[module] and RULE[module](steps[1], steps[#steps], v) end)
+    local qol = a.EllesmereUIQoL
+    if type(qol) == "table" and type(qol.targetDistanceTextSize) == "number" then qol.targetDistanceTextSize = math.floor(qol.targetDistanceTextSize * cm.TIGHT + 0.5) end
     local scale, memos = Scale(), {}
+    ExtraButton(p, scale)
     Layers(p, function(an, _, elems, _, sizes)
         Spread(an, elems)
         AuraRows(an, sizes, ScreenGap(scale))
         TargetOfTarget(an, type(uf) == "table" and uf.target, ScreenGap(scale))
+        TargetRange(an, type(uf) == "table" and uf.target, qol)
     end)
     FitAll(p, memos, scale)
     db().auto = memos
@@ -413,7 +504,8 @@ local function Tuned(p, layer)
     local free = {}
     for k, v in pairs(pos or {}) do if (an or {})["CDM_" .. tostring(k)] == nil then free[k] = v end end
     return { anchors = an or {}, pos = free, bars = live and bars or nil, units = live and a.EllesmereUIUnitFrames or nil,
-        power = live and a.EllesmereUIResourceBars or nil,
+        power = live and a.EllesmereUIResourceBars or nil, raid = live and a.EllesmereUIRaidFrames or nil,
+        plates = a.EllesmereUINameplates, meter = (a.EllesmereUIDamageMeters or {}).dm,
         chat = (a.EllesmereUIChat or {}).chat, quests = (a.EllesmereUIQuestTracker or {}).questTracker }
 end
 -- a few seconds after it was made, when EllesmereUI has settled it
@@ -430,6 +522,15 @@ function cm.CarryOver(old, new)
     if type(made) ~= "table" then return nil end
     local from, to = Tuned(old, made.layer), Tuned(new, made.layer)
     local n = Carry(made, from, to)
+    -- the second copy of a setting (see SpecValues) follows, or it would undo your change
+    if from.units then
+        local group = made.layer ~= "base"
+        SpecValues(new, function(_, module, steps, who)
+            local t = new.addons and new.addons[module]
+            for _, step in ipairs(steps) do t = type(t) == "table" and (t[step] == nil and t[tonumber(step)] or t[step]) or nil end
+            return not group and who == "default" and type(t) == "number" and t or nil
+        end)
+    end
     -- the same layer is stored twice while it is live
     Layers(new, function(an, pos, _, key)
         if key == made.layer or key == "main" and LiveLayer(new) == made.layer then
@@ -487,7 +588,7 @@ end
 local CHECK = { { "Crossbar", "GamepadMainActionBarFrame" }, { "Cooldowns", "ECME_CDMBar_cooldowns" }, { "Utility", "ECME_CDMBar_utility" },
     { "Buffs", "ECME_CDMBar_buffs" }, { "Power", "ERB_PrimaryBar" }, { "Player", "EllesmereUIUnitFrames_Player" }, { "Target", "EllesmereUIUnitFrames_Target" },
     { "Focus", "EllesmereUIUnitFrames_Focus" }, { "Pet", "EllesmereUIUnitFrames_Pet" }, { "Boss", "EllesmereUIUnitFrames_Boss1" },
-    { "Target of target", "EllesmereUIUnitFrames_TargetTarget" },
+    { "Target of target", "EllesmereUIUnitFrames_TargetTarget" }, { "Extra button", "ExtraActionButton1" },
     { "Chat", "ChatFrame1" }, { "Minimap", "Minimap" } }
 function cm.Conflicts()
     local sw = GetPhysicalScreenSize()
