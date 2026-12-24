@@ -25,8 +25,8 @@ sl.KINDS = {
     -- Major Troll's Blood (53) and Mageblood (40) are left out: no price seen on the realm's auction house yet
     { label = "Health regen elixir", per = "elixirs", { 1, 3382, "Minor Troll's Blood Elixir" }, { 15, 3388, "Lesser Troll's Blood Elixir" },
         { 26, 3826, "Troll's Blood Elixir" } },
-    { label = "Strength elixir", per = "elixirs", class = "PALADIN", { 1, 2454, "Elixir of Minor Strength" },
-        { 20, 3391, "Elixir of Ogre Strength" }, { 45, 13453, "Elixir of Brute Force" } },
+    -- for its stamina: strength alone does next to nothing for a protection paladin, so no elixir before it
+    { label = "Stamina elixir", per = "elixirs", class = "PALADIN", { 45, 13453, "Elixir of Brute Force" } },
     { label = "Spell power elixir", per = "elixirs", class = "PALADIN", { 1, 247754, "Minor Arcane Elixir" },
         { 25, 250342, "Lesser Arcane Elixir" }, { 37, 9155, "Arcane Elixir" }, { 47, 13454, "Greater Arcane Elixir" } },
     { label = "Holy power elixir", per = "elixirs", class = "PALADIN", { 40, 21546, "Elixir of Holy Power" } },

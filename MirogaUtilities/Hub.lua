@@ -1272,7 +1272,7 @@ local function BuildShopPage(page)
     end
     Section(page, "Search in Auctionator")
     ButtonRow(page, "Potions", "Everything below that is not in your bags yet, with the amount. The auction house must be open.", "Search", sl.SearchPotions, true)
-    ButtonRow(page, "Tank gear", "Paladin: the 3 best tradeable pieces per slot for your level, by the paladin Discord's tank weights.", "Search", function() sl.SearchGear("tank") end)
+    ButtonRow(page, "Tank gear", "Paladin: the 3 best tradeable pieces per slot for your level, by the paladin Discord's tank weights with spell power at half.", "Search", function() sl.SearchGear("tank") end)
     ButtonRow(page, "Solo gear, two-hander", "Paladin: the same for questing alone. Weapon damage first, then strength and stamina.", "Search", function() sl.SearchGear("solo") end)
     Section(page, "How many")
     Slider("Dungeon nights", "Stock up for this many evenings of about 2 hours.", 1, 10, "nights")
