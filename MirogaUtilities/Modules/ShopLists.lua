@@ -8,7 +8,8 @@ root.ShopLists = sl
 
 sl.PER_SLOT = 3
 sl.DEFAULTS = { nights = 1, potions = 5, elixirs = 4, scrolls = 4 }
--- { level, item id, name } from low to high; no id: something else covers it from there on
+-- { level, item id, name } from low to high; no id: something else covers it from there on.
+-- Buffs of the same stat do not add up, elixir or scroll: one kind per stat, so all of them work together.
 sl.KINDS = {
     { label = "Healing potion", per = "potions", { 1, 118, "Minor Healing Potion" }, { 3, 858, "Lesser Healing Potion" },
         { 12, 929, "Healing Potion" }, { 21, 1710, "Greater Healing Potion" }, { 35, 3928, "Superior Healing Potion" },
@@ -21,12 +22,19 @@ sl.KINDS = {
     -- the Phalanx has the health as well
     { label = "Health elixir", per = "elixirs", { 2, 2458, "Elixir of Minor Fortitude" }, { 25, 3825, "Elixir of Lesser Fortitude" },
         { 45, 250334, "Elixir of Fortitude" }, { 55 } },
-    { label = "Armor scroll", per = "scrolls", { 1, 3013, "Scroll of Protection" }, { 15, 1478, "Scroll of Protection II" },
-        { 30, 4421, "Scroll of Protection III" }, { 45, 10305, "Scroll of Protection IV" } },
+    -- Major Troll's Blood (53) and Mageblood (40) are left out: no price seen on the realm's auction house yet
+    { label = "Health regen elixir", per = "elixirs", { 1, 3382, "Minor Troll's Blood Elixir" }, { 15, 3388, "Lesser Troll's Blood Elixir" },
+        { 26, 3826, "Troll's Blood Elixir" } },
+    { label = "Strength elixir", per = "elixirs", class = "PALADIN", { 1, 2454, "Elixir of Minor Strength" },
+        { 20, 3391, "Elixir of Ogre Strength" }, { 45, 13453, "Elixir of Brute Force" } },
+    { label = "Spell power elixir", per = "elixirs", class = "PALADIN", { 1, 247754, "Minor Arcane Elixir" },
+        { 25, 250342, "Lesser Arcane Elixir" }, { 37, 9155, "Arcane Elixir" }, { 47, 13454, "Greater Arcane Elixir" } },
+    { label = "Holy power elixir", per = "elixirs", class = "PALADIN", { 40, 21546, "Elixir of Holy Power" } },
+    { label = "Mana regen elixir", per = "elixirs", class = "PALADIN", { 5, 250339, "Minor Mageblood Elixir" },
+        { 25, 250340, "Lesser Mageblood Elixir" }, { 55, 250341, "Greater Mageblood Elixir" } },
+    -- the only scroll no elixir covers (Fortitude is health, not stamina), until Brute Force brings more stamina
     { label = "Stamina scroll", per = "scrolls", { 5, 1180, "Scroll of Stamina" }, { 20, 1711, "Scroll of Stamina II" },
-        { 35, 4422, "Scroll of Stamina III" }, { 50, 10307, "Scroll of Stamina IV" } },
-    { label = "Strength scroll", per = "scrolls", { 10, 954, "Scroll of Strength" }, { 25, 2289, "Scroll of Strength II" },
-        { 40, 4426, "Scroll of Strength III" }, { 55, 10310, "Scroll of Strength IV" } },
+        { 35, 4422, "Scroll of Stamina III" }, { 45 }, class = "PALADIN" },
 }
 
 function sl.db() return root.DB("MirogaUtilitiesDB", "shopLists", sl.DEFAULTS) end
@@ -40,6 +48,7 @@ function sl.Need(kind)
         if step[1] <= level then pick = step end
     end
     if not (pick and pick[2]) then return nil end
+    if kind.class and kind.class ~= select(2, UnitClass("player")) then return nil end
     if kind.mana and UnitPowerMax("player", Enum.PowerType.Mana) == 0 then return nil end
     local db = sl.db()
     return pick[3], db.nights * db[kind.per], Have(pick[2])
