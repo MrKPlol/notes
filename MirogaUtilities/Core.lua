@@ -42,7 +42,6 @@ root.MODULES = {
     { key = "NaowhTweaks", label = "Naowh tweaks", desc = "Scrolls and buff drinks only in dungeons and raids." },
     { key = "NaowhProfiles", label = "Naowh installer profiles", desc = "The NaowhUI installer imports into a profile you pick per character (gear in the installer), not always into \"Naowh\"; other characters keep theirs." },
     { key = "UpdateMerge", label = "Update merge", desc = "New NaowhUI in the folder: your own settings kept, the rest updated." },
-    { key = "LayerHost", label = "LayerSwap", desc = "LayerSwap's Host off after login, unless you turned it on yourself." },
     { key = "AHBridge", label = "AH bridge", desc = "One Auctionator scan for all: Naowh reads and keeps Auctionator's prices." },
     { key = "TownExtras", label = "Town map", desc = "Mailboxes, auction houses, banks and trainers Naowh's town map is missing (Wowhead Forever data)." },
     { key = "Sniper", label = "Sniper", desc = "In the auction house: items that often get baited, up to 5 watched live, the cheap stack bought with one click." },

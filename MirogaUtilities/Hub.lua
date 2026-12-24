@@ -2013,7 +2013,7 @@ end
 -- hub window
 
 -- ---------------------------------------------------------------------------
--- LayerSwap host
+-- town map
 
 local function BuildTownsPage(page)
     local te = root.TownExtras
@@ -2251,40 +2251,6 @@ local function BuildFindPage(page)
         or "Needs Questie and QuestieDB (vendors and where they stand).")
 end
 
-local function BuildLayerPage(page)
-    local lh = root.LayerHost
-    local function db() return lh.db or lh.DEFAULTS end
-    Section(page, "Host")
-    ToggleRow(page, "Host off after login", "LayerSwap turns Host on at every login. This turns it off at your first click, unless you turned it on yourself.",
-        function() return db().enabled end, function(v) lh.Set("enabled", v) end)
-    ToggleRow(page, "No lock after swaps", "LayerSwap holds Host on 4 min after every swap. This drops the lock: Host goes off again as soon as you leave the host's group.",
-        function() return db().noLock ~= false end, function(v) lh.Set("noLock", v); lh.GuardLock() end)
-    ToggleRow(page, "No hourly swap limit", "LayerSwap stops asking after 10 swaps in an hour (the game's limit, as LayerSwap counts it). This drops its count. If the game really refuses, the host just cannot move you.",
-        function() return db().noCap ~= false end, function(v) lh.Set("noCap", v); lh.GuardLock() end)
-    Section(page, "Status")
-    StatusRow(page, "LayerSwap", nil, function() return lh.Present() and "found" or "|cffff5050not loaded|r" end)
-    StatusRow(page, "Host now", "After a swap of yours LayerSwap keeps it on 4 min, then off by itself.", function()
-        if not lh.Present() then return "-" end
-        local left = lh.LockLeft()
-        if lh.Hosting() and left > 0 then return ("on, %d:%02d after your swap"):format(math.floor(left / 60), left % 60) end
-        return lh.Hosting() and "on" or "off"
-    end)
-    StatusRow(page, "Locks dropped", "Swap locks LayerSwap wanted this session.", function()
-        if not lh.LockGuarded() then return db().noLock == false and "off" or "-" end
-        return tostring(lh.dropped or 0)
-    end)
-    StatusRow(page, "Swap counts dropped", "Times LayerSwap wanted to count a swap this session.", function()
-        if not lh.CapGuarded() then return db().noCap == false and "off" or "-" end
-        return tostring(lh.capDropped or 0)
-    end)
-    StatusRow(page, "At the next login", "What you leave it at when you log out.", function()
-        if not db().enabled then return "LayerSwap decides (on)" end
-        return db().wantHost and "on (you turned it on)" or "off"
-    end)
-    Note(page, "Turn Host on in LayerSwap (button, /ls host) and it stays on, also after the next login, until you turn it off there.")
-    page:Finish()
-end
-
 -- ---------------------------------------------------------------------------
 -- home: every module with its switch; a change needs a reload
 
@@ -2476,8 +2442,6 @@ TABS = {
         sub = "Small changes to Naowh Forever, without touching its files.", build = BuildNaowhPage },
     { key = "merge", label = "Update merge", icon = "Interface\\Icons\\INV_Scroll_05", module = "UpdateMerge",
         sub = "After a Naowh update: your own settings, MINE or NEW. The rest takes NEW.", build = BuildMergePage },
-    { key = "layer", label = "LayerSwap", icon = "Interface\\Icons\\Spell_Arcane_PortalIronForge", module = "LayerHost",
-        sub = "Host off by default, on only when you turn it on.", build = BuildLayerPage },
     { key = "fixes", label = "Addon fixes", icon = "Interface\\Icons\\INV_Misc_Wrench_01", module = "AddonFixes",
         sub = "Other addons' errors and quirks fixed at the source, without touching their files.", build = BuildFixesPage },
 }
@@ -2957,13 +2921,6 @@ if root.Stockpile then root.Stockpile.OnChange = RefreshShopPages end
 if root.Weather then
     root.Weather.OnChange = function()
         local page = pages.weather
-        if page and page:IsVisible() then page:Refresh() end
-    end
-end
-
-if root.LayerHost then
-    root.LayerHost.OnChange = function()
-        local page = pages.layer
         if page and page:IsVisible() then page:Refresh() end
     end
 end

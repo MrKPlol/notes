@@ -2,11 +2,11 @@
 ## Title: Miroga Utilities
 ## Notes: Personal WoW Forever toolbox: combat, group, gold, world and Naowh helpers in one window (/mu). Every module can be switched off.
 ## Author: MrKPlol
-## Version: 1.106.0
+## Version: 1.107.0
 ## Category: Miroga
 ## IconTexture: Interface\AddOns\MirogaUtilities\Media\MinimapIcon
 ## AddonCompartmentFunc: MirogaUtilities_OnCompartmentClick
-## OptionalDeps: EllesmereUI, EllesmereUINameplates, NaowhUI, NaowhUI_EUI, NaowhForever, NaowhForever_Combat, NaowhForever_QoL, Plater, Auctionator, Baganator, LayerSwap, Questie, QuestieDB
+## OptionalDeps: EllesmereUI, EllesmereUINameplates, NaowhUI, NaowhUI_EUI, NaowhForever, NaowhForever_Combat, NaowhForever_QoL, Plater, Auctionator, Baganator, Questie, QuestieDB
 ## SavedVariables: MirogaUtilitiesDB, MirogaUpdateMergeDB, MirogaAutoMarkDB, MirogaWeatherDB, MirogaGraphicsDB, MirogaVendorDB, MirogaStockpileDB, MirogaAnglerDB, MirogaTownLearnDB, MirogaClawDB, KPCombatTextDB, KPFlagPlatesDB
 ## SavedVariablesPerCharacter: MirogaCharDB
 
@@ -74,7 +74,6 @@ Modules/NaowhTweaks.lua
 Modules/BisListsData.lua
 Modules/BisLists.lua
 Modules/NaowhProfiles.lua
-Modules/LayerHost.lua
 Modules/UpdateMerge.lua
 
 # Window (/mu), last: reads every module
