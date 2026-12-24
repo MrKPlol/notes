@@ -2138,10 +2138,10 @@ end
 
 local function BuildGamepadPage(page)
     local gp = root.Gamepad
-    local REASON = { combat = "In combat: it fills when combat ends.", nogamepad = "This client has no gamepad bars.",
+    local REASON = { combat = "In combat: it fills when combat ends.", cursor = "Something is on your cursor: it fills once that is gone.", nogamepad = "This client has no gamepad bars.",
         class = "No layout for this class yet." }
     Section(page, "Gamepad layout")
-    ButtonRow(page, "Fill now", "The first time it clears the pad (backup: Restore) and puts this character's layout there; later only empty slots. Runs by itself after login, new spells and form changes.",
+    ButtonRow(page, "Fill now", "The first time it clears the pad (backup: Restore) and puts this character's layout there; later it follows your keyboard bars and leaves slots you changed alone. In the game's gamepad mode it runs by itself.",
         "Fill", function()
             local n, why = gp.Fill(true)
             root.Say(n and (n .. " spells placed on the gamepad bars.") or REASON[why] or "Nothing to do.")
@@ -2153,11 +2153,11 @@ local function BuildGamepadPage(page)
     end)
     ButtonRow(page, "Take mine back", "Empties only the slots this module filled and you did not change since.", "Remove", function()
         local n = gp.RemoveMine()
-        root.Say(n and (n .. " gamepad slots emptied.") or "In combat: try again after combat.")
+        root.Say(n and (n .. " gamepad slots emptied.") or "Not possible in combat or with something on your cursor.")
     end)
     ButtonRow(page, "Game's pad back", "The first time on a character the layout replaces what the game pushed onto the pad by itself (kept as a backup). This puts the game's pad back; the layout then waits until you click Fill.", "Restore", function()
         local n, open = gp.RestoreBackup()
-        root.Say(not n and "In combat: try again after combat." or n .. " gamepad slots put back."
+        root.Say(not n and "Not possible in combat or with something on your cursor." or n .. " gamepad slots put back."
             .. ((open or 0) > 0 and (" " .. open .. " not possible: your own action is there, or the old one is gone. The backup stays.") or ""))
     end)
     Note(page, "RT + A/X/B/Y: rotation (A = most used). RT + d-pad: AoE (down), more rotation, short cooldown (up). LT + X/Y/B/A: interrupt, taunt, crowd control, charge. LT + d-pad: big defensive (up), self heal (down), slow (left), escape (right). LT+RT: big cooldowns, resurrect, dispel. D-pad alone: forms, stances, aspects. Page 2: buffs and the rest. Cat, bear, stances and stealth get their own bar in RT's place, same positions. The first fill clears the pad (backup: Restore); after that, slots you change yourself stay. Keyboard bars and key bindings stay as they are.")

@@ -407,27 +407,6 @@ local function MacroName(slot)
     return fn and fn(slot) or nil
 end
 
--- the macro on a slot: index by name, same-named macros told apart by their icon
-local function MacroIndex(slot)
-    local name = MacroName(slot)
-    if not name then return nil end
-    local tex = C_ActionBar and C_ActionBar.GetActionTexture or _G.GetActionTexture
-    local want = tex and tex(slot)
-    local numAccount, numChar = GetNumMacros()
-    local base = Constants and Constants.MacroConsts and Constants.MacroConsts.MAX_ACCOUNT_MACROS or 120
-    local first
-    local function Look(from, to)
-        for i = from, to do
-            local n, icon = GetMacroInfo(i)
-            if n == name then
-                if icon == want then return i end
-                first = first or i
-            end
-        end
-    end
-    return Look(1, numAccount or 0) or Look(base + 1, base + (numChar or 0)) or first
-end
-
 -- every macro with this name: { index, icon, body }; mixed = they are not all the same macro
 local function Macros(name)
     local out, mixed = {}, false
@@ -492,49 +471,97 @@ local function Mine(idx)
     return Sig(idx) == mark or (kind == "spell" and C_Spell.GetSpellName(id) == mark)
 end
 
--- copies keyboard slot src onto gamepad slot idx; a gamepad slot you changed yourself stays
+-- copies keyboard slot src onto gamepad slot idx; a gamepad slot you changed yourself stays,
+-- and the old action goes only when the game really took the new one
 local function Copy(src, idx)
     local want, cur = Sig(src), Sig(idx)
     local d = db()
+    if not want then return false end
     if cur == want then
         if d.placed[idx] ~= want then d.placed[idx] = Mine(idx) and want or nil end -- the same action put there by you stays yours
         return false
     end
     if cur ~= nil and cur ~= d.placed[idx] then return false end
-    ClearCursor()
-    if cur then PickupAction(idx); ClearCursor() end
-    d.placed[idx] = nil
-    if not want then return true end
     local kind, id = GetActionInfo(src)
-    if kind == "macro" then id = MacroIndex(src) end
+    if kind == "macro" then id = MacroExact(src) end
     local pick = PICKUP[kind]
     if not (pick and id) then return false end
-    pick(id)
-    if not GetCursorInfo() then ClearCursor(); return false end
-    PlaceAction(idx)
     ClearCursor()
-    d.placed[idx] = Sig(idx)
+    pick(id)
+    if GetCursorInfo() then PlaceAction(idx) end
+    ClearCursor()
+    local now = Sig(idx)
+    if now == cur then return false end
+    d.placed[idx] = now
     return true
 end
 
--- keyboard slots with an action, each with its easiest key, sorted
+-- a copy whose keyboard action is gone. Marks of the class layout are plain spell names: those stay
+local function Drop(idx)
+    local mark = db().placed[idx]
+    if not (mark and mark:find("^%l+:") and Mine(idx)) then return end
+    PickupAction(idx)
+    ClearCursor()
+    db().placed[idx] = nil
+end
+
+local NO_KEY = 1000 -- gp.KeyCost without a key
+-- classes whose forms/stances replace the RT bar: only the main bar goes there, the rest must stay in reach
+local FORM_CLASS = { DRUID = true, WARRIOR = true, ROGUE = true }
+local function Easier(a, b) if a.cost ~= b.cost then return a.cost < b.cost end return a.order < b.order end
+
+-- keyboard slots with an action, each with its easiest key, sorted: the RT bar's, the others,
+-- and those the pad can't take. The main bar's keys come first, a button without a key never blocks RT.
 function gp.KeyboardSlots()
-    local main, rest = {}, {}
+    local main, rest, cant = {}, {}, {}
     for b, bar in ipairs(BARS) do
         for i = 1, 12 do
             local slot = bar[2] + i
             if HasAction(slot) then
                 local k1, k2 = GetBindingKey(bar[1] .. i)
-                local e = { slot = slot, i = i, cost = math.min(gp.KeyCost(k1), gp.KeyCost(k2)), order = b * 100 + i }
-                if b == 1 then main[#main + 1] = e else rest[#rest + 1] = e end
+                local e = { slot = slot, i = b == 1 and i or nil, cost = math.min(gp.KeyCost(k1), gp.KeyCost(k2)), order = b * 100 + i }
+                local list = not PICKUP[GetActionInfo(slot) or ""] and cant or b == 1 and main or rest
+                list[#list + 1] = e
             end
         end
     end
-    local function By(a, b) if a.cost ~= b.cost then return a.cost < b.cost end return a.order < b.order end
-    table.sort(main, By)
-    for i = #main, 9, -1 do rest[#rest + 1] = table.remove(main, i) end -- the main bar's 9th and later join the rest
-    table.sort(rest, By)
-    return main, rest
+    local forms = FORM_CLASS[select(2, UnitClass("player"))]
+    table.sort(main, Easier)
+    for i = #main, 1, -1 do
+        if i > #gp.RT_ORDER or (main[i].cost >= NO_KEY and not forms) then rest[#rest + 1] = table.remove(main, i) end
+    end
+    table.sort(rest, Easier)
+    while not forms and #main < #gp.RT_ORDER and rest[1] do main[#main + 1] = table.remove(rest, 1) end
+    return main, rest, cant
+end
+
+-- the form you are in: its keyboard bar onto its gamepad bar, same buttons as the main bar;
+-- actions on a button the main bar leaves empty take what is free
+local function MirrorForm(rtMap)
+    local first = ActiveStance()
+    local offset = (C_ActionBar and C_ActionBar.GetBonusBarOffset or _G.GetBonusBarOffset or function() return 0 end)()
+    if not (first and offset and offset > 0) then return 0 end
+    local n, on, more = 0, {}, {}
+    for i = 1, 12 do
+        local src = 72 + (offset - 1) * 12 + i
+        if HasAction(src) then
+            if rtMap[i] then
+                on[rtMap[i]] = src
+            else
+                local k1, k2 = GetBindingKey("ACTIONBUTTON" .. i)
+                more[#more + 1] = { slot = src, cost = math.min(gp.KeyCost(k1), gp.KeyCost(k2)), order = i }
+            end
+        end
+    end
+    table.sort(more, Easier)
+    for _, k in ipairs(gp.RT_ORDER) do
+        local key = k:sub(4)
+        local src = on[key]
+        if not src and more[1] then src = table.remove(more, 1).slot end
+        local idx = first + STANCE[key] - 1
+        if src then n = n + (Copy(src, idx) and 1 or 0) else Drop(idx) end
+    end
+    return n
 end
 
 -- returns placed count, or nil when the keyboard bars are empty (then the class layout fills)
@@ -543,11 +570,12 @@ function gp.Mirror()
     if #main == 0 and #rest == 0 then return nil end
     local d = db()
     d.rtMap = {}
-    local n = 0
+    local n, used = 0, {}
     for i, e in ipairs(main) do
         local idx = gp.StorageIndex(1, SLOT[gp.RT_ORDER[i]])
-        d.rtMap[e.i] = gp.RT_ORDER[i]:sub(4) -- ACTIONBUTTON number -> stance bar key (A, X, ...)
-        if idx and Copy(e.slot, idx) then n = n + 1 end
+        if e.i then d.rtMap[e.i] = gp.RT_ORDER[i]:sub(4) end -- ACTIONBUTTON number -> stance bar key (A, X, ...)
+        used[idx] = true
+        if Copy(e.slot, idx) then n = n + 1 end
     end
     local targets = {}
     for _, k in ipairs(gp.REST_ORDER) do targets[#targets + 1] = gp.StorageIndex(1, SLOT[k]) end
@@ -555,18 +583,12 @@ function gp.Mirror()
         for _, k in ipairs(PAGE_ORDER) do targets[#targets + 1] = gp.StorageIndex(page, SLOT[k]) end
     end
     for i, e in ipairs(rest) do
-        if targets[i] and Copy(e.slot, targets[i]) then n = n + 1 end
+        if not targets[i] then break end
+        used[targets[i]] = true
+        if Copy(e.slot, targets[i]) then n = n + 1 end
     end
-    -- the form you are in: its keyboard bar onto its gamepad bar, same buttons as the main bar
-    local first = ActiveStance()
-    local offset = (C_ActionBar and C_ActionBar.GetBonusBarOffset or _G.GetBonusBarOffset or function() return 0 end)()
-    if first and offset and offset > 0 then
-        for i, key in pairs(d.rtMap) do
-            local src = 72 + (offset - 1) * 12 + i
-            if Copy(src, first + STANCE[key] - 1) then n = n + 1 end
-        end
-    end
-    return n
+    for _, idx in ipairs(StandardIndexes()) do if not used[idx] then Drop(idx) end end
+    return n + MirrorForm(d.rtMap)
 end
 
 -- most important first: a spell listed twice lands in the better slot
@@ -574,6 +596,22 @@ local ORDER = { "RT_A", "RT_X", "RT_B", "RT_Y", "RT_D", "RT_L", "RT_R", "RT_U",
     "LT_X", "LT_Y", "LT_B", "LT_A", "LT_U", "LT_D", "LT_L", "LT_R",
     "LR_A", "LR_X", "LR_B", "LR_Y", "LR_L", "LR_U", "LR_R", "LR_D", "T_L", "T_U", "T_R", "T_D" }
 local STANCE_ORDER = { "A", "X", "B", "Y", "D", "L", "R", "U" }
+
+-- the game's Gamepad interface is on: only then something happens by itself
+local function PadOn()
+    local style, types = C_InputInterfaceStyle, Enum.InputDeviceInterfaceType
+    return style ~= nil and types ~= nil and style.GetCurrentStyle() == types.Gamepad
+end
+
+-- forms get their own bar only if it replaces a bar; RT is where the layout expects it
+local function StanceBarOnRT()
+    local d = db()
+    if d.stanceCVarSaved then return end
+    local cur = GetCVar("GamepadStanceBarOverride")
+    if cur == nil then return end
+    d.stanceCVarSaved = cur
+    if cur == "1" then SetCVar("GamepadStanceBarOverride", "3") end -- 1 = none, 3 = page 1 RT bar
+end
 
 -- one pass: returns the number of spells placed, or nil + reason
 -- force: the Fill button; after Restore nothing runs by itself until then. Clicked in a fight, it counts afterwards.
@@ -590,8 +628,10 @@ function gp.Fill(force)
     if not g then return nil, "nogamepad" end
     local d = db()
     if d.restored and not force then return nil, "restored" end
-    if not force and GetCursorInfo() then gp.Soon(); return nil, "cursor" end -- you are dragging something: later
+    if not force and not PadOn() then return nil, "nopad" end
+    if GetCursorInfo() then forced = force; gp.Soon(); return nil, "cursor" end -- you are dragging something: later
     d.restored = nil
+    StanceBarOnRT()
     -- 1:1 mirror (v1): the pad once more from scratch, so nothing of the earlier class fill is left
     if not d.takenOver or d.mirrorVer ~= 1 then gp.TakeOver(); d.mirrorVer = 1 end
     local mirrored = gp.Mirror()
@@ -697,7 +737,7 @@ end
 -- the pad as it was before the takeover. An action you put on a slot yourself stays. A backup entry
 -- goes only once its action really sits on the slot. Returns how many are back, how many are not.
 function gp.RestoreBackup()
-    if InCombatLockdown() then return nil end
+    if InCombatLockdown() or GetCursorInfo() then return nil end
     if not api() then return 0 end
     local d = db()
     local n, open, left, placed = 0, 0, {}, {}
@@ -726,6 +766,9 @@ function gp.RestoreBackup()
         end
     end
     d.backup, d.placed, d.takenOver, d.restored = left, placed, false, true
+    -- the form bar's place too, if it is still the one set here
+    if d.stanceCVarSaved == "1" and GetCVar("GamepadStanceBarOverride") == "3" then SetCVar("GamepadStanceBarOverride", "1") end
+    d.stanceCVarSaved = nil
     return n, open
 end
 
@@ -734,21 +777,23 @@ local function ButtonLabel(key)
     return (label:gsub(" L$", " left"):gsub(" U$", " up"):gsub(" R$", " right"):gsub(" D$", " down"))
 end
 
+local function ActionName(slot)
+    local kind, id = (Sig(slot) or ""):match("^(%a+):(.+)$")
+    return kind == "spell" and C_Spell.GetSpellName(tonumber(id)) or kind == "item" and C_Item.GetItemNameByID(tonumber(id)) or id
+end
+
 -- what is where, for the chat: page 1 as it is when the pad mirrors your keyboard bars, else the class layout
 function gp.Describe()
-    local main, rest = gp.KeyboardSlots()
+    local main, rest, cant = gp.KeyboardSlots()
     if api() and (#main > 0 or #rest > 0) then
         local out = {}
         for _, key in ipairs(ORDER) do
             local idx = gp.StorageIndex(1, SLOT[key])
-            local kind, id = (Sig(idx or 0) or ""):match("^(%a+):(.+)$")
-            if kind then
-                local name = kind == "spell" and C_Spell.GetSpellName(tonumber(id)) or kind == "item" and C_Item.GetItemNameByID(tonumber(id))
-                out[#out + 1] = ButtonLabel(key) .. ": " .. (name or id)
-            end
+            local name = idx and ActionName(idx)
+            if name then out[#out + 1] = ButtonLabel(key) .. ": " .. name end
         end
-        local over = #rest - (PAGES * PER_PAGE - #gp.RT_ORDER)
-        if over > 0 then out[#out + 1] = over .. " keyboard actions have no room on the pad." end
+        for i = PAGES * PER_PAGE - #gp.RT_ORDER + 1, #rest do out[#out + 1] = "No room on the pad: " .. (ActionName(rest[i].slot) or "?") end
+        if #cant > 0 then out[#out + 1] = #cant .. " keyboard buttons can't go on the pad (spell menus, pets, mounts)." end
         return out
     end
     local _, class = UnitClass("player")
@@ -768,7 +813,7 @@ end
 
 -- takes back only what this module placed and is still unchanged there
 function gp.RemoveMine()
-    if InCombatLockdown() then return nil end
+    if InCombatLockdown() or GetCursorInfo() then return nil end
     local g = api()
     if not g then return 0 end
     local n = 0
@@ -781,16 +826,6 @@ function gp.RemoveMine()
         db().placed[idx] = nil
     end
     return n
-end
-
--- forms get their own bar only if it replaces a bar; RT is where the layout expects it
-local function StanceBarOnRT()
-    local d = db()
-    if d.stanceCVarSaved then return end
-    local cur = GetCVar("GamepadStanceBarOverride")
-    if cur == nil then return end
-    d.stanceCVarSaved = cur
-    if cur == "1" then SetCVar("GamepadStanceBarOverride", "3") end -- 1 = none, 3 = page 1 RT bar
 end
 
 local pending
@@ -806,18 +841,17 @@ f:SetScript("OnEvent", function(self, event, arg)
     if event == "PLAYER_LOGIN" then
         if root.Off("Gamepad", self) then return end
         if not api() then return end
-        StanceBarOnRT()
+        pcall(self.RegisterEvent, self, "INPUT_DEVICE_INTERFACE_TRANSITION") -- Gamepad interface on or off
+        self:RegisterEvent("UPDATE_BINDINGS")
         self:RegisterEvent("SPELLS_CHANGED")
         self:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
         self:RegisterEvent("ACTIONBAR_SLOT_CHANGED") -- you changed a keyboard bar: the pad follows
         C_Timer.After(5, Soon)
-    elseif event == "PLAYER_REGEN_ENABLED" then
-        Soon()
     elseif event == "ACTIONBAR_SLOT_CHANGED" then
         -- only keyboard slots: our own placing on the pad must not start another pass
         local g = api()
-        if not InCombatLockdown() and type(arg) == "number" and g and arg < g.GetFirstGamepadActionStorageSlotIndex() then Soon() end
-    elseif not InCombatLockdown() then
-        Soon()
+        if type(arg) == "number" and g and arg < g.GetFirstGamepadActionStorageSlotIndex() then Soon() end
+    else
+        Soon() -- in a fight Fill waits for its end
     end
 end)

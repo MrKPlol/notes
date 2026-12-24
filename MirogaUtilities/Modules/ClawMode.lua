@@ -51,7 +51,7 @@ local function Ready()
     return type(E) == "table" and type(D) == "table" and type(D.profiles) == "table"
         and type(E.SwitchProfile) == "function" and type(E.SaveCurrentAsProfile) == "function"
         and type(E.RenameProfile) == "function"
-        and type(E.PadModeOn) == "function" and type(E.PP) == "table" and type(E.PP.SetUIScale) == "function"
+        and type(E.PadModeOn) == "function" and type(E.WatchPad) == "function" and type(E.PP) == "table" and type(E.PP.SetUIScale) == "function"
 end
 
 -- each class's Cooldown Manager spells from the profile it uses on the desktop
@@ -147,11 +147,14 @@ local function BelowCrossbar(an)
     if type(u) ~= "table" or u.target ~= "CDM_cooldowns" then return end
     an.CDM_utility = { target = "SCREEN_BOTTOM", side = "TOP", offsetX = 0, offsetY = 4 }
     local below = "CDM_utility"
+    local rows = {}
     for key, q in pairs(an) do
-        if key ~= "CDM_utility" and type(q) == "table" and q.target == "CDM_cooldowns" and q.side == "BOTTOM" then
-            an[key] = { target = below, side = "TOP", offsetX = 0, offsetY = 2 }
-            below = key
-        end
+        if key ~= "CDM_utility" and type(q) == "table" and q.target == "CDM_cooldowns" and q.side == "BOTTOM" then rows[#rows + 1] = key end
+    end
+    table.sort(rows) -- the same order in every spec's layout
+    for _, key in ipairs(rows) do
+        an[key] = { target = below, side = "TOP", offsetX = 0, offsetY = 2 }
+        below = key
     end
 end
 
