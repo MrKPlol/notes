@@ -59,6 +59,9 @@ sl.KINDS = {
         { 15, 5527, "Goblin Deviled Clams" }, { 25, 274971, "Briny Seafood Stew" }, { 35, 6887, "Spotted Yellowtail" }, { 45, 13935, "Baked Salmon" } },
     { label = "Buff food", per = "food", notClass = "PALADIN", { 1, 5525, "Boiled Clams" }, { 5, 5526, "Clam Chowder" },
         { 15, 5527, "Goblin Deviled Clams" }, { 25, 250078, "Giant Scrambled Eggs" }, { 35, 16766, "Undermine Clam Chowder" }, { 45, 250081, "Clam Linguine" } },
+    -- alcohol is a group of its own: works on top of food, elixirs and scrolls, same stat or not (Wowhead's Forever
+    -- consumables guide, 9 Dec 2026). No level on it; Dark (10) costs 25 times Light (5), Black Label is for the end
+    { label = "Rum", per = "food", { 1, 20709, "Rumsey Rum Light" }, { 55, 21151, "Rumsey Rum Black Label" } },
     -- one per weapon: oil for the one-hander, stone for the two-hander. An oil has 5 uses of 30 minutes: one a night
     { label = "Oil, one-hander", per = "oils", class = "PALADIN", { 5, 20744, "Minor Wizard Oil" }, { 30, 20746, "Lesser Wizard Oil" },
         { 40, 20750, "Wizard Oil" } },
