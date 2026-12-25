@@ -1654,6 +1654,11 @@ local function BuildNaowhPage(page)
         function() return db().noneInPvP end, function(v) nt.Set("noneInPvP", v) end)
     ToggleRow(page, "Druid buffs only for me when another druid is here", "With a second druid in the group, Mark of the Wild shows only while it is missing on you. Alone or as the only druid, Naowh's normal rule.",
         function() return db().druidSelfOnly end, function(v) nt.Set("druidSelfOnly", v) end)
+    ToggleRow(page, "Even frames around the reminder icons", "The glow line is exactly one pixel on all four sides. Sets Naowh's glow thickness and, if needed, an icon size one step up.",
+        function() return db().crispReminders end, function(v) nt.Set("crispReminders", v) end)
+    Section(page, "Cooldown bars")
+    ToggleRow(page, "No trinkets in the cooldown bars", "Takes both trinket slots out of EllesmereUI's bars, for all classes and profiles, at every login. Shows after a reload; off does not put them back.",
+        function() return db().noBarTrinkets end, function(v) nt.Set("noBarTrinkets", v) end)
     Section(page, "Upgrades on tooltips")
     ToggleRow(page, "Bear and cat upgrade lines", "Gear tooltips show Feral Tank's upgrade percent first and Feral DPS under it, from Naowh's Stat Weights with the Discord sim weights.",
         function() return db().dualUpgrades end, function(v) nt.Set("dualUpgrades", v) end)

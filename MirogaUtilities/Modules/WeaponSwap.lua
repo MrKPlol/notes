@@ -98,6 +98,7 @@ local function Paint()
     local id = db()[two and "twoHand" or "oneHand"]
     icon:SetTexture(id and C_Item.GetItemIconByID(id) or "Interface\\Icons\\INV_Misc_QuestionMark")
     label:SetText(two and "2H" or "1H")
+    if two then label:SetTextColor(1, 0.5, 0.1) else label:SetTextColor(0.3, 0.8, 1) end
 end
 
 local function PaintCooldown()

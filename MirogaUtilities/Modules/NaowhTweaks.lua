@@ -13,7 +13,8 @@ root.NaowhTweaks = nt
 
 nt.DEFAULTS = { scrollsInstanceOnly = true, drinksInstanceOnly = true, rxpHide = true, noneInPvP = true,
     druidSelfOnly = true, dualUpgrades = true, bisFeral = true, xpMouseover = true,
-    marketLedgerOnly = true, marketNoDock = true, askRandom = true }
+    marketLedgerOnly = true, marketNoDock = true, askRandom = true,
+    crispReminders = true, noBarTrinkets = true }
 
 -- Druid buffs with another druid around: Naowh's group buff row (Mark of the
 -- Wild) shows as soon as anyone in the group lacks it. With a second druid in
@@ -651,12 +652,44 @@ function nt.WrapMarket()
     return true
 end
 
+-- Buff reminder frames: at a UI scale like 0.63 Naowh's glow line is thinner than a pixel, or
+-- the icon an odd number of pixels high, and the line at the bottom is lost. So: a line of
+-- exactly one pixel and an even icon size. Written into Naowh's own settings, only when they differ.
+function nt.CrispReminders()
+    local ns = _G.NaowhForever
+    local S = type(ns) == "table" and ns.AuraBuffSettings
+    if not (nt.db and nt.db.crispReminders and S and S.Get and S.Set and ns.OnePixel) then return end
+    local one, line, size = ns.OnePixel(UIParent), S.Get("buffGlowThickness"), S.Get("iconSize")
+    if type(one) ~= "number" or one <= 0 or type(size) ~= "number" then return end
+    if type(line) ~= "number" or math.abs(line - one) > 0.001 then S.Set("buffGlowThickness", one) end
+    local even = size
+    while math.floor(even / one + 0.5) % 2 == 1 do even = even + 1 end
+    if even ~= size then S.Set("iconSize", even) end
+end
+
+-- EllesmereUI's cooldown bars without the two trinket slots (-13, -14), in every profile and
+-- spec. Runs while loading, before EllesmereUI builds its bars, so an update can't bring them back.
+function nt.DropBarTrinkets()
+    local all = type(EllesmereUIDB) == "table" and EllesmereUIDB.spellAssignments
+    for _, profile in pairs(all and all.profiles or {}) do
+        for _, spec in pairs(profile.specProfiles or {}) do
+            for _, bar in pairs(spec.barSpells or {}) do
+                local list = type(bar) == "table" and bar.assignedSpells or {}
+                for i = #list, 1, -1 do
+                    if list[i] == -13 or list[i] == -14 then table.remove(list, i) end
+                end
+            end
+        end
+    end
+end
+
 function nt.Set(key, value)
     if not nt.db then return end
     nt.db[key] = value
     if key == "rxpHide" then nt.rxpHidByUs = RXPHidden(); nt.SyncRXP() end
     if key == "bisFeral" then nt.ApplyBiS(value and true or false) end
     if key == "xpMouseover" then nt.SyncXPBar() end
+    if key == "crispReminders" then nt.CrispReminders() end
 end
 
 -- ---------------------------------------------------------------------------
@@ -787,6 +820,7 @@ events:SetScript("OnEvent", function(self, event, addon)
         if addon == "MirogaUtilities" then
             if root.Off("NaowhTweaks", self) then return end
             nt.db = root.DB("MirogaUtilitiesDB", "naowh", nt.DEFAULTS)
+            if nt.db.noBarTrinkets then nt.DropBarTrinkets() end
         elseif addon == "NaowhForever_Combat" then
             Wrap()
         elseif addon == "NaowhForever_Utilities" then
@@ -807,6 +841,9 @@ events:SetScript("OnEvent", function(self, event, addon)
         HookTooltips()
         HookClassSpecs()
         nt.HookAsk()
+        nt.CrispReminders()
+        -- Naowh applies again after a profile change
+        if NaowhForever and NaowhForever.OnApply then NaowhForever.OnApply(nt.CrispReminders) end
         local n = nt.ApplyWeights(false)
         if n > 0 then root.Say(("Discord stat weights put into Naowh's Stat Weights (%d spec%s)."):format(n, n == 1 and "" or "s")) end
         local ok, msg = nt.ImportWeights(false)
