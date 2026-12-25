@@ -172,7 +172,7 @@ end
 --   * party frames 1.2x as high but not wider (guide and portrait stand beside them), nameplates 1.2x
 --   * cast bars, full aura rows and BigWigs' big bars are part of the calculation
 --   * from the bottom up: utility row, crossbar, two cooldown rows, power, player left and target right
-cm.LAYOUT_VER = 7
+cm.LAYOUT_VER = 8
 cm.HUD = 1.2
 cm.TIGHT = 1.2 -- text in boxes that have no room to grow: boss frames, your aura icons, raid frames, damage meter
 cm.PLATE = 1.3 -- text on nameplates: 1.4 no longer fits their cast bar
@@ -259,17 +259,47 @@ end
 
 local function Near(a, b) return type(a) == "number" and type(b) == "number" and math.abs(a - b) < 1 end
 
+-- the game's own cast bar (it is the one you see with the gamepad): 11 high, its text 13 more below, 20 over the crossbar.
+-- One you moved in Edit Mode stays where it is.
+local CAST_HEIGHT, CAST_ABOVE = 24, 31
+local function CastBar()
+    local bar = _G.PlayerCastingBarFrame
+    local info = bar and bar.systemInfo
+    return bar, type(info) == "table" and info.isInDefaultPosition == false
+end
+-- is there room for it under the crossbar, over a utility row of this height?
+local function CastBelow(bottom, height, gap) return bottom >= height + CAST_HEIGHT + (height > 0 and 3 or 2) * gap end
+
+-- how high the utility row is with everything that stands on it. Bars that are never shown take no room
+local function UtilityHeight(an, bars)
+    local _, high = RowHeights(bars[2], 36)
+    local on = { CDM_utility = true }
+    local more = true
+    while more do
+        more = false
+        for key, a in pairs(an) do
+            if type(a) == "table" and not on[key] and on[a.target] and a.side == "TOP" then
+                on[key], more = true, true
+                for _, bar in pairs(bars) do
+                    if type(bar) == "table" and bar.key and "CDM_" .. bar.key == key and bar.barVisibility ~= "never" and bar.enabled ~= false then
+                        local _, h = RowHeights(bar, 36)
+                        high = high + 2 + h
+                    end
+                end
+            end
+        end
+    end
+    return high
+end
+
 -- what hangs under the cooldowns goes under the crossbar, or right above it when there is no room (you moved
 -- the crossbar down). memo = what was put there before: a row you moved yourself stays.
 -- Returns how much of the space above the crossbar that takes, and whether something changed.
-local function UtilityRow(an, bottom, top, height, gap, memo)
+local function UtilityRow(an, bottom, top, bars, gap, memo)
     local u = an.CDM_utility
     local ours = type(u) == "table" and u.target == "SCREEN_BOTTOM" and Near(u.offsetY, memo.utility)
-    if type(u) ~= "table" or not (ours or u.target == "CDM_cooldowns") then return 0, false end
-    local fits = bottom >= height + 2 * gap
-    local y = fits and gap or top + gap
-    local moved = not (ours and Near(u.offsetY, y))
-    if moved then an.CDM_utility, memo.utility = { target = "SCREEN_BOTTOM", side = "TOP", offsetX = 0, offsetY = y }, y end
+    local _, own = CastBar()
+    if type(u) ~= "table" or not (ours or u.target == "CDM_cooldowns") then return (own or CastBelow(bottom, 0, gap)) and 0 or CAST_ABOVE, false end
     local rows, below = {}, "CDM_utility"
     for key, q in pairs(an) do
         if key ~= "CDM_utility" and type(q) == "table" and q.target == "CDM_cooldowns" and q.side == "BOTTOM" then rows[#rows + 1] = key end
@@ -279,7 +309,13 @@ local function UtilityRow(an, bottom, top, height, gap, memo)
         an[key] = { target = below, side = "TOP", offsetX = 0, offsetY = 2 }
         below = key
     end
-    return fits and 0 or height + gap, moved
+    local height = UtilityHeight(an, bars)
+    local fits = bottom >= height + 2 * gap
+    local cast = (own or CastBelow(bottom, fits and height or 0, gap)) and 0 or CAST_ABOVE
+    local y = fits and gap or top + cast + gap
+    local moved = not (ours and Near(u.offsetY, y))
+    if moved then an.CDM_utility, memo.utility = { target = "SCREEN_BOTTOM", side = "TOP", offsetX = 0, offsetY = y }, y end
+    return cast + (fits and 0 or height + gap), moved
 end
 
 -- offsets inside the HUD grow with it
@@ -296,6 +332,23 @@ local function Spread(an, elems)
             if type(e.w) == "number" then e.w = e.w * cm.HUD end
             if type(e.h) == "number" then e.h = e.h * cm.HUD end
         end
+    end
+end
+
+-- Naowh's layout of 24 Dec 2026 hangs the cooldowns under the power bar, before it was the other way round. Here the
+-- cooldowns carry the block: they are what has to clear the crossbar
+local function CooldownsFirst(an)
+    local a = an.CDM_cooldowns
+    if type(a) ~= "table" or a.target ~= "ERB_Power" or a.side ~= "BOTTOM" or an.ERB_Power then return end
+    an.CDM_cooldowns = nil
+    an.ERB_Power = { target = "CDM_cooldowns", side = "TOP", offsetX = -(tonumber(a.offsetX) or 0), offsetY = -(tonumber(a.offsetY) or 0) }
+end
+
+-- the focus stands beside the player's round portrait, which reaches 66 units out of the frame (measured on the desktop)
+local function FocusRow(an, unit, gap)
+    local a = an.focus
+    if type(a) == "table" and a.target == "player" and a.side == "LEFT" and type(a.offsetX) == "number" and type(unit) == "table" and unit.portraitSize then
+        a.offsetX = math.min(a.offsetX, -(66 * cm.HUD + gap))
     end
 end
 
@@ -367,8 +420,7 @@ end
 local function Fit(an, pos, bars, scale, memo)
     local gap = ScreenGap(scale)
     local bottom, top = Crossbar()
-    local _, utility = RowHeights(bars[2], 36)
-    local taken, moved = UtilityRow(an, bottom, top, utility, gap, memo)
+    local taken, moved = UtilityRow(an, bottom, top, bars, gap, memo)
     local cd = type(pos) == "table" and pos.cooldowns
     if type(cd) == "table" and type(cd.y) == "number" and (cd.point == "CENTER" or cd.point == "TOP") and not an.CDM_cooldowns then
         local row, all = RowHeights(bars[1], 42)
@@ -461,13 +513,46 @@ function cm.Layout(p)
     local scale, memos = Scale(), {}
     ExtraButton(p, scale)
     Layers(p, function(an, _, elems, _, sizes)
+        CooldownsFirst(an)
         Spread(an, elems)
+        FocusRow(an, type(uf) == "table" and uf.player, ScreenGap(scale))
         AuraRows(an, sizes, ScreenGap(scale))
         TargetOfTarget(an, type(uf) == "table" and uf.target, ScreenGap(scale))
         TargetRange(an, type(uf) == "table" and uf.target, qol)
     end)
     FitAll(p, memos, scale)
     db().auto = memos
+end
+
+-- the cast bar under the crossbar while the Claw profile is live, else back to the game's place. The Base functions are the
+-- frame's plain ones: Edit Mode's own versions would note the move in its layout
+local castPlace, castHooked
+function cm.PlaceCast()
+    local bar, own = CastBar()
+    local cross = _G.GamepadMainActionBarFrame
+    if not (bar and cross and bar.SetPointBase and bar.ClearAllPointsBase) then return end
+    if not castHooked and type(bar.ApplySystemAnchor) == "function" then
+        castHooked = true
+        hooksecurefunc(bar, "ApplySystemAnchor", function() castPlace = nil; cm.PlaceCast() end) -- Edit Mode set it anew
+    end
+    local D = EllesmereUIDB
+    local p = db().desktop and D and D.activeProfile == cm.NAME and D.profiles[cm.NAME]
+    local an = p and type(p.unlockLayout) == "table" and p.unlockLayout.anchors
+    local below = false
+    if type(an) == "table" and not own then
+        local gap, u = ScreenGap(Scale()), an.CDM_utility
+        local under = type(u) == "table" and u.target == "SCREEN_BOTTOM" and Near(u.offsetY, gap)
+        below = CastBelow(Crossbar(), under and UtilityHeight(an, (Bars(p))) or 0, gap)
+    end
+    if below then
+        castPlace = castPlace or { bar:GetPoint(1) }
+        bar:ClearAllPointsBase()
+        bar:SetPointBase("TOP", cross, "BOTTOM", 0, -ScreenGap(Scale()))
+    elseif castPlace then
+        bar:ClearAllPointsBase()
+        bar:SetPointBase(unpack(castPlace))
+        castPlace = nil
+    end
 end
 
 -- your own changes on the Claw profile: what differs from the profile as it was made. Positions and
@@ -589,7 +674,7 @@ local CHECK = { { "Crossbar", "GamepadMainActionBarFrame" }, { "Cooldowns", "ECM
     { "Buffs", "ECME_CDMBar_buffs" }, { "Power", "ERB_PrimaryBar" }, { "Player", "EllesmereUIUnitFrames_Player" }, { "Target", "EllesmereUIUnitFrames_Target" },
     { "Focus", "EllesmereUIUnitFrames_Focus" }, { "Pet", "EllesmereUIUnitFrames_Pet" }, { "Boss", "EllesmereUIUnitFrames_Boss1" },
     { "Target of target", "EllesmereUIUnitFrames_TargetTarget" }, { "Extra button", "ExtraActionButton1" },
-    { "Chat", "ChatFrame1" }, { "Minimap", "Minimap" } }
+    { "Chat", "ChatFrame1" }, { "Minimap", "Minimap" }, { "Cast bar", "PlayerCastingBarFrame" } }
 function cm.Conflicts()
     local sw = GetPhysicalScreenSize()
     local px = sw / (GetScreenWidth() * UIParent:GetEffectiveScale())
@@ -686,6 +771,7 @@ function cm.On()
     D.ppUIScaleAuto = false -- auto would put the screen's pixel scale back at login
     E.PP.SetUIScale(tonumber(d.scale) or tonumber(d.desktop.scale) or cm.SCALE)
     cm.ReadScale(true)
+    cm.PlaceCast()
     cm.SideOn()
     return true
 end
@@ -713,6 +799,7 @@ function cm.Off()
     D.ppUIScaleAuto = desk.auto
     cm.ReadScale(false)
     d.desktop = nil
+    cm.PlaceCast()
     return true
 end
 
@@ -755,7 +842,7 @@ local function Recheck()
     checking = true
     C_Timer.After(1, function()
         checking = false
-        if cm.Active() then cm.Refit(); cm.Conflicts() end
+        if cm.Active() then cm.Refit(); cm.PlaceCast(); cm.Conflicts() end
     end)
 end
 
@@ -785,6 +872,7 @@ f:SetScript("OnEvent", function(self, event)
                 if EllesmereUIDB.activeProfile == cm.NAME and not InCombatLockdown() then
                     cm.Remember()
                     cm.Refit()
+                    cm.PlaceCast()
                     pcall(cm.Probe)
                 end
             end)

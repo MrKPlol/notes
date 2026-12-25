@@ -521,15 +521,22 @@ end
 local FORM_CLASS = { DRUID = true, WARRIOR = true, ROGUE = true }
 local function Easier(a, b) if a.cost ~= b.cost then return a.cost < b.cost end return a.order < b.order end
 
--- the spell a macro is about: the first one it casts. Its text decides, not the spell it shows right now.
+-- the spell a macro is about: the first one it casts, trinket slots (/use 13) and items before it don't count.
+-- Its text decides, not the spell it shows right now.
 local function MacroSpell(body)
+    local used
     for line in (body or ""):gmatch("[^\r\n]+") do
         local cast = line:match("^%s*/cast%s+(.+)") or line:match("^%s*/use%s+(.+)") or line:match("^%s*/castsequence%s+(.+)")
         if cast then
             cast = cast:gsub("%[.-%]", ""):gsub("reset=%S+", ""):match("^%s*!?([^;,]*)")
-            return (cast:gsub("%(.-%)", ""):gsub("%s+$", ""))
+            cast = cast:gsub("%(.-%)", ""):gsub("%s+$", "")
+            if not cast:find("^[%d%s]*$") then
+                if not line:find("^%s*/use") then return cast end
+                used = used or cast
+            end
         end
     end
+    return used
 end
 
 -- one keyboard button as a plan entry; nil = empty
@@ -704,6 +711,12 @@ function gp.Mirror()
     return n
 end
 
+-- your click: the plan from scratch, without "stays where it was". Your own slots stay
+function gp.Respread()
+    db().planVer = nil
+    return gp.Fill(true)
+end
+
 -- most important first: a spell listed twice lands in the better slot
 local ORDER = { "RT_A", "RT_X", "RT_B", "RT_Y", "RT_D", "RT_L", "RT_R", "RT_U",
     "LT_X", "LT_Y", "LT_B", "LT_A", "LT_U", "LT_D", "LT_L", "LT_R",
@@ -726,31 +739,49 @@ local function StanceBarOnRT()
     if cur == "1" then SetCVar("GamepadStanceBarOverride", "3") end -- 1 = none, 3 = page 1 RT bar
 end
 
+-- is there anything to put on the pad? Only then something may be taken off it
+local function Useful()
+    local _, list = gp.Plan()
+    for _, e in ipairs(list or {}) do
+        if e.idx or e.why == "no room" then return true end
+    end
+    if list or not db().classLayout then return false end
+    local _, class = UnitClass("player")
+    local book = SpellBook()
+    local slots, base = gp.Layout(class, book)
+    if not slots then return false, "class" end
+    for _, ids in pairs(slots) do if AnyKnown(book, ids) then return true end end
+    return AnyKnown(book, base.extra)
+end
+
 -- one pass: returns the number of spells placed, or nil + reason
--- clear: your click on Clear and fill, the pad's old actions go into the backup first.
+-- clear: your click on Clear and fill, the pad's old actions go into the backup first. Only right away, never later by itself.
 -- force: a button; after Restore nothing runs by itself until then. Clicked in a fight, it counts afterwards.
-local forced, wipe
+local forced
 function gp.Fill(force, clear)
+    if clear and (InCombatLockdown() or GetCursorInfo()) then return nil, "notnow" end
     if InCombatLockdown() then
-        forced, wipe = forced or force, wipe or clear
+        forced = forced or force
         f:RegisterEvent("PLAYER_REGEN_ENABLED")
         return nil, "combat"
     end
     force, forced = force or forced, nil
-    clear, wipe = clear or wipe, nil
     f:UnregisterEvent("PLAYER_REGEN_ENABLED")
     local g = api()
     if not g then return nil, "nogamepad" end
     local d = db()
     if d.restored and not force then return nil, "restored" end
     if not force and not gp.PadOn() then return nil, "nopad" end
-    if GetCursorInfo() then forced, wipe = force, clear; gp.Soon(); return nil, "cursor" end -- you are dragging something: later
+    if GetCursorInfo() then forced = force; gp.Soon(); return nil, "cursor" end -- you are dragging something: later
     -- empty keyboard bars (new character, still loading): nothing is taken off the pad for them
     if not d.classLayout and not gp.Plan() then return nil, "empty" end
+    local useful, why = Useful()
+    if not useful then return nil, why or "nothing" end
     d.restored = nil
     StanceBarOnRT()
     if clear then gp.TakeOver() end
     local mirrored = gp.Mirror()
+    if clear and mirrored == 0 then gp.RestoreBackup(); return nil, "failed" end -- the game took none of it: the old pad again
     if mirrored then return mirrored end
     -- no keyboard bars and you chose it: the class layout from the spell book
     local _, class = UnitClass("player")
@@ -823,7 +854,7 @@ end
 
 -- on your click only: what is on the pad makes room for the layout. Kept in db().backup (kind, id) for gp.RestoreBackup.
 function gp.TakeOver()
-    if InCombatLockdown() then f:RegisterEvent("PLAYER_REGEN_ENABLED"); return nil, "combat" end
+    if InCombatLockdown() then return nil, "combat" end
     if not api() then return nil, "nogamepad" end
     local d = db()
     local n = 0

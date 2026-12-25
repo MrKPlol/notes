@@ -2158,7 +2158,9 @@ local function BuildGamepadPage(page)
     local gp = root.Gamepad
     local REASON = { combat = "In combat: it fills when combat ends.", cursor = "Something is on your cursor: it fills once that is gone.",
         empty = "Your keyboard bars are empty. Turn on the class layout below to fill the pad from the spell book.", nogamepad = "This client has no gamepad bars.",
-        class = "No layout for this class yet." }
+        class = "No layout for this class yet.", nothing = "Nothing on your keyboard bars can go onto the pad. The pad stays as it is.",
+        notnow = "Not in combat or with something on your cursor. Nothing was changed, click again afterwards.",
+        failed = "The game took none of the actions. The old pad is back." }
     Section(page, "Gamepad layout")
     local function Say(n, why) root.Say(n and (n .. " actions placed on the gamepad bars.") or REASON[why] or "Nothing to do.") end
     ButtonRow(page, "Preview", "The whole plan in the chat, nothing is changed: button, action, your key and bar, what the button is for, what finds no place, and which known spells are on no keyboard bar.", "Show", function()
@@ -2170,6 +2172,8 @@ local function BuildGamepadPage(page)
         "Fill", function() Say(gp.Fill(true)) end)
     ButtonRow(page, "Clear and fill", "For the first time: takes everything off the pad (backup: Restore), then places the whole plan.",
         "Clear", function() Say(gp.Fill(true, true)) end)
+    ButtonRow(page, "Spread again", "Works out the best button for every action again, for example after new spells or another role. Slots you filled yourself stay.",
+        "Spread", function() Say(gp.Respread()) end)
     MenuRow(page, "Role", "Which spells get the best buttons. Automatic goes by your talents; low levels can't be told apart, choose there.",
         { { value = "", text = "Automatic" }, { value = "TANK", text = "Tank" }, { value = "DAMAGE", text = "Damage" }, { value = "HEAL", text = "Healer" } },
         function() return gp.Get("role") or "" end, function(v) gp.Set("role", v ~= "" and v or nil) end)
