@@ -11,7 +11,9 @@ if not ws.paladin then return end
 local MAIN, OFF = 16, 17
 local WEAPON, ARMOR, SHIELD, FISHING_POLE = 2, 4, 6, 20 -- item class and subclass ids
 local GCD_SPELL = 29515 -- Forever reports nothing on retail's 61304
-ws.DEFAULTS = { size = 40 }
+ws.DEFAULTS = { size = 42 }
+-- the look of Naowh's icons around the player frame: cut at top and bottom, zoomed in a little, thin black edge
+local ZOOM, HEIGHT = 0.04, 0.84
 
 local function db() return root.DB("MirogaUtilitiesDB", "weaponSwap", ws.DEFAULTS) end
 ws.db = db
@@ -25,12 +27,14 @@ button:SetAttribute("type", "macro")
 button:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
 button:SetBackdropColor(0, 0, 0, 0.8)
 button:SetBackdropBorderColor(0, 0, 0, 1)
+if root.UI and root.UI.Crisp then root.UI.Crisp(button) end
 button:Hide()
 
 local icon = button:CreateTexture(nil, "ARTWORK")
 icon:SetPoint("TOPLEFT", 1, -1)
 icon:SetPoint("BOTTOMRIGHT", -1, 1)
-icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+local half = (1 - 2 * ZOOM) * HEIGHT / 2
+icon:SetTexCoord(ZOOM, 1 - ZOOM, 0.5 - half, 0.5 + half)
 local hl = button:CreateTexture(nil, "HIGHLIGHT")
 hl:SetAllPoints(icon)
 hl:SetColorTexture(1, 1, 1, 0.2)
@@ -40,13 +44,14 @@ cooldown:SetAllPoints(icon)
 cooldown:SetDrawEdge(false)
 cooldown:SetDrawBling(false)
 cooldown:SetHideCountdownNumbers(true)
+cooldown:SetSwipeColor(0, 0, 0, 0.7)
 
 -- above the cooldown's shade, so the text stays readable
 local top = CreateFrame("Frame", nil, button)
 top:SetAllPoints()
 top:SetFrameLevel(cooldown:GetFrameLevel() + 1)
 local label = top:CreateFontString(nil, "OVERLAY")
-label:SetPoint("CENTER")
+label:SetPoint("BOTTOMRIGHT", 0, 2)
 
 -- ---------------------------------------------------------------------------
 -- what you wear, what you wore
@@ -104,10 +109,13 @@ local events = CreateFrame("Frame")
 function ws.Apply()
     if InCombatLockdown() then events:RegisterEvent("PLAYER_REGEN_ENABLED"); return end
     local d = db()
-    button:SetSize(d.size, d.size)
-    label:SetFont(root.UI and root.UI.FONT or STANDARD_TEXT_FONT, math.floor(d.size * 0.45), "OUTLINE")
+    local scale = button:GetEffectiveScale()
+    button:SetSize(PixelUtil.GetNearestPixelSize(d.size, scale), PixelUtil.GetNearestPixelSize(d.size * HEIGHT, scale))
+    local font = type(EllesmereUI) == "table" and EllesmereUI.GetFontPath and EllesmereUI.GetFontPath("cdm")
+    label:SetFont(font or root.UI and root.UI.FONT or STANDARD_TEXT_FONT, math.floor(d.size * 0.36), "OUTLINE")
     button:ClearAllPoints()
     if d.pos then button:SetPoint(d.pos[1], UIParent, d.pos[2], d.pos[3], d.pos[4])
+    elseif _G.EllesmereUIUnitFrames_Player then button:SetPoint("BOTTOMLEFT", _G.EllesmereUIUnitFrames_Player, "TOPLEFT", 0, 1) -- goes along with the frame
     else button:SetPoint("CENTER", UIParent, "CENTER", 0, -220) end
     button:SetAttribute("macrotext", ws.Macro(d, C_Item.GetItemSubClassInfo(ARMOR, SHIELD)))
     button:Show()
@@ -166,6 +174,8 @@ events:SetScript("OnEvent", function(self, event, arg)
         if arg ~= "MirogaUtilities" then return end
         self:UnregisterEvent("ADDON_LOADED")
         if root.Off("WeaponSwap", self) then return end
+        local d = db()
+        if not d.look then d.look, d.size, d.pos = 2, ws.DEFAULTS.size, nil end -- once: the new look at its new place
         ws.Apply()
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")

@@ -890,7 +890,7 @@ local function BuildWeaponSwapPage(page)
     SliderRow(page, "Size", "Changes apply after combat.", 24, 80, 2,
         function() return ws.db().size end, function(v) ws.SetSize(v) end)
     ButtonBar(page, { { "Reset position", 130, function() ws.ResetPosition() end } })
-    Note(page, "The button shows what a click puts on: 2H, or 1H with shield. Wear each weapon and the shield once and it knows them. Move it in the game's Edit Mode.")
+    Note(page, "The button shows what a click puts on: 2H, or 1H with shield. Wear each weapon and the shield once and it knows them. It sits on your player frame; move it in the game's Edit Mode.")
     page:Finish()
 end
 
