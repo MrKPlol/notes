@@ -1298,13 +1298,23 @@ local function BuildShopPage(page)
     Slider("Elixirs per night", "Of each kind below; they all work together. They last 1 hour.", 0, 10, "elixirs")
     Slider("Scrolls per night", "Paladin: stamina, up to level 44. All other scrolls clash with an elixir. They last 30 minutes.", 0, 10, "scrolls")
     Section(page, "For your level")
+    local bracket = Row(page, "Your level", " ")
+    local bracketText = Text(bracket, 12, ACCENT, MONO ~= nil)
+    bracketText:SetPoint("RIGHT", -14, 0)
+    page.refreshers[#page.refreshers + 1] = function()
+        local at, labels = sl.NextLevel()
+        bracketText:SetText(("%d%s"):format(UnitLevel("player"), at and "  next upgrades at " .. at or ""))
+        bracket.desc:SetText(at and ("At %d: %s"):format(at, table.concat(labels, ", ")) or "You have reached the last step of everything.")
+    end
     for _, kind in ipairs(sl.KINDS) do
         StatusRow(page, kind.label, nil, function()
-            local name, want, have = sl.Need(kind)
-            return name and ("%s  %d / %d"):format(name, have, want) or "-"
+            local name, want, have, nextAt, old = sl.Need(kind)
+            if not name then return "-" end
+            return ("%s  %d / %d%s%s"):format(name, have, want, old > 0 and ("  |cffff9030%d old|r"):format(old) or "",
+                nextAt and (sl.Wait(nextAt) and "  |cffffd100wait for " or "  |cff9d9d9dnext at ") .. nextAt .. "|r" or "")
         end)
     end
-    Note(page, "In your bags / wanted. Greens with random stats (\"of the ...\") are not in the gear lists: Naowh's Cheap Upgrades finds those in a scan.")
+    Note(page, "In your bags / wanted. Old: weaker ones you still carry. Wait: something better comes with your next level, so Search leaves it out. Greens with random stats (\"of the ...\") are not in the gear lists: Naowh's Cheap Upgrades finds those in a scan.")
     page:Finish()
 end
 

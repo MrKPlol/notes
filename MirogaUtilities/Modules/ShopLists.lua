@@ -41,24 +41,51 @@ function sl.db() return root.DB("MirogaUtilitiesDB", "shopLists", sl.DEFAULTS) e
 
 local function Have(id) return C_Item.GetItemCount(id) or 0 end
 
--- what one kind means at your level: name, how many you want, how many are in your bags
+-- what one kind means at your level: name, how many you want, how many are in your bags,
+-- the level the next step comes at, how many weaker ones you still carry
 function sl.Need(kind)
-    local level, pick = UnitLevel("player"), nil
+    local level, pick, nextAt, old = UnitLevel("player"), nil, nil, 0
     for _, step in ipairs(kind) do
-        if step[1] <= level then pick = step end
+        if step[1] <= level then
+            if pick and pick[2] then old = old + Have(pick[2]) end
+            pick = step
+        else
+            nextAt = nextAt or step[1]
+        end
     end
     if not (pick and pick[2]) then return nil end
     if kind.class and kind.class ~= select(2, UnitClass("player")) then return nil end
     if kind.mana and UnitPowerMax("player", Enum.PowerType.Mana) == 0 then return nil end
     local db = sl.db()
-    return pick[3], db.nights * db[kind.per], Have(pick[2])
+    return pick[3], db.nights * db[kind.per], Have(pick[2]), nextAt, old
+end
+
+-- something better comes with the next level: not worth a restock
+function sl.Wait(nextAt) return nextAt ~= nil and nextAt - UnitLevel("player") <= 1 end
+
+-- the next level that brings anything new, and which kinds
+function sl.NextLevel()
+    local at, labels = nil, {}
+    for _, kind in ipairs(sl.KINDS) do
+        local nextAt = select(4, sl.Need(kind))
+        if not nextAt then
+            -- a kind that only starts later counts as well
+            local first = kind[1][1]
+            local mine = (not kind.class or kind.class == select(2, UnitClass("player")))
+                and not (kind.mana and UnitPowerMax("player", Enum.PowerType.Mana) == 0)
+            if mine and first > UnitLevel("player") then nextAt = first end
+        end
+        if nextAt and (not at or nextAt < at) then at, labels = nextAt, {} end
+        if nextAt and nextAt == at then labels[#labels + 1] = kind.label end
+    end
+    return at, labels
 end
 
 function sl.Potions()
     local terms = {}
     for _, kind in ipairs(sl.KINDS) do
-        local name, want, have = sl.Need(kind)
-        if name and want > have then
+        local name, want, have, nextAt = sl.Need(kind)
+        if name and want > have and not sl.Wait(nextAt) then
             terms[#terms + 1] = { searchString = name, isExact = true, quantity = want - have }
         end
     end
