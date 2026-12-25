@@ -162,6 +162,13 @@ local function Fingerprint(value)
     return type(value) == "string" and value:match("^!NUI1|([%d:]+)|") or nil
 end
 
+-- what NaowhUI writes into its record: for some parts more than the seal's own
+local function RecordPrint(addon, value)
+    local A = Actions()
+    local ok, fp = pcall(function() return A.Fingerprint(addon, Resolution()) end)
+    return ok and type(fp) == "string" and fp or Fingerprint(value)
+end
+
 local function Unseal(addon)
     local value, A = Sealed(addon), Actions()
     if not (value and A and A.Unseal) then return nil, "NaowhUI has no " .. addon .. " data" end
@@ -169,7 +176,7 @@ local function Unseal(addon)
     if not ok or type(plain) ~= "string" then
         return nil, "NaowhUI could not open its " .. addon .. " data (BattleTag or subscription)"
     end
-    return plain, Fingerprint(value)
+    return plain, RecordPrint(addon, value)
 end
 
 local function Records()
@@ -196,7 +203,7 @@ local function EUIParts(plain)
     local specs
     if type(cdm) == "table" then
         specs = {}
-        for k, v in pairs(cdm) do specs[tonumber(k) or k] = v end
+        for k, v in pairs(cdm) do specs[tostring(k)] = v end   -- EllesmereUI saves the spec as text
     end
     return { profile = d, spells = specs and { specProfiles = specs } or nil, [EUI_GLOBAL_PART] = globals, scale = scale }
 end
@@ -321,7 +328,7 @@ function um.ChangedOthers()
     for _, p in ipairs(OtherParts()) do
         local entry = data and data[p.data]
         if type(entry) == "table" then entry = entry[Resolution()] end
-        local fp = Fingerprint(entry)
+        local fp = p.data == p.record and RecordPrint(p.data, entry) or Fingerprint(entry)
         local rec = recs[p.record]
         if fp and rec and rec.fingerprint ~= fp then out[#out + 1] = p.label end
     end
@@ -378,6 +385,161 @@ local function Untouched(old, mine)
     return mine == nil or Same(mine, old) or (type(mine) == "table" and next(mine) == nil)
 end
 
+-- always a question, even untouched: a second bag window next to your bag add-on,
+-- and Walk on Air's display once you removed it (which looks like "not set")
+local ASK = {
+    [um.PathKey({ "profile", "bags", "enabled" })] = "Naowh's own bags",
+    [um.PathKey({ "profile", "addons", "EllesmereUICooldownManager", "customActiveStates", 1259416, "cdStateEffect" })] = "Walk on Air display",
+}
+
+-- a spell by name, so every rank counts as the same one
+local function SpellKey(id)
+    local get = type(id) == "number" and id > 0 and C_Spell and C_Spell.GetSpellName
+    return get and get(id) or id
+end
+
+local function IsSpellList(keys) return keys[1] == "spells" and keys[4] == "barSpells" and keys[6] == "assignedSpells" end
+
+-- a list of Naowh's you take: its spells leave your hidden ones, which would win
+local function Unhide(src, name, keys, list)
+    local ghost = Mine(src, name, { keys[1], keys[2], keys[3], keys[4], "__ghost_cd", "assignedSpells" })
+    if type(ghost) ~= "table" or type(list) ~= "table" then return end
+    local shown = {}
+    for _, id in ipairs(list) do shown[SpellKey(id)] = true end
+    for i = #ghost, 1, -1 do if shown[SpellKey(ghost[i])] then table.remove(ghost, i) end end
+end
+
+-- Cooldown bars: Naowh's new lists are the ground, your extras (spells his old
+-- list did not have) go on top.
+--   he has it on the same bar now: his. Nowhere: yours stays, same neighbour.
+--   new on another bar of the same kind: a row, YOUR BAR | HIS BAR.
+--   it was there before and you moved it: your bar, without asking.
+local BAR_PARTS = { assignedSpells = true, customSpellIDs = true, buffDisplayOrder = true }
+local function IsBarPart(keys) return keys[1] == "spells" and keys[4] == "barSpells" and BAR_PARTS[keys[6]] end
+
+local function BuffBar(name, key)
+    if key == "buffs" then return true end
+    local bars = Get(EllesmereUIDB, { "profiles", name, "addons", "EllesmereUICooldownManager", "cdmBars", "bars" })
+    for _, bar in pairs(type(bars) == "table" and bars or {}) do
+        if type(bar) == "table" and bar.key == key then return bar.barType == "buffs" end
+    end
+    return false
+end
+
+local function FindSpell(list, id, aliases)
+    local also = aliases and aliases[id]
+    for i, x in ipairs(type(list) == "table" and list or {}) do
+        if SpellKey(x) == SpellKey(id) or (type(also) == "table" and also[x]) then return i end
+    end
+    return nil
+end
+
+-- puts id behind the spell it follows in your list, in front if none is left
+local function Insert(list, id, yours)
+    local at = 1
+    for _, x in ipairs(yours) do
+        if x == id then break end
+        local i = FindSpell(list, x)
+        if i then at = i + 1 end
+    end
+    table.insert(list, at, id)
+end
+
+local function AddToBar(bar, id, mine)
+    bar.assignedSpells = bar.assignedSpells or {}
+    Insert(bar.assignedSpells, id, mine.assignedSpells)
+    if mine.customSpellIDs and mine.customSpellIDs[id] then
+        bar.customSpellIDs = bar.customSpellIDs or {}
+        bar.customSpellIDs[id] = mine.customSpellIDs[id]
+    end
+    for _, slot in ipairs(mine.buffDisplayOrder or {}) do
+        if slot == "s" .. id then
+            bar.buffDisplayOrder = bar.buffDisplayOrder or {}
+            local have = false
+            for _, x in ipairs(bar.buffDisplayOrder) do have = have or x == slot end
+            if not have then table.insert(bar.buffDisplayOrder, slot) end
+        end
+    end
+end
+
+local function MergeBars(src, name, old, new, out)
+    for spec, n in pairs(Get(new.parts, { "spells", "specProfiles" }) or {}) do
+        local at = { "spells", "specProfiles", spec, "barSpells" }
+        local mineBars, oldBars, newBars = Mine(src, name, at), Get(old.parts, at) or {}, n.barSpells or {}
+        local results, moved = {}, {}
+        for key, mine in pairs(type(mineBars) == "table" and mineBars or {}) do
+            if key ~= "__ghost_cd" and type(mine) == "table" then
+                local o, now = oldBars[key] or {}, newBars[key] or {}
+                local changed = not Same(o.assignedSpells or {}, now.assignedSpells or {})
+                local result = { assignedSpells = Copy((changed and now or mine).assignedSpells),
+                    customSpellIDs = Copy((changed and now or mine).customSpellIDs),
+                    buffDisplayOrder = Copy((Same(o.buffDisplayOrder, now.buffDisplayOrder) and mine or now).buffDisplayOrder) }
+                for _, id in ipairs(mine.assignedSpells or {}) do
+                    if not FindSpell(o.assignedSpells, id) and not FindSpell(now.assignedSpells, id, n.buffVariantAliases) then
+                        local there, before
+                        for other, d in pairs(newBars) do
+                            if other ~= key and BuffBar(name, other) == BuffBar(name, key)
+                                and FindSpell(d.assignedSpells, id, n.buffVariantAliases) then
+                                if FindSpell(oldBars[other] and oldBars[other].assignedSpells, id, n.buffVariantAliases) then
+                                    before = other
+                                else
+                                    there = other
+                                end
+                            end
+                        end
+                        if there then
+                            local keys = { "spells", "specProfiles", spec, "barSpells", key, "assignedSpells" }
+                            out.rows[#out.rows + 1] = { path = um.PathKey(keys) .. SEP .. id, keys = keys, keep = true,
+                                spell = id, from = key, to = there, bar = Copy(mine), aliases = Copy(n.buffVariantAliases),
+                                mine = um.BarName(key), new = um.BarName(there) }
+                            local i = FindSpell(result.assignedSpells, id)
+                            if i then table.remove(result.assignedSpells, i) end
+                        else
+                            if changed then AddToBar(result, id, mine) end
+                            if before then moved[#moved + 1] = { bar = before, id = id } end
+                        end
+                    end
+                end
+                -- a new order from Naowh without a new list: your own slots stay in it
+                if not changed and result.buffDisplayOrder and mine.buffDisplayOrder then
+                    local have = {}
+                    for _, slot in ipairs(result.buffDisplayOrder) do have[slot] = true end
+                    for _, slot in ipairs(mine.buffDisplayOrder) do
+                        if type(slot) == "string" and slot:match("^s%d") and not have[slot] then
+                            table.insert(result.buffDisplayOrder, slot)
+                        end
+                    end
+                end
+                results[key] = result
+            end
+        end
+        for _, m in ipairs(moved) do
+            local list = results[m.bar] and results[m.bar].assignedSpells
+            local i = FindSpell(list, m.id, n.buffVariantAliases)
+            if i then table.remove(list, i) end
+        end
+        for key, result in pairs(results) do
+            for part in pairs(BAR_PARTS) do
+                if result[part] ~= nil and not Same(result[part], mineBars[key][part]) then
+                    out.auto[#out.auto + 1] = { keys = { "spells", "specProfiles", spec, "barSpells", key, part }, new = result[part] }
+                end
+            end
+        end
+    end
+end
+
+-- a spell in two places: your bar gets it back, Naowh's loses it
+local function PutBack(src, name, r)
+    local at = { r.keys[1], r.keys[2], r.keys[3], r.keys[4] }
+    local bars = Mine(src, name, at)
+    local mine, his = bars[r.from], bars[r.to]
+    if r.keep then
+        local i = FindSpell(his and his.assignedSpells, r.spell, r.aliases)
+        if i then table.remove(his.assignedSpells, i) end
+        if not FindSpell(mine.assignedSpells, r.spell) then AddToBar(mine, r.spell, r.bar) end
+    end
+end
+
 -- rows: your settings the update changes; auto: everything else it changes
 function um.Review(name)
     local out = { name = name, sources = {}, errors = {} }
@@ -396,9 +558,13 @@ function um.Review(name)
                     local m = Mine(src, name, keys)
                     if keys[1] == "spells" and Mine(src, name, parent) == nil then
                         -- cooldown spells of a spec or bar you do not have: not half-created
+                    elseif IsBarPart(keys) then
+                        -- MergeBars below
+                    elseif n == nil and keys[2] == "addons" and #keys == 3 then
+                        -- Naowh stopped shipping settings for this add-on: yours stay
                     elseif Same(m, n) or (o == nil and Covers(m, n)) then
                         s.same = s.same + 1
-                    elseif Untouched(o, m) then
+                    elseif Untouched(o, m) and not (ASK[um.PathKey(keys)] and (m == nil or m == false)) then
                         s.auto[#s.auto + 1] = { keys = keys, new = Copy(n) }
                     else
                         local row = { path = um.PathKey(keys), keys = keys, mine = Copy(m), new = Copy(n), keep = true }
@@ -408,6 +574,7 @@ function um.Review(name)
                         s.rows[#s.rows + 1] = row
                     end
                 end
+                if src.id == "eui" then MergeBars(src, name, old, new, s) end
                 table.sort(s.rows, function(a, b) return a.path < b.path end)
                 s.bis = new.extra
                 out.sources[#out.sources + 1] = s
@@ -512,11 +679,15 @@ function um.Apply(review)
         for _, x in ipairs(SOURCES) do if x.id == s.id then src = x end end
         local function put(keys, value)
             Write(src, review.name, keys, value)
+            if IsSpellList(keys) then Unhide(src, review.name, keys, value) end
             written = written + 1
         end
         for _, a in ipairs(s.auto) do put(a.keys, a.new) end
         for _, r in ipairs(s.rows) do
-            if r.keep then
+            if r.spell then
+                PutBack(src, review.name, r)
+                if r.keep then kept = kept + 1 else written = written + 1 end
+            elseif r.keep then
                 Write(src, review.name, r.keys, r.mine)
                 kept = kept + 1
             else
@@ -735,6 +906,23 @@ end
 
 local MIRROR = { unlockLayout = true, baselineLayout = true, specUnlockOverrides = true }
 
+local SPEC_CLASS = {}
+for class, ids in pairs({ Mage = { 62, 63, 64 }, Paladin = { 65, 66, 70 }, Warrior = { 71, 72, 73 },
+    Druid = { 102, 103, 104, 105 }, Hunter = { 253, 254, 255 }, Priest = { 256, 257, 258 },
+    Rogue = { 259, 260, 261 }, Shaman = { 262, 263, 264 }, Warlock = { 265, 266, 267 } }) do
+    for i, id in ipairs(ids) do SPEC_CLASS[tostring(id)] = i == 1 and class or (class .. " " .. id) end
+end
+
+-- the bar's own name from EllesmereUI ("Minor Buffs"), else its key
+function um.BarName(key)
+    local prof = type(EllesmereUIDB) == "table" and Get(EllesmereUIDB, { "profiles", EllesmereUIDB.activeProfile or "",
+        "addons", "EllesmereUICooldownManager", "cdmBars", "bars" })
+    for _, bar in pairs(type(prof) == "table" and prof or {}) do
+        if type(bar) == "table" and bar.key == key and type(bar.name) == "string" and bar.name ~= "" then return bar.name end
+    end
+    return (tostring(key):gsub("^%l", string.upper))
+end
+
 -- one entry per thing you would decide on: a color, a position, or a single value
 local function ItemOf(keys)
     local skip = (keys[1] == "profile" and keys[2] == "addons") and 3 or 1
@@ -803,10 +991,15 @@ end
 function um.Items(rows)
     local items, byKey = {}, {}
     for _, r in ipairs(rows) do
-        local key, kind, title, tail = ItemOf(r.keys)
+        local key, kind, title, tail
+        if r.spell then -- the same move on several classes is one decision
+            key, title = "spell" .. SEP .. r.spell .. SEP .. r.from .. SEP .. r.to, {}
+        else
+            key, kind, title, tail = ItemOf(r.keys)
+        end
         local it = byKey[key]
         if not it then
-            it = { key = key, kind = kind, rows = {}, title = TitleOf(title, tail), group = um.Group(r.keys) }
+            it = { key = key, kind = kind, rows = {}, title = r.spell and Spell(r.spell) or ASK[um.PathKey(r.keys)] or TitleOf(title, tail), group = um.Group(r.keys) }
             byKey[key] = it
             items[#items + 1] = it
         end
@@ -824,6 +1017,11 @@ function um.Items(rows)
             local moved = Moved(it.rows)
             it.note = moved and ("Naowh moves it " .. moved) or "Naowh anchors it differently"
             it.newText = moved or "moved"
+        elseif first.spell then
+            local classes = {}
+            for _, r in ipairs(it.rows) do classes[#classes + 1] = tostring(SPEC_CLASS[tostring(r.keys[3])] or r.keys[3]) end
+            table.sort(classes)
+            it.note = (#classes > 3 and #classes .. " classes" or table.concat(classes, ", ")) .. ": Naowh has it now, on another bar"
         end
     end
     return items
