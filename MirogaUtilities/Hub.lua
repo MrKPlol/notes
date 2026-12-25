@@ -1289,14 +1289,15 @@ local function BuildShopPage(page)
             function(v) db()[key] = v; page:Refresh() end)
     end
     Section(page, "Search in Auctionator")
-    ButtonRow(page, "Potions", "Everything below that is not in your bags yet, with the amount. The auction house must be open.", "Search", sl.SearchPotions, true)
+    ButtonRow(page, "Consumables", "Everything below that is not in your bags yet, with the amount. The auction house must be open.", "Search", sl.SearchPotions, true)
     ButtonRow(page, "Tank gear", "Paladin: the 3 best tradeable pieces per slot for your level, by the paladin Discord's tank weights with spell power at half.", "Search", function() sl.SearchGear("tank") end)
     ButtonRow(page, "Solo gear, two-hander", "Paladin: the same for questing alone. Weapon damage first, then strength and stamina.", "Search", function() sl.SearchGear("solo") end)
     Section(page, "How many")
     Slider("Dungeon nights", "Stock up for this many evenings of about 2 hours.", 1, 10, "nights")
     Slider("Potions per night", "Healing and mana, each. A potion has 2 minutes cooldown.", 0, 20, "potions")
     Slider("Elixirs per night", "Of each kind below; they all work together. They last 1 hour.", 0, 10, "elixirs")
-    Slider("Scrolls per night", "Paladin: stamina, up to level 44. All other scrolls clash with an elixir. They last 30 minutes.", 0, 10, "scrolls")
+    Slider("Scrolls per night", "Of each kind below, and sharpening stones. They last 30 minutes.", 0, 10, "scrolls")
+    Slider("Buff food per night", "Well Fed lasts 15 minutes; only one food buff works at a time.", 0, 20, "food")
     Section(page, "For your level")
     local bracket = Row(page, "Your level", " ")
     local bracketText = Text(bracket, 12, ACCENT, MONO ~= nil)
@@ -1307,14 +1308,14 @@ local function BuildShopPage(page)
         bracket.desc:SetText(at and ("At %d: %s"):format(at, table.concat(labels, ", ")) or "You have reached the last step of everything.")
     end
     for _, kind in ipairs(sl.KINDS) do
-        StatusRow(page, kind.label, nil, function()
+        if sl.Mine(kind) then StatusRow(page, kind.label, nil, function()
             local name, want, have, nextAt, old = sl.Need(kind)
             if not name then return "-" end
             return ("%s  %d / %d%s%s"):format(name, have, want, old > 0 and ("  |cffff9030%d old|r"):format(old) or "",
                 nextAt and (sl.Wait(nextAt) and "  |cffffd100wait for " or "  |cff9d9d9dnext at ") .. nextAt .. "|r" or "")
-        end)
+        end) end
     end
-    Note(page, "In your bags / wanted. Old: weaker ones you still carry. Wait: something better comes with your next level, so Search leaves it out. Greens with random stats (\"of the ...\") are not in the gear lists: Naowh's Cheap Upgrades finds those in a scan.")
+    Note(page, "In your bags / wanted. Old: weaker ones you still carry. Wait: something better comes with your next level, so Search leaves it out. One item per stat, so nothing overwrites another; a mage's, priest's or druid's buff can still replace a weaker scroll. Greens with random stats (\"of the ...\") are not in the gear lists: Naowh's Cheap Upgrades finds those in a scan.")
     page:Finish()
 end
 
