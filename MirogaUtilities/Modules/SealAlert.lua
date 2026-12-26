@@ -1,4 +1,4 @@
--- Red "SEAL" under your character while no seal is on you, in combat too (paladin).
+-- Red "SEAL" under your character while no seal is on you, only in combat (paladin).
 -- In combat the game hides your buffs from addons, so nothing here reads them:
 -- one of Blizzard's aura containers watches for the seals. While a seal is on,
 -- the game itself makes the container STRIDE wide, and the text hangs on its
@@ -21,7 +21,7 @@ local SEALS = {
     20166, 20356, 20357,                                           -- Wisdom
     407798,                                                        -- Martyrdom
 }
-sa.DEFAULTS = { size = 30, y = -130, combatOnly = false }
+sa.DEFAULTS = { size = 30, y = -130 }
 
 local function db() return root.DB("MirogaUtilitiesDB", "sealAlert", sa.DEFAULTS) end
 sa.db = db
@@ -75,11 +75,9 @@ function sa.Apply()
     holder:Show()
 end
 
--- when a missing seal matters; by alpha, which stays free in combat
+-- by alpha, which stays free in combat
 function sa.Paint()
-    local want = not UnitIsDeadOrGhost("player")
-        and (inCombat or not (db().combatOnly or IsResting() or IsMounted() or UnitOnTaxi("player")))
-    holder:SetAlpha(want and 1 or 0)
+    holder:SetAlpha(inCombat and not UnitIsDeadOrGhost("player") and 1 or 0)
 end
 
 function sa.Set(key, v) db()[key] = v; sa.Apply(); sa.Paint() end
@@ -93,8 +91,7 @@ events:SetScript("OnEvent", function(self, event, arg)
         if root.Off("SealAlert", self) then return end
         Build()
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD",
-            "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_UPDATE_RESTING", "PLAYER_MOUNT_DISPLAY_CHANGED",
-            "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED" }) do self:RegisterEvent(e) end
+            "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do self:RegisterEvent(e) end
         sa.Apply()
     elseif event == "PLAYER_REGEN_DISABLED" then inCombat = true
     elseif event == "PLAYER_REGEN_ENABLED" then
