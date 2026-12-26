@@ -28,7 +28,7 @@ local function db() return root.DB("MirogaUtilitiesDB", "sealAlert", sa.DEFAULTS
 sa.db = db
 
 local inCombat, prot, pending
--- one line each, SEAL on top; both can be up at once
+-- one line each, both can be up at once; FURY above SEAL: the seal's own timer icon sits below
 local LINES = {
     { text = "SEAL", ids = SEALS },
     { text = "FURY", ids = { 25780, 407627 }, prot = true }, -- Righteous Fury
@@ -73,7 +73,7 @@ function sa.Apply()
         local holder, label = line.holder, line.label
         holder:SetSize(w, h)
         holder:ClearAllPoints()
-        holder:SetPoint("CENTER", UIParent, "CENTER", 0, d.y - (i - 1) * d.size * 1.1)
+        holder:SetPoint("CENTER", UIParent, "CENTER", 0, d.y + (i - 1) * d.size * 1.1)
         label:SetFont(font or root.UI and root.UI.FONT or STANDARD_TEXT_FONT, d.size, "THICKOUTLINE")
         label:SetTextColor(1, 0.1, 0.1)
         label:SetText(line.text)
