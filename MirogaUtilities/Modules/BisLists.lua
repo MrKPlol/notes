@@ -1,6 +1,6 @@
 -- Ready-made lists in Naowh's BiS List window, next to your own: "Discord <spec>" (the picks in
 -- nt.BIS), "Wowhead <spec>" (its Forever guides) and, for an Alliance paladin, "Prot Leveling
--- 10-20 (Dungeons)" and up, only from the dungeons on his RXP route (librams from anywhere). A mage gets
+-- 10-20 (Dungeons)" and up, only drops and quest rewards of the dungeons on his RXP route (librams from anywhere). A mage gets
 -- "WoWSims <spec>" instead of a Discord list and "<spec> Leveling 10-20" and up (Alliance). They go into Naowh's own store (AccountSettings().bisLists) as
 -- lists for one spec, like its Load Pre-raid BiS does; the list you use stays selected. Each is
 -- added once per VERSION: one you deleted stays gone until "Add again" in /mu.
@@ -8,7 +8,7 @@ local _, root = ...
 local nt = root.NaowhTweaks
 
 nt.BIS_LISTS_VERSION = "2026-12-23"
-nt.BIS_LEVELING_VERSION = "2026-12-24d"     -- own version: a new route leaves the other lists alone
+nt.BIS_LEVELING_VERSION = "2026-12-26"     -- own version: a new route leaves the other lists alone
 local PROT = "protection-paladin"
 local SLOTS = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
 local FIRST_OF_PAIR = { [12] = 11, [14] = 13 }
