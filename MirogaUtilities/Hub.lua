@@ -895,6 +895,26 @@ local function BuildWeaponSwapPage(page)
 end
 
 -- ---------------------------------------------------------------------------
+-- seal alert
+
+local function BuildSealPage(page)
+    local sa = root.SealAlert
+    if not (sa and sa.paladin) then
+        Note(page, "Seal alert is for paladins only.")
+        page:Finish()
+        return
+    end
+    Section(page, "Text")
+    ToggleRow(page, "Only in combat", "Off: also out of combat, but not in cities and inns or on a mount.",
+        function() return sa.db().combatOnly end, function(v) sa.Set("combatOnly", v) end)
+    SliderRow(page, "Size", "Changes apply after combat.", 14, 60, 2,
+        function() return sa.db().size end, function(v) sa.Set("size", v) end)
+    SliderRow(page, "Height", "0 = middle of the screen, lower = further down.", -400, 100, 10,
+        function() return sa.db().y end, function(v) sa.Set("y", v) end)
+    page:Finish()
+end
+
+-- ---------------------------------------------------------------------------
 -- auto mark
 
 local function BuildMarksPage(page)
@@ -2437,6 +2457,8 @@ TABS = {
         icon = "Interface\\Icons\\Ability_Druid_CatForm", module = "Powershift", build = BuildShiftPage },
     { key = "weaponswap", label = "Weapon swap", icon = "Interface\\Icons\\INV_Shield_06", module = "WeaponSwap",
         sub = "One button: two-hander or one-hander with shield, in combat too.", build = BuildWeaponSwapPage },
+    { key = "seal", label = "Seal alert", icon = "Interface\\Icons\\Ability_ThunderBolt", module = "SealAlert",
+        sub = "Red SEAL under your character while no seal is on you, in combat too.", build = BuildSealPage },
     { key = "gamepad", label = "Gamepad", icon = "Interface\\Icons\\INV_Misc_Gear_01", module = "Gamepad",
         sub = "A ready gamepad layout per character for the MSI Claw.", build = BuildGamepadPage },
     { key = "claw", label = "Claw mode", icon = "Interface\\Icons\\INV_Misc_Gear_02", module = "ClawMode",

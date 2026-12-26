@@ -29,6 +29,7 @@ root.MODULES = {
     { key = "CombatText", label = "Combat text", desc = "Damage, heals, buffs and debuffs on you, in movable boxes." },
     { key = "Powershift", label = "Powershift", desc = "Form to form in one key press, travel form included." },
     { key = "WeaponSwap", label = "Weapon swap", desc = "Paladin: one button swaps two-hander and one-hander with shield, in combat too." },
+    { key = "SealAlert", label = "Seal alert", desc = "Paladin: red SEAL under your character while no seal is on you, in combat too." },
     { key = "Gamepad", label = "Gamepad layout", desc = "MSI Claw / any gamepad: the game's gamepad bars get a ready layout for this character (RT = rotation, LT = interrupt, defensives, CC, LT+RT = cooldowns). The actions come from your keyboard bars; what is on the pad already stays until you click Clear and fill (with a backup). Keyboard bars and key bindings stay." },
     { key = "ClawMode", label = "Claw mode", desc = "Gamepad interface on (MSI Claw): your EllesmereUI look as the profile \"MSI Claw\", bigger for the 7\" screen, keyboard bars hidden. Gamepad off: your desktop profile and UI scale back, untouched." },
     { key = "Angler", label = "Fishing", desc = "Fishing bar: one key casts and catches, session numbers, gold, lures, gear." },
