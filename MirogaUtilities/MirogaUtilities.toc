@@ -2,7 +2,7 @@
 ## Title: Miroga Utilities
 ## Notes: Personal WoW Forever toolbox: combat, group, gold, world and Naowh helpers in one window (/mu). Every module can be switched off.
 ## Author: MrKPlol
-## Version: 1.120.1
+## Version: 1.121.0
 ## Category: Miroga
 ## IconTexture: Interface\AddOns\MirogaUtilities\Media\MinimapIcon
 ## AddonCompartmentFunc: MirogaUtilities_OnCompartmentClick

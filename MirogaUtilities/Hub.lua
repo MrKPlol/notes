@@ -2456,7 +2456,7 @@ TABS = {
     { key = "weaponswap", label = "Weapon swap", icon = "Interface\\Icons\\INV_Shield_06", module = "WeaponSwap",
         sub = "One button: two-hander or one-hander with shield, in combat too.", build = BuildWeaponSwapPage },
     { key = "seal", label = "Seal alert", icon = "Interface\\Icons\\Ability_ThunderBolt", module = "SealAlert",
-        sub = "Red SEAL under your character in combat while no seal is on you.", build = BuildSealPage },
+        sub = "In combat: red SEAL without a seal, FURY without Righteous Fury (Protection only).", build = BuildSealPage },
     { key = "gamepad", label = "Gamepad", icon = "Interface\\Icons\\INV_Misc_Gear_01", module = "Gamepad",
         sub = "A ready gamepad layout per character for the MSI Claw.", build = BuildGamepadPage },
     { key = "claw", label = "Claw mode", icon = "Interface\\Icons\\INV_Misc_Gear_02", module = "ClawMode",
