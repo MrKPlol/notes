@@ -1732,7 +1732,7 @@ local function BuildNaowhPage(page)
         page.refreshers[#page.refreshers + 1] = function()
             local own = nt.db and nt.db.weights and nt.db.weights[key]
             if not box:HasFocus() then box:SetText(own or "") end
-            row.desc:SetText(own and "Your pasted string." or (nt.DISCORD_WEIGHTS[key] and "Discord string built in." or "Naowh's own weights."))
+            row.desc:SetText(own and "Your pasted string." or (nt.DISCORD_WEIGHTS[key] and "Built-in string (Discord or sim)." or "Naowh's own weights."))
         end
     end
     Note(page, "Paste a Pawn string from the class Discord (a WoWSims EP export or Naowh's own export works too) and press Apply: it replaces Naowh's weights for that spec. Empty + Apply: back to the built-in one. The switch on the right: that spec's upgrade line on gear tooltips (with Naowh's All Specs on Tooltips).")

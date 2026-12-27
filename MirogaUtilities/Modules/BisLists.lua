@@ -8,7 +8,7 @@ local _, root = ...
 local nt = root.NaowhTweaks
 
 nt.BIS_LISTS_VERSION = "2026-12-23"
-nt.BIS_LEVELING_VERSION = "2026-12-26"     -- own version: a new route leaves the other lists alone
+nt.BIS_LEVELING_VERSION = "2026-12-27"     -- own version: a new route leaves the other lists alone
 local PROT = "protection-paladin"
 local SLOTS = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
 local FIRST_OF_PAIR = { [12] = 11, [14] = 13 }
@@ -59,7 +59,7 @@ local function Wanted(ns, B)
         end
         if ns.StatWeights.Faction() == "Alliance" then
             for _, b in ipairs(root.BisListsData.mageLeveling[spec.key] or {}) do
-                out[#out + 1] = { key = ("leveling-%s-%d"):format(spec.key, b.top), spec = spec.key, ranked = b.slots,
+                out[#out + 1] = { key = ("leveling-%s-%d"):format(spec.key, b.top), version = nt.BIS_LEVELING_VERSION, spec = spec.key, ranked = b.slots,
                     name = ("%s Leveling %d-%d"):format(short, b.low, b.top) }
             end
         end

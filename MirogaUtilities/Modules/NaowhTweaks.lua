@@ -707,6 +707,11 @@ nt.DISCORD_WEIGHTS = {
     ["fury-warrior"] = '( WoWSims: v1: "WoWSims Pre-BiS Fury EP": Class=Warrior, Strength=2.2, Agility=1.7, Ap=1, HitRating=16.9, CritRating=31.64, HasteRating=17.6, ArmorPenetration=0.39, ExpertiseRating=23.5, MainHandDps=12.59 )',
     ["protection-warrior"] = '( WoWSims: v1: "WoWSims Pre-BiS Balanced EP": Class=Warrior, Strength=0.63, Agility=0.58, Stamina=1.15, Ap=0.27, HitRating=0.4, CritRating=6.02, HasteRating=2.6, ArmorPenetration=0.11, ExpertiseRating=20.6, DefenseRating=0.41, BlockValue=0.8, DodgeRating=1.32, Armor=0.07, MainHandDps=1.38 )',
     ["retribution-paladin"] = '( WoWSims: v1: "WoWSims Unsealed Wrath EP": Class=Paladin, Strength=2.4, Agility=1.91, Intellect=1.48, SpellDamage=1.95, HolySpellDamage=1.59, Ap=1, HitRating=77.6, CritRating=38.36, HasteRating=35.3, ArmorPenetration=0.23, ExpertiseRating=54.5, Mp5=0.01, MainHandDps=14.14 )',
+    -- MythicSim (mythicsim.com/wow-forever/stat-priority, 27 Dec 2026, after the mage buffs), hit/crit/haste per percent.
+    -- Fire's haste is below zero there; Frost's hit is Naowh's, as the page's build is all but capped and Naowh stops at the cap itself
+    ["arcane-mage"] = '( Pawn: v1: "MythicSim Arcane": Class=Mage, SpellDamage=1, ArcaneSpellDamage=0.57, FireSpellDamage=0.43, Intellect=0.87, Spirit=0.65, Mp5=0.61, SpellHitRating=19, SpellCritRating=12, HasteRating=5.6, Stamina=0.05, Armor=0.005 )',
+    ["fire-mage"] = '( Pawn: v1: "MythicSim Fire": Class=Mage, SpellDamage=1, FireSpellDamage=0.87, ArcaneSpellDamage=0.13, Intellect=0.44, Spirit=0.26, Mp5=0.31, SpellHitRating=17, SpellCritRating=12, Stamina=0.05, Armor=0.005 )',
+    ["frost-mage"] = '( Pawn: v1: "MythicSim Frost": Class=Mage, SpellDamage=1, FrostSpellDamage=0.84, ArcaneSpellDamage=0.15, Intellect=0.43, Spirit=0.18, Mp5=0.48, SpellHitRating=16.8, SpellCritRating=9.4, HasteRating=9.5, Stamina=0.05, Armor=0.005 )',
     -- Paladin Forever and Classic Discord, thread "Pawn string (Prot, Forever)", level 40+ (9 Dec 2026)
     ["protection-paladin"] = '( Pawn: v1: "Bluedawn Prot Forever": Class=Paladin, Intellect=0.3, Dps=0.1, Agility=0.05, ExpertiseRating=0.5, MasteryRating=1, ArmorPenetration=0.3375, Strength=0.1, ParryRating=0.5, AllResist=1, Mp5=0.1, Ap=0.05, CritRating=0.1, IsMail=X, Armor=0.02, MetaSocketEffect=36, BlockRating=2, HitRating=0.5, HolySpellDamage=1, IsCloth=X, DefenseRating=0.3, IsLeather=X, DodgeRating=0.5, Stamina=1, BlockValue=0.15, Speed=-1, SpellDamage=1 )',
 }
@@ -845,7 +850,7 @@ events:SetScript("OnEvent", function(self, event, addon)
         -- Naowh applies again after a profile change
         if NaowhForever and NaowhForever.OnApply then NaowhForever.OnApply(nt.CrispReminders) end
         local n = nt.ApplyWeights(false)
-        if n > 0 then root.Say(("Discord stat weights put into Naowh's Stat Weights (%d spec%s)."):format(n, n == 1 and "" or "s")) end
+        if n > 0 then root.Say(("Stat weights put into Naowh's Stat Weights (%d spec%s)."):format(n, n == 1 and "" or "s")) end
         local ok, msg = nt.ImportWeights(false)
         if ok and msg == "imported" then root.Say("Discord feral weights (bear + cat) imported into Naowh's Stat Weights.") end
     end)
