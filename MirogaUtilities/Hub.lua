@@ -2310,7 +2310,7 @@ local function BuildTalentPlanPage(page)
     ToggleRow(page, "Glow on the next talent", nil, function() return db().glow end, function(v) tp.Set("glow", v) end)
     ToggleRow(page, "Chat line on a new point", "When a point comes with the window closed: what was staged, or which talent it is for.",
         function() return db().chat end, function(v) tp.Set("chat", v) end)
-    Note(page, "Talent order from the Wowhead Forever guides. Legacy \"Talented\" points come earlier by themselves; the plan follows every free point. Each plan talent shows its target rank (gold: still open, green: reached). The plan goes in order: a point you put elsewhere skips that step, a plan talent taken early counts as done, a step not open yet is passed for the next one. Nothing is learned before you click Apply Changes.")
+    Note(page, "Talent order from the Wowhead Forever guides. Legacy \"Talented\" points come earlier by themselves; the plan follows every free point. Each plan talent shows its target rank (light blue: still open, white: reached). The plan goes in order: a point you put elsewhere skips that step, a plan talent taken early counts as done, a step not open yet is passed for the next one. Nothing is learned before you click Apply Changes.")
 end
 
 local function BuildFindPage(page)

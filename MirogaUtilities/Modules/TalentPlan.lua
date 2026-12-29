@@ -193,7 +193,7 @@ local function Build(frame)
     ui.badges = {}
 end
 
--- target rank on every plan talent: gold while open, green once reached
+-- target rank on every plan talent: cyan while open, white once reached (the button borders are grey, gold and green)
 local function Badges(frame, spec, config)
     for _, b in pairs(ui.badges) do b:Hide() end
     if not spec then return end
@@ -204,7 +204,7 @@ local function Badges(frame, spec, config)
             if not badge then
                 badge = CreateFrame("Frame", nil, b)
                 badge:SetAllPoints()
-                badge.text = badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                badge.text = badge:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
                 badge.text:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
                 badge.text:SetShadowOffset(1, -1)
                 ui.badges[b] = badge
@@ -213,7 +213,7 @@ local function Badges(frame, spec, config)
             local info = C_Traits.GetNodeInfo(config, node)
             local have = info and info.currentRank or 0
             badge.text:SetText(want)
-            if have >= want then badge.text:SetTextColor(0.25, 1, 0.25) else badge.text:SetTextColor(1, 0.82, 0) end
+            if have >= want then badge.text:SetTextColor(1, 1, 1) else badge.text:SetTextColor(0.2, 0.9, 1) end
             badge:Show()
         end
     end
