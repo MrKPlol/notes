@@ -8,7 +8,8 @@
 --
 -- Automatic: low in listed zones, in battlegrounds and while the real weather
 -- (C_Weather.GetCurrentWeather on WEATHER_CHANGED, not secret) is at least as
--- strong as the threshold for its type; back when it ends or you leave.
+-- strong as the threshold for its type; back after 5 calm minutes in a row
+-- (clearly weaker than the threshold), so gusts, houses and mines don't flip it.
 -- Every storm seen is logged per zone, so the heavy zones can be added.
 -- Switching it off by hand inside such a place holds until you leave it.
 --
@@ -105,7 +106,9 @@ end
 -- ---------------------------------------------------------------------------
 -- automatic: listed zones and battlegrounds
 
+local HOLD = 300 -- seconds without a reason before the weather comes back
 local suppressed -- place where low was switched off by hand
+local release -- running timer for the way back
 
 function wx.ZoneList()
     local list = {}
@@ -129,12 +132,12 @@ function wx.CurrentWeather()
     return tonumber(t) or 0, tonumber(i) or 0
 end
 
--- "Sandstorm 0.80" when the weather now is at least its type's threshold
-local function HeavyWeather()
+-- "Sandstorm 0.80" when the weather now is at least its type's threshold (times factor)
+local function HeavyWeather(factor)
     local t, i = wx.CurrentWeather()
     local name = wx.TYPES[t]
     local limit = wx.db.thresholds[t]
-    if name and limit and i > 0 and i >= limit - 0.001 then return ("%s %.2f"):format(name, i) end
+    if name and limit and i > 0 and i >= limit * (factor or 1) - 0.001 then return ("%s %.2f"):format(name, i) end
 end
 
 -- strongest weather per zone, for the hub's list of storm zones
@@ -177,7 +180,7 @@ function wx.AddHeavyZones()
 end
 
 -- the place that wants low weather right now, or nil
-local function AutoPlace()
+local function AutoPlace(factor)
     local db = wx.db
     if db.autoBG then
         local _, instanceType = IsInInstance()
@@ -191,23 +194,39 @@ local function AutoPlace()
             end
         end
     end
-    if db.autoWeather then return HeavyWeather() end
+    if db.autoWeather then return HeavyWeather(factor) end
 end
 
-function wx.Evaluate()
+-- where a switch-off by hand holds: a storm's strength label changes, so per zone
+local function Where(place)
+    return place and (place:match("^%a+ %d") and wx.CurrentZone() or place)
+end
+
+-- now: a setting was changed, the way back does not wait
+function wx.Evaluate(now)
     local db = wx.db
     if not db then return end
     Log()
-    local place = AutoPlace()
-    -- a storm's strength label changes with the weather: suppression holds per zone
-    local where = place and (place:match("^%a+ %d") and wx.CurrentZone() or place)
-    if where ~= suppressed then suppressed = nil end
+    local auto = db.low and db.byAuto
+    -- once low, half the threshold is enough to stay low
+    local place = AutoPlace(auto and not now and 0.5 or 1)
+    local where = Where(place)
+    -- a lull in the same zone does not end the switch-off by hand
+    if where ~= suppressed and (where or suppressed ~= wx.CurrentZone()) then suppressed = nil end
+    if release and (place or now or not auto) then release:Cancel(); release = nil end
     if place then
         if not db.low and not suppressed then
             if Apply(true, place) then db.byAuto = true end
         end
-    elseif db.low and db.byAuto then
-        if Apply(false, "auto") then db.byAuto = false end
+    elseif auto then
+        if now then
+            if Apply(false, "auto") then db.byAuto = false end
+        elseif not release then
+            release = C_Timer.NewTimer(HOLD, function()
+                release = nil
+                if db.low and db.byAuto and not AutoPlace(0.5) and Apply(false, "auto") then db.byAuto = false end
+            end)
+        end
     end
 end
 
@@ -217,12 +236,12 @@ end
 function wx.SetLow(low)
     local db = wx.db
     if not db or low == db.low then return end
+    local wasAuto = db.byAuto
     if Apply(low) then
         db.byAuto = false
         -- off by hand inside an auto place: leave it off until you go
         if not low then
-            local place = AutoPlace()
-            suppressed = place and (place:match("^%a+ %d") and wx.CurrentZone() or place)
+            suppressed = Where(AutoPlace()) or (wasAuto and wx.CurrentZone()) or nil
         end
     end
 end
@@ -261,20 +280,20 @@ end
 function wx.SetThreshold(t, v)
     if not wx.db then return end
     wx.db.thresholds[t] = v
-    wx.Evaluate()
+    wx.Evaluate(true)
 end
 
 function wx.SetAuto(key, value)
     if not wx.db then return end
     wx.db[key] = value
     suppressed = nil
-    wx.Evaluate()
+    wx.Evaluate(true)
 end
 
 function wx.SetZones(text)
     if not wx.db then return end
     wx.db.zones = text
-    wx.Evaluate()
+    wx.Evaluate(true)
 end
 
 -- adds the zone you stand in to the list

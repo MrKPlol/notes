@@ -977,16 +977,16 @@ local function BuildWeatherPage(page)
         function() return db().clearView ~= false end, function(v) wx.SetClearView(v) end)
 
     Section(page, "Automatic")
-    ToggleRow(page, "In heavy weather", "Low while the weather is at least as strong as set below, anywhere; back when it calms.",
+    ToggleRow(page, "In heavy weather", "Low while the weather is at least as strong as set below, anywhere; back after 5 calm minutes.",
         function() return db().autoWeather ~= false end, function(v) wx.SetAuto("autoWeather", v) end)
     for _, t in ipairs({ 1, 2, 3, 4 }) do
         SliderRow(page, wx.TYPES[t] .. " from", "0.05 = every " .. strlower(wx.TYPES[t]) .. ", 1 = only the strongest.",
             0.05, 1, 0.05, function() return (db().thresholds or wx.DEFAULTS.thresholds)[t] end,
             function(v) wx.SetThreshold(t, v) end, function(v) return ("%.2f"):format(v) end)
     end
-    ToggleRow(page, "In storm zones", "Low while you are in a zone on the list, back when you leave.",
+    ToggleRow(page, "In storm zones", "Low while you are in a zone on the list, back 5 minutes after you leave.",
         function() return db().autoZones end, function(v) wx.SetAuto("autoZones", v) end)
-    ToggleRow(page, "In battlegrounds", "Low inside every battleground, back when you leave.",
+    ToggleRow(page, "In battlegrounds", "Low inside every battleground, back 5 minutes after you leave.",
         function() return db().autoBG end, function(v) wx.SetAuto("autoBG", v) end)
     local zoneRow = Row(page, "Zones", nil, 40)
     local zones = Input(zoneRow, 430, "Zone, Zone, ...", function(text)

@@ -205,8 +205,12 @@ local function Badges(frame, spec, config)
                 badge = CreateFrame("Frame", nil, b)
                 badge:SetAllPoints()
                 badge.text = badge:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-                badge.text:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
-                badge.text:SetShadowOffset(1, -1)
+                badge.text:SetPoint("TOPLEFT", b, "TOPLEFT", 5, -4)
+                -- dark box like the game's own rank number, inside the border
+                local box = badge:CreateTexture(nil, "ARTWORK")
+                box:SetColorTexture(0, 0, 0, 0.75)
+                box:SetPoint("TOPLEFT", badge.text, "TOPLEFT", -2, 1)
+                box:SetPoint("BOTTOMRIGHT", badge.text, "BOTTOMRIGHT", 2, -1)
                 ui.badges[b] = badge
             end
             badge:SetFrameLevel(b:GetFrameLevel() + 10)
