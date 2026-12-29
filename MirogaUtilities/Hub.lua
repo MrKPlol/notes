@@ -1086,11 +1086,13 @@ local function BuildGraphicsPage(page)
     ToggleRow(page, "Lower in capitals", "In a capital the values below go down (never above your own); outside, yours come back. Switches 3 s after you arrive, never in combat, no reload.",
         function() return db().city.on end, function(v) db().city.on = v; if v then gx.CityCheck(true) else gx.CityOff() end end)
     StatusRow(page, "Now", "Whether the town values are in right now.", function()
-        return gx.CityActive() and "Town values in" or (gx.InCity() and "In a capital" or "Your own values")
+        return gx.CityActive() and (gx.InRaid() and "Raid values in" or "Town values in") or (gx.InCity() and "In a capital" or "Your own values")
     end)
     for _, c in ipairs(gx.CITY) do
         SliderRow(page, c.label, c.desc, c.min, c.max, 1, function() return tonumber(gx.CityWanted(c)) end, function(v) gx.SetCityValue(c, v) end)
     end
+    ToggleRow(page, "Lower in raids", "In raids and battlegrounds view distance and environment detail go to 6; shadows and spell effects stay. Does nothing while the game's own raid graphics settings are on.",
+        function() return db().raid end, function(v) db().raid = v; gx.CityCheck(true) end)
     Section(page, "Measure")
     ButtonRow(page, "FPS and addons", "10 s: average FPS, how much of each frame the addons take, and the 5 costliest addons (the game's AddOn profiler). Result in the chat.", "Measure", function()
         root.Say("Measuring 10 s - stay where you are.")

@@ -48,10 +48,11 @@ gx.SETTINGS = {
         desc = "Game default 50." },
 }
 
-gx.DEFAULTS = { on = true, values = {}, saved = {}, city = { on = true, values = {} }, citySaved = {} }
+gx.DEFAULTS = { on = true, values = {}, saved = {}, city = { on = true, values = {} }, raid = true, citySaved = {} }
 
 -- City mode: in a capital the main thread is the limit (hundreds of players), not the
--- graphics card (measured in Ironforge 19.12.: main thread 96 %, GPU 55 %). These go
+-- graphics card (Ironforge 19.12.: main thread 96 %; its GPU figure is void, the card's
+-- clock was stuck low until 29.12.). These go
 -- down there and come back outside. Never raised above your own value; settings that
 -- freeze the game when changed (textures, shadow map size, filtering) are left out.
 -- City test as Forever Smart Graphics does it: C_Map.IsCityMap on the map or its parent, held 3 s.
@@ -68,6 +69,14 @@ gx.CITY = {
         desc = "Other players' spells: 0 = essential only." },
     { cvar = "graphicsParticleDensity", label = "Particles", min = 1, max = 5, value = 3,
         desc = "Smoke, sparks, magic." },
+}
+
+-- Raids and battlegrounds, same switch: only the two values that measurably relieve the main
+-- thread (29.12., 5800X3D: view distance 9 > 6 -0.44 ms, environment detail 9 > 6 -0.24 ms per
+-- frame). Shadows and spells stay, so boss mechanics keep their look.
+gx.RAID = {
+    { cvar = "graphicsViewDistance", value = 6 },
+    { cvar = "graphicsEnvironmentDetail", value = 6 },
 }
 local CITY_HOLD = 3
 
@@ -183,6 +192,12 @@ function gx.CityWanted(c)
     return v
 end
 
+-- the game's own raid settings do this job when they are switched on; a handheld is left alone
+function gx.InRaid()
+    local _, kind = IsInInstance()
+    return (kind == "raid" or kind == "pvp") and Get("RAIDsettingsEnabled") ~= "1" and not gx.Handheld()
+end
+
 function gx.InCity()
     if IsInInstance() then return false end
     local id = C_Map.GetBestMapForUnit("player")
@@ -194,11 +209,18 @@ end
 
 function gx.CityActive() return gx.db and next(gx.db.citySaved) ~= nil or false end
 
-local function CityOn()
+local place -- which values are in: "city", "raid" or nil
+local function Place()
     local db = gx.db
-    for _, c in ipairs(gx.CITY) do
+    return db.city.on and gx.InCity() and "city" or db.raid and gx.InRaid() and "raid" or nil
+end
+
+local function CityOn(where)
+    local db = gx.db
+    place = where
+    for _, c in ipairs(where == "raid" and gx.RAID or gx.CITY) do
         local now = tonumber(Get(c.cvar))
-        local want = tonumber(gx.CityWanted(c))
+        local want = where == "raid" and c.value or tonumber(gx.CityWanted(c))
         if now and want and want < now then
             if db.citySaved[c.cvar] == nil then db.citySaved[c.cvar] = Get(c.cvar) end
             Set(c.cvar, want)
@@ -210,6 +232,7 @@ end
 function gx.CityOff()
     local db = gx.db
     if not db then return end
+    place = nil
     return PutBack(db.citySaved)
 end
 
@@ -217,14 +240,16 @@ local cityToken, cityWaiting
 function gx.CityCheck(now)
     local db = gx.db
     if not db then return end
-    local want = db.city.on and gx.InCity()
-    if want == gx.CityActive() and not now then return end
+    local want = Place()
+    if want == place and (want or not gx.CityActive()) and not now then return end
     local token = {}
     cityToken = token
     C_Timer.After(now and 0 or CITY_HOLD, function()
         if cityToken ~= token then return end
         if InCombatLockdown() then cityWaiting = true; return end
-        if db.city.on and gx.InCity() then CityOn() else gx.CityOff() end
+        local where = Place()
+        if where ~= place then gx.CityOff() end
+        if where then CityOn(where) else gx.CityOff() end
         if gx.OnChange then gx.OnChange() end
     end)
 end
