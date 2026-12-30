@@ -269,6 +269,7 @@ end
 -- the button
 
 local button = CreateFrame("Button", "MirogaLayerRetry", UIParent, "BackdropTemplate")
+button:SetFrameStrata("HIGH") -- in front of the cooldown bars
 button:SetClampedToScreen(true)
 button:SetMovable(true)
 button:RegisterForClicks("LeftButtonUp")
@@ -306,7 +307,7 @@ function lr.Apply()
     label:SetFont(font or root.UI and root.UI.FONT or STANDARD_TEXT_FONT, math.floor(d.size * 0.36), "OUTLINE")
     button:ClearAllPoints()
     if d.pos then button:SetPoint(d.pos[1], UIParent, d.pos[2], d.pos[3], d.pos[4])
-    else button:SetPoint("CENTER", UIParent, "CENTER", 0, -270) end
+    else button:SetPoint("CENTER", UIParent, "CENTER", 0, 0) end
     button:Show()
     Paint()
 end
@@ -387,6 +388,8 @@ events:SetScript("OnEvent", function(self, event, arg)
         if not Loaded() then return end -- no Layer Anarchy, no button
         fight = InCombatLockdown()
         MakeCatcher()
+        local d = db()
+        if not d.centered then d.centered, d.pos = true, nil end -- once: from behind the bars to the middle
         lr.Apply()
         C_Timer.NewTicker(TICK, lr.Tick)
     elseif event == "PLAYER_REGEN_DISABLED" then
