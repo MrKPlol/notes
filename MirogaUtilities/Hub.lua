@@ -902,7 +902,7 @@ local function BuildLayerRetryPage(page)
     Section(page, "Button")
     SliderRow(page, "Size", nil, 24, 80, 2, function() return lr.db().size end, function(v) lr.SetSize(v) end)
     ButtonBar(page, { { "Reset position", 130, function() lr.ResetPosition() end } })
-    Note(page, "Needs the addon Layer Anarchy. Click once: it asks for a swap again and again until the game has moved you, for up to 10 minutes. Click again to stop.")
+    Note(page, "Needs the addon Layer Anarchy. Click once: it asks for a swap again and again until the game has moved you, for up to 10 minutes. Click again to stop. A search started here takes the host's invite by itself. The number under the button: swaps used in this zone, 10 an hour.")
     Note(page, "Green: ready. Yellow: ready in a few seconds. Red: combat, the lock after PvP, an instance, a group or 10 swaps used in the zone. The time after PvP is an estimate that learns from your swaps. Move the button in the game's Edit Mode.")
     page:Finish()
 end

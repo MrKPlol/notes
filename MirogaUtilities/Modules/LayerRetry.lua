@@ -69,7 +69,8 @@ local function Zone()
 end
 
 -- the game moves you ten times a zone and hour; counted from Layer Anarchy's own list
-function lr.Capped()
+-- returns the moves used here and the seconds until they are free again
+function lr.Moves()
     local char = LayerAnarchyDB.chars and LayerAnarchyDB.chars[UnitGUID("player")]
     local zone, start, n = Zone(), nil, 0
     for _, m in ipairs(char and char.moves or {}) do
@@ -78,8 +79,11 @@ function lr.Capped()
             n = n + 1
         end
     end
-    return start ~= nil and time() < start + HOUR and n >= ZONE_CAP
+    local left = start and start + HOUR - time() or 0
+    if left <= 0 then return 0, 0 end
+    return n, left
 end
+function lr.Capped() return lr.Moves() >= ZONE_CAP end
 
 -- the host against you: "apart" on another layer, "same" on yours, "unknown" not readable yet
 function lr.HostState()
@@ -161,12 +165,17 @@ function lr.Stop()
 end
 
 function lr.Click()
+    if run and run.movedAt then
+        -- moved already, only the host's group is still open: the next search starts once it is left
+        if IsInGroup() then run.again = not run.again; return Paint() end
+        run = nil
+    end
     if run then return lr.Stop() end
     if not Loaded() then return root.Say("Layer: Layer Anarchy is not loaded.") end
     if IsInInstance() then return root.Say("Layer: not in an instance.") end
     if lr.Capped() then return root.Say("Layer: 10 swaps used in this zone, the game allows no more for now.") end
     TakeOverLeaving()
-    run = { started = GetTime(), nextTry = 0 }
+    run, leftAt = { started = GetTime(), nextTry = 0 }, nil
     if lr.Asking() then run.asked = true
     elseif not Try() then return End(IsInGroup() and "leave your group first." or "Layer Anarchy can't swap right now.") end
     Paint()
@@ -208,7 +217,10 @@ end
 function lr.Search(now)
     if run.movedAt then
         if run.held and now - run.movedAt >= LEAVE_AFTER then LeaveHost("moved") end
-        if now - run.movedAt >= SETTLE then End("moved.") end
+        if run.again then
+            if not IsInGroup() then run, leftAt = { started = now, nextTry = now }, nil
+            elseif now - run.movedAt >= 2 * LEAVE_AFTER then LeaveHost("next swap") end
+        elseif now - run.movedAt >= SETTLE then End("moved.") end
         return
     end
     if now - run.started > GIVE_UP then
@@ -237,6 +249,22 @@ function lr.Search(now)
     -- press anyway starts it. Without one, only hosts already known are asked.
     if catcher and now < run.nextTry + KEY_WAIT then return catcher:Show() end
     if not Try() then Again() end -- in a group of your own it waits until that is over
+end
+
+-- Layer Anarchy leaves invites to you unless told otherwise. A search started with
+-- this button takes them: only a host's, so from another layer and not from people
+-- you know. Runs after Layer Anarchy, which has closed the window of any it refused.
+local function TakeInvite(crossShard, guid)
+    if not (run and run.asked) or run.movedAt or IsInGroup() or not True(crossShard) or issecretvalue(guid) then return end
+    if C_FriendList.IsFriend(guid) or IsGuildMember(guid) or C_BattleNet.GetGameAccountInfoByGUID(guid) then return end
+    -- LayerSwap hosts bar you for a day if you join dead; with Gamepad UI an addon closing the window breaks the controller
+    if UnitIsDeadOrGhost("player") or InputUtil.IsGamepadUIEnabled() then return end
+    local dialog = StaticPopup_FindVisible("PARTY_INVITE")
+    if not dialog then return end
+    Note("invite taken")
+    AcceptGroup()
+    dialog.inviteAccepted = 1 -- else closing it declines
+    StaticPopup_Hide("PARTY_INVITE")
 end
 
 -- ---------------------------------------------------------------------------
@@ -295,16 +323,20 @@ glow:SetTexCoord(icon:GetTexCoord())
 glow:SetBlendMode("ADD")
 local label = button:CreateFontString(nil, "OVERLAY")
 label:SetPoint("BOTTOMRIGHT", 0, 2)
+local count = button:CreateFontString(nil, "OVERLAY")
+count:SetPoint("TOP", button, "BOTTOM", 0, -2)
 
 local beat = false
 Paint = function()
     local color, left = lr.Status(GetTime())
     local c = COLORS[color]
     icon:SetVertexColor(c[1], c[2], c[3])
-    beat = run ~= nil and not beat
+    local searching = run ~= nil and (not run.movedAt or run.again)
+    beat = searching and not beat
     -- searching: it pulses; out of hosts: it flashes
     glow:SetVertexColor(c[1], c[2], c[3], beat and (run.dry and 1 or 0.6) or 0)
-    label:SetText(run and run.movedAt and "OK" or left or run and "..." or "")
+    label:SetText(left or searching and "..." or "")
+    count:SetText(Loaded() and lr.Moves() .. "/" .. ZONE_CAP or "")
 end
 
 function lr.Apply()
@@ -312,6 +344,7 @@ function lr.Apply()
     button:SetSize(PixelUtil.GetNearestPixelSize(d.size, scale), PixelUtil.GetNearestPixelSize(d.size * HEIGHT, scale))
     local font = type(EllesmereUI) == "table" and EllesmereUI.GetFontPath and EllesmereUI.GetFontPath("cdm")
     label:SetFont(font or root.UI and root.UI.FONT or STANDARD_TEXT_FONT, math.floor(d.size * 0.36), "OUTLINE")
+    count:SetFont(label:GetFont())
     button:ClearAllPoints()
     if d.pos then button:SetPoint(d.pos[1], UIParent, d.pos[2], d.pos[3], d.pos[4])
     else button:SetPoint("CENTER", UIParent, "CENTER", 0, 0) end
@@ -328,7 +361,11 @@ button:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Layer swap")
     GameTooltip:AddLine(text .. (left and " " .. left .. "s" or ""), 1, 1, 1)
-    GameTooltip:AddLine(run and "Searching until you are moved. Click to stop." or "Click once: it tries until you are moved.", 1, 1, 1)
+    if Loaded() then
+        local used, free = lr.Moves()
+        GameTooltip:AddLine(used .. " of " .. ZONE_CAP .. " swaps used in this zone" .. (used > 0 and ", free again in " .. math.ceil(free / 60) .. " min" or ""), 1, 1, 1)
+    end
+    GameTooltip:AddLine(run and not run.movedAt and "Searching until you are moved. Click to stop." or "Click once: it tries until you are moved.", 1, 1, 1)
     if run and run.dry then GameTooltip:AddLine("No host answered. It keeps trying.", 1, 0.8, 0) end
     GameTooltip:Show()
 end)
@@ -381,12 +418,12 @@ end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
-events:SetScript("OnEvent", function(self, event, arg)
+events:SetScript("OnEvent", function(self, event, arg, ...)
     if event == "ADDON_LOADED" then
         if arg ~= "MirogaUtilities" then return end
         self:UnregisterEvent("ADDON_LOADED")
         if root.Off("LayerRetry", self) then return end
-        for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_LEFT", "SHARD_TRANSFER" }) do
+        for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_LEFT", "SHARD_TRANSFER", "PARTY_INVITE_REQUEST" }) do
             self:RegisterEvent(e)
         end
         EventRegistry:RegisterCallback("EditMode.Enter", function() mover:Show() end, lr)
@@ -406,6 +443,10 @@ events:SetScript("OnEvent", function(self, event, arg)
         fight = false
         if pvpSeen then pvpEnd = GetTime() end
         if Loaded() then MakeCatcher() end
+    elseif event == "PARTY_INVITE_REQUEST" then
+        if not run then return end
+        local crossShard, _, guid = select(5, ...)
+        C_Timer.After(0, function() TakeInvite(crossShard, guid) end)
     elseif event == "GROUP_LEFT" then
         leftAt = GetTime()
     elseif event == "SHARD_TRANSFER" and run then
