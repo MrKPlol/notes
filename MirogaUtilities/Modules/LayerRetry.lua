@@ -1,5 +1,7 @@
 -- One button for Layer Anarchy: click once and it keeps asking until the game
--- has really moved you. After PvP the game refuses the move for a while; Layer
+-- has really moved you. Combat alone does not stop a move (12-30 14:00:32: moved in
+-- a fight), but at times the game refuses for a while and pulls the host over to you
+-- instead; asking again does not make that longer (12-30 11:00:52-11:01:42). Layer
 -- Anarchy gives up on the first refusal, this module goes on.
 -- Layer Anarchy keeps its code to itself. What this uses from outside: its key
 -- binding function LayerAnarchy_Swap() (starts a swap, or stops the running one)
@@ -10,10 +12,11 @@ root.LayerRetry = lr
 
 lr.DEFAULTS = { size = 42, lock = 60 }
 local TICK, GIVE_UP = 0.5, 600
-local AGAIN, AGAIN_FIGHT, KEY_WAIT = 8, 20, 4 -- seconds: to the next try, the same in combat, for a key press
-local SAME_FOR, UNKNOWN_FOR, APART_FOR = 3, 15, 120 -- how long to stay in a host's group without a move
+local AGAIN, REFUSED_STEP, KEY_WAIT = 8, 2, 4 -- seconds: to the next try, the same per refusal in a row, for a key press
+local SAME_FOR, UNKNOWN_FOR, APART_FOR = 3, 15, 15 -- how long to stay in a host's group without a move, after Layer Anarchy's own wait
+local PULLED_AFTER, PULLED_FOR = 2, 1 -- a move comes 0.6-1.2 s after joining; a host on your layer by then won't move you
 local LEAVE_AFTER, SETTLE, LATE = 3, 12, 10
-local SOON, LOCK_MIN, LOCK_MAX = 10, 10, 180
+local LOCK_MIN, LOCK_MAX = 10, 180
 local ZONE_CAP, HOUR, LOG_KEEP = 10, 3600, 150
 local COLORS = { green = { 0.1, 0.9, 0.2 }, yellow = { 1, 0.8, 0 }, red = { 1, 0.1, 0.1 } }
 local ZOOM, HEIGHT = 0.04, 0.84 -- as the weapon swap button
@@ -22,7 +25,7 @@ local function db() return root.DB("MirogaUtilitiesDB", "layerRetry", lr.DEFAULT
 lr.db = db
 
 local run -- the running search: started, nextTry, asked, held, heldAt, sameAt, movedAt, refusedAt
-local fight, pvpSeen, pvpEnd, leftAt
+local fight, fightAt, pvpSeen, pvpEnd, leftAt
 local leaveParty -- the game's own function, once ours stands in front of it
 
 local function True(v) return not issecretvalue(v) and v == true end
@@ -32,6 +35,13 @@ local function Note(...)
     db().log = log
     log[#log + 1] = date("%m-%d %H:%M:%S ") .. table.concat({ ... }, " ")
     if #log > LOG_KEEP then table.remove(log, 1) end
+end
+
+-- for the log: what the game could hold against a move right now
+local function State()
+    local now = GetTime()
+    return (fight and ("fight %ds%s"):format(now - (fightAt or now), pvpSeen and " pvp" or "") or "no fight")
+        .. (pvpEnd and (", %ds after pvp"):format(now - pvpEnd) or "")
 end
 
 -- ---------------------------------------------------------------------------
@@ -129,8 +139,14 @@ end
 local Paint, catcher
 
 local function Again(wait)
-    run.nextTry = GetTime() + (wait or (fight and AGAIN_FIGHT or AGAIN))
+    run.nextTry = GetTime() + (wait or AGAIN)
     run.asked, run.held = nil, nil
+end
+
+-- quick at first; slower later, as every refusal costs a host its layer
+local function Refused()
+    run.refusals, run.refusedAt = (run.refusals or 0) + 1, GetTime()
+    return math.min(AGAIN, REFUSED_STEP * run.refusals)
 end
 
 local function LeaveHost(why)
@@ -153,7 +169,7 @@ local function Try()
     if not lr.Asking() then LayerAnarchy_Swap() end
     if not lr.Asking() then return false end
     run.asked = true
-    Note("ask", fight and "in combat" or pvpEnd and ("%ds after pvp"):format(GetTime() - pvpEnd) or "")
+    Note("ask", State())
     return true
 end
 
@@ -193,19 +209,19 @@ local function InHostGroup(now)
     end
     run.sameAt = state == "same" and (run.sameAt or now) or nil
     local waited = now - run.heldAt
-    if run.sameAt and now - run.sameAt >= SAME_FOR then LeaveHost("host on your layer"); Again()
+    if run.sameAt and now - run.sameAt >= SAME_FOR then LeaveHost("host on your layer"); Again(Refused())
     elseif waited >= (state == "unknown" and UNKNOWN_FOR or APART_FOR) then LeaveHost("no move, host " .. state); Again() end
 end
 
 local function Moved(now)
     if run.movedAt then -- a second move right after: the game put you back
         Note("moved back")
-        run.movedAt = nil
+        run.movedAt, run.over = nil, nil
         return Again()
     end
     run.movedAt = now
     local took = pvpEnd and now - pvpEnd
-    Note("moved", took and ("%ds after pvp"):format(took) or "")
+    Note("moved", State())
     if not took or fight or took > LOCK_MAX then return end
     -- refused before and moved now: that is the length. Moved at once: it is shorter than thought.
     local d = db()
@@ -214,8 +230,25 @@ local function Moved(now)
     end
 end
 
+-- The host was pulled over to you: Layer Anarchy would look at it a second later and
+-- end its search. Leave first, then it goes on with the next host by itself.
+local function LeavePulled(now)
+    if not (run.joinedAt and IsInGroup()) then return end
+    local host = LayerAnarchyDB.chars and LayerAnarchyDB.chars[UnitGUID("player")]
+    host = host and host.swapHost -- set as its host's group is joined: any other group is yours
+    if not host or host.at < run.joinedTime - 1 then return end
+    run.sameAt = lr.HostState() == "same" and (run.sameAt or now) or nil
+    if run.sameAt and now - run.sameAt >= PULLED_FOR and now - run.joinedAt >= PULLED_AFTER then
+        run.joinedAt, run.sameAt = nil, nil
+        Refused()
+        LeaveHost("host pulled to you, " .. State())
+    end
+end
+
 function lr.Search(now)
     if run.movedAt then
+        -- a swap started in Layer Anarchy's own window is not ours to judge
+        if not lr.Asking() then run.over = true elseif run.over then return End() end
         if run.held and now - run.movedAt >= LEAVE_AFTER then LeaveHost("moved") end
         if run.again then
             if not IsInGroup() then run, leftAt = { started = now, nextTry = now }, nil
@@ -234,13 +267,12 @@ function lr.Search(now)
     end
     if run.asked then
         local asking, result = lr.Asking()
-        if asking then return end
+        if asking then return LeavePulled(now) end
         if result == "moved" then return Moved(now) end
         if result == "stopped" then return End("stopped.") end -- with Layer Anarchy's own button
-        if result == "refused" then run.refusedAt = now end
-        Note("result", tostring(result))
+        Note("result", tostring(result), State())
         run.dry = result == "timeout"
-        return Again()
+        return Again(result == "refused" and Refused() or nil)
     end
     if now < run.nextTry then return end
     if IsInInstance() then return End("stopped, you are in an instance.") end
@@ -259,26 +291,36 @@ local function TakeInvite(crossShard, guid)
     if C_FriendList.IsFriend(guid) or IsGuildMember(guid) or C_BattleNet.GetGameAccountInfoByGUID(guid) then return end
     -- LayerSwap hosts bar you for a day if you join dead; with Gamepad UI an addon closing the window breaks the controller
     if UnitIsDeadOrGhost("player") or InputUtil.IsGamepadUIEnabled() then return end
-    local dialog = StaticPopup_FindVisible("PARTY_INVITE")
-    if not dialog then return end
-    Note("invite taken")
+    if not StaticPopup_FindVisible("PARTY_INVITE") then return end
+    Note("invite taken", State())
+    run.took = true
     AcceptGroup()
+end
+
+-- the window goes once you are in: had the game not let the addon accept, it is still there to click
+local function Joined()
+    run.joinedAt, run.joinedTime, run.sameAt = GetTime(), time(), nil
+    Note("joined, host", lr.HostState())
+    local dialog = run.took and StaticPopup_FindVisible("PARTY_INVITE")
+    run.took = nil
+    if not dialog then return end
     dialog.inviteAccepted = 1 -- else closing it declines
     StaticPopup_Hide("PARTY_INVITE")
 end
 
 -- ---------------------------------------------------------------------------
--- can you swap: a guess, the game tells addons nothing about its lock
+-- can you swap: red only where it is impossible. In a fight and after PvP it may take
+-- several hosts; how long is a guess, the game tells addons nothing
 
 function lr.Status(now)
     if not Loaded() then return "red", nil, "Layer Anarchy is not loaded." end
     if IsInInstance() then return "red", nil, "Not in an instance." end
     if lr.Capped() then return "red", nil, "10 swaps used in this zone." end
-    if fight then return "red", nil, "In combat." end
-    local left = pvpEnd and pvpEnd + db().lock - now or 0
-    if left > 0 then return left <= SOON and "yellow" or "red", math.ceil(left), "Locked after PvP (estimate)." end
     -- as the leader you may just be hosting for Layer Anarchy, which lets go of its guests for a swap
     if IsInGroup() and not run and not UnitIsGroupLeader("player") then return "red", nil, "You are in a group." end
+    if fight then return "yellow", nil, "In combat: possible, may take several hosts." end
+    local left = pvpEnd and pvpEnd + db().lock - now or 0
+    if left > 0 then return "yellow", math.ceil(left), "After PvP it may take several hosts (estimate)." end
     return "green", nil, "Ready."
 end
 
@@ -423,7 +465,7 @@ events:SetScript("OnEvent", function(self, event, arg, ...)
         if arg ~= "MirogaUtilities" then return end
         self:UnregisterEvent("ADDON_LOADED")
         if root.Off("LayerRetry", self) then return end
-        for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_LEFT", "SHARD_TRANSFER", "PARTY_INVITE_REQUEST" }) do
+        for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_LEFT", "GROUP_JOINED", "SHARD_TRANSFER", "SHARD_TRANSFER_IMMINENT", "SHARD_TRANSFER_CANCELLED", "PARTY_INVITE_REQUEST" }) do
             self:RegisterEvent(e)
         end
         EventRegistry:RegisterCallback("EditMode.Enter", function() mover:Show() end, lr)
@@ -437,7 +479,7 @@ events:SetScript("OnEvent", function(self, event, arg, ...)
         lr.Apply()
         C_Timer.NewTicker(TICK, lr.Tick)
     elseif event == "PLAYER_REGEN_DISABLED" then
-        fight, pvpSeen = true, false
+        fight, fightAt, pvpSeen = true, GetTime(), false
         mover:Hide()
     elseif event == "PLAYER_REGEN_ENABLED" then
         fight = false
@@ -447,6 +489,10 @@ events:SetScript("OnEvent", function(self, event, arg, ...)
         if not run then return end
         local crossShard, _, guid = select(5, ...)
         C_Timer.After(0, function() TakeInvite(crossShard, guid) end)
+    elseif event == "GROUP_JOINED" then
+        if run and run.asked and not run.movedAt then Joined() end
+    elseif event == "SHARD_TRANSFER_IMMINENT" or event == "SHARD_TRANSFER_CANCELLED" then
+        Note(event, tostring(GetEvictionTimeRemaining()), State())
     elseif event == "GROUP_LEFT" then
         leftAt = GetTime()
     elseif event == "SHARD_TRANSFER" and run then
