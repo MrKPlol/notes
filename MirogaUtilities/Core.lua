@@ -29,6 +29,7 @@ root.MODULES = {
     { key = "CombatText", label = "Combat text", desc = "Damage, heals, buffs and debuffs on you, in movable boxes." },
     { key = "Powershift", label = "Powershift", desc = "Form to form in one key press, travel form included." },
     { key = "WeaponSwap", label = "Weapon swap", desc = "Paladin: one button swaps two-hander and one-hander with shield, in combat too." },
+    { key = "LayerRetry", label = "Layer swap", desc = "One button for Layer Anarchy: click once and it tries until you are really moved, after PvP too." },
     { key = "SealAlert", label = "Seal alert", desc = "Paladin: red SEAL under your character in combat while no seal is on you, FURY without Righteous Fury (Protection only)." },
     { key = "Gamepad", label = "Gamepad layout", desc = "MSI Claw / any gamepad: the game's gamepad bars get a ready layout for this character (RT = rotation, LT = interrupt, defensives, CC, LT+RT = cooldowns). The actions come from your keyboard bars; what is on the pad already stays until you click Clear and fill (with a backup). Keyboard bars and key bindings stay." },
     { key = "ClawMode", label = "Claw mode", desc = "Gamepad interface on (MSI Claw): your EllesmereUI look as the profile \"MSI Claw\", bigger for the 7\" screen, keyboard bars hidden. Gamepad off: your desktop profile and UI scale back, untouched." },
@@ -109,7 +110,7 @@ root.CHAR_SHARED = { KPFlagPlatesDB = { "entries", "imported" }, MirogaVendorDB 
 -- what belongs to one character only: a new character gets your settings, but not the
 -- last one's gamepad backup, worn gear, done weeklies or roll history
 root.CHAR_OWN = { gamepad = { "backup", "placed", "takenOver", "mirrorVer", "rtMap", "restored", "planVer", "forms", "role", "fight" }, mountGear = { "own", "worn" },
-    weaponSwap = { "oneHand", "twoHand", "shield" },
+    weaponSwap = { "oneHand", "twoHand", "shield" }, layerRetry = { "log" },
     pvp = { "done" }, rollList = { "run" } }
 
 local DeepCopy = root.DeepCopy   -- DB.lua

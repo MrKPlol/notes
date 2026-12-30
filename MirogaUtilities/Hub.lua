@@ -895,6 +895,19 @@ local function BuildWeaponSwapPage(page)
 end
 
 -- ---------------------------------------------------------------------------
+-- layer swap
+
+local function BuildLayerRetryPage(page)
+    local lr = root.LayerRetry
+    Section(page, "Button")
+    SliderRow(page, "Size", nil, 24, 80, 2, function() return lr.db().size end, function(v) lr.SetSize(v) end)
+    ButtonBar(page, { { "Reset position", 130, function() lr.ResetPosition() end } })
+    Note(page, "Needs the addon Layer Anarchy. Click once: it asks for a swap again and again until the game has moved you, for up to 10 minutes. Click again to stop.")
+    Note(page, "Green: ready. Yellow: ready in a few seconds. Red: combat, the lock after PvP, an instance, a group or 10 swaps used in the zone. The time after PvP is an estimate that learns from your swaps. Move the button in the game's Edit Mode.")
+    page:Finish()
+end
+
+-- ---------------------------------------------------------------------------
 -- seal alert
 
 local function BuildSealPage(page)
@@ -2457,6 +2470,8 @@ TABS = {
         icon = "Interface\\Icons\\Ability_Druid_CatForm", module = "Powershift", build = BuildShiftPage },
     { key = "weaponswap", label = "Weapon swap", icon = "Interface\\Icons\\INV_Shield_06", module = "WeaponSwap",
         sub = "One button: two-hander or one-hander with shield, in combat too.", build = BuildWeaponSwapPage },
+    { key = "layer", label = "Layer swap", icon = "Interface\\Icons\\Spell_Arcane_Blink", module = "LayerRetry",
+        sub = "One click, and it tries until you are on another layer. For Layer Anarchy.", build = BuildLayerRetryPage },
     { key = "seal", label = "Seal alert", icon = "Interface\\Icons\\Ability_ThunderBolt", module = "SealAlert",
         sub = "In combat: red SEAL without a seal, FURY without Righteous Fury (Protection only).", build = BuildSealPage },
     { key = "gamepad", label = "Gamepad", icon = "Interface\\Icons\\INV_Misc_Gear_01", module = "Gamepad",
