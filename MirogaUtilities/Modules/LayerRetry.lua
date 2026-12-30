@@ -273,19 +273,26 @@ button:SetFrameStrata("HIGH") -- in front of the cooldown bars
 button:SetClampedToScreen(true)
 button:SetMovable(true)
 button:RegisterForClicks("LeftButtonUp")
-button:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 2 })
+button:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
 button:SetBackdropColor(0, 0, 0, 0.8)
+button:SetBackdropBorderColor(0, 0, 0, 1)
+if root.UI and root.UI.Crisp then root.UI.Crisp(button) end -- the thin black edge of the weapon swap button
 button:Hide()
 
 local icon = button:CreateTexture(nil, "ARTWORK")
-icon:SetPoint("TOPLEFT", 2, -2)
-icon:SetPoint("BOTTOMRIGHT", -2, 2)
-icon:SetTexture("Interface\\Icons\\Spell_Arcane_Blink")
+icon:SetPoint("TOPLEFT", 1, -1)
+icon:SetPoint("BOTTOMRIGHT", -1, 1)
+local SWIRL = "Interface\\Icons\\Spell_Frost_Stun"
+icon:SetTexture(SWIRL)
+icon:SetDesaturated(true) -- the state colors it
 local half = (1 - 2 * ZOOM) * HEIGHT / 2
 icon:SetTexCoord(ZOOM, 1 - ZOOM, 0.5 - half, 0.5 + half)
 local glow = button:CreateTexture(nil, "OVERLAY")
 glow:SetAllPoints(icon)
-glow:SetColorTexture(1, 1, 1, 1)
+glow:SetTexture(SWIRL)
+glow:SetDesaturated(true)
+glow:SetTexCoord(icon:GetTexCoord())
+glow:SetBlendMode("ADD")
 local label = button:CreateFontString(nil, "OVERLAY")
 label:SetPoint("BOTTOMRIGHT", 0, 2)
 
@@ -293,10 +300,10 @@ local beat = false
 Paint = function()
     local color, left = lr.Status(GetTime())
     local c = COLORS[color]
-    button:SetBackdropBorderColor(c[1], c[2], c[3], 1)
+    icon:SetVertexColor(c[1], c[2], c[3])
     beat = run ~= nil and not beat
     -- searching: it pulses; out of hosts: it flashes
-    glow:SetVertexColor(c[1], c[2], c[3], beat and (run.dry and 0.75 or 0.5) or 0.25)
+    glow:SetVertexColor(c[1], c[2], c[3], beat and (run.dry and 1 or 0.6) or 0)
     label:SetText(run and run.movedAt and "OK" or left or run and "..." or "")
 end
 

@@ -2470,7 +2470,7 @@ TABS = {
         icon = "Interface\\Icons\\Ability_Druid_CatForm", module = "Powershift", build = BuildShiftPage },
     { key = "weaponswap", label = "Weapon swap", icon = "Interface\\Icons\\INV_Shield_06", module = "WeaponSwap",
         sub = "One button: two-hander or one-hander with shield, in combat too.", build = BuildWeaponSwapPage },
-    { key = "layer", label = "Layer swap", icon = "Interface\\Icons\\Spell_Arcane_Blink", module = "LayerRetry",
+    { key = "layer", label = "Layer swap", icon = "Interface\\Icons\\Spell_Frost_Stun", module = "LayerRetry",
         sub = "One click, and it tries until you are on another layer. For Layer Anarchy.", build = BuildLayerRetryPage },
     { key = "seal", label = "Seal alert", icon = "Interface\\Icons\\Ability_ThunderBolt", module = "SealAlert",
         sub = "In combat: red SEAL without a seal, FURY without Righteous Fury (Protection only).", build = BuildSealPage },
